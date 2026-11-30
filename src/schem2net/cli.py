@@ -106,6 +106,11 @@ def _load(
 ) -> Design:
     if file.suffix.lower() == ".pdf":
         return pipeline.extract(file, region=region, library_dir=library_dir)
+    if region is not None:
+        raise typer.BadParameter(
+            "Cropping requires a PDF input; crop the PDF before saving JSON.",
+            param_hint="--region",
+        )
     return Design.load(file)
 
 
@@ -188,7 +193,7 @@ def _say(design: Design) -> None:
 
 
 def _region(text: str | None) -> pipeline.Region | None:
-    if not text:
+    if text is None:
         return None
     try:
         return pipeline.Region.parse(text)

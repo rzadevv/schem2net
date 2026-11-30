@@ -29,7 +29,8 @@ Regions use `PAGE:X0,Y0,X1,Y1` in millimetres from the displayed page's top-left
 corner. Page numbers start at 1. Coordinates must be finite, with nonzero width
 and height; opposite corners may be given in either order. The Python `Region`
 constructor applies the same checks. A region always reads the drawing rather
-than a carried netlist.
+than a carried netlist. Cropping requires a PDF input; crop the PDF before saving
+JSON. Empty or malformed `--region` values are refused with exit code 2.
 `--no-pdf` omits background page images from the HTML report.
 
 JSON uses schema `schem2net/ir@0.1`: source information, components, pins, nets,
@@ -132,7 +133,7 @@ Linux installations provide.
 | Exit | Meaning |
 |---|---|
 | 1 | Unreadable, missing, malformed or over-limit input. |
-| 2 | No supported generator/profile could read the input. |
+| 2 | Invalid command options, or no supported generator/profile could read the input. |
 | 3 | No parts were found; with `--strict`, also when any page failed. |
 
 `extract`, `export` and `report` accept `--strict`. Refusal leaves an
