@@ -192,9 +192,10 @@ def _region(text: str | None) -> pipeline.Region | None:
         return None
     try:
         return pipeline.Region.parse(text)
-    except ValueError:
+    except ValueError as exc:
         raise typer.BadParameter(
-            f'"{text}": give PAGE:X0,Y0,X1,Y1 in mm, as 2:10,20,150,100', param_hint="--region"
+            f'"{text}": {exc}; give PAGE:X0,Y0,X1,Y1 in mm, as 2:10,20,150,100',
+            param_hint="--region",
         ) from None
 
 
