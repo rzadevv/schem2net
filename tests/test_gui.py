@@ -197,6 +197,48 @@ def test_a_net_name_is_text_wherever_it_shows(app, window, tmp_path):
     assert window.properties.topLevelItem(0).text(1) == name
 
 
+@pytest.mark.parametrize("net_id", ["power rail", 'net"] <b>', "路径/信号"])
+def test_report_clicking_custom_identifiers_highlights_only_that_net(app, net_id):
+    from PySide6.QtCore import QEvent
+    from PySide6.QtWebEngineWidgets import QWebEngineView
+
+    from schem2net.ir import Net
+
+    from .test_report import drawing
+
+    extraction = drawing(net_id)
+    extraction.design.nets.append(Net(id="other", name="OTHER"))
+    view, loaded = QWebEngineView(), []
+    view.loadFinished.connect(loaded.append)
+
+    def js(code):
+        result = []
+        view.page().runJavaScript(f"JSON.stringify({code})", result.append)
+        _wait(app, lambda: result)
+        return json.loads(result[0])
+
+    try:
+        view.show()
+        view.setHtml(report.render(extraction))
+        _wait(app, lambda: loaded)
+        assert loaded[-1]
+        click = (
+            "(() => { Array.from(document.querySelectorAll('li[data-net]'))"
+            f".find(e => e.dataset.net === {json.dumps(net_id)}).click(); return true; }})()"
+        )
+        assert js(click)
+        assert (
+            js("Array.from(document.querySelectorAll('.on')).map(e => e.dataset.net)")
+            == [net_id] * 6
+        )
+        assert js(click)
+        assert js("document.querySelectorAll('.on').length") == 0
+    finally:
+        view.close()
+        view.deleteLater()
+        app.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+
+
 def test_the_report_cannot_leave_or_read_other_files(app, window, tmp_path):
     file = resistor_page(KICAD_INK).save(tmp_path / "r.pdf", creator=KICAD)
     (tmp_path / "secret.txt").write_text("secret")
