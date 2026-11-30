@@ -1,7 +1,9 @@
 """Run the extraction stages on one PDF."""
 
 import hashlib
+import math
 from dataclasses import dataclass, field, replace
+from operator import index
 from pathlib import Path
 
 from schem2net import (
@@ -53,14 +55,26 @@ class Region:
     page: int
     box: tuple[float, float, float, float]
 
+    def __post_init__(self) -> None:
+        try:
+            page = index(self.page)
+        except TypeError:
+            raise ValueError("pages must be integers starting from 1") from None
+        if page < 1:
+            raise ValueError("pages are numbered from 1")
+        x0, y0, x1, y1 = self.box
+        if not all(math.isfinite(value) for value in (x0, y0, x1, y1)):
+            raise ValueError("region coordinates must be finite")
+        if x0 == x1 or y0 == y1:
+            raise ValueError("regions must have nonzero width and height")
+        object.__setattr__(self, "page", page)
+        object.__setattr__(self, "box", (min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1)))
+
     @classmethod
     def parse(cls, text: str) -> "Region":
         """From "PAGE:X0,Y0,X1,Y1", for example "2:10,20,150,100"."""
         page, _, box = text.partition(":")
-        x0, y0, x1, y1 = (float(v) for v in box.split(","))
-        if int(page) < 1:
-            raise ValueError("pages are numbered from 1")
-        return cls(int(page), (min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1)))
+        return cls(int(page), tuple(float(v) for v in box.split(",")))
 
     def holds(self, box: tuple[float, float, float, float]) -> bool:
         x0, y0, x1, y1 = self.box

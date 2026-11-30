@@ -26,7 +26,10 @@ schem2net extract board.pdf --region 2:10,20,150,100
 ```
 
 Regions use `PAGE:X0,Y0,X1,Y1` in millimetres from the displayed page's top-left
-corner. A region always reads the drawing rather than a carried netlist.
+corner. Page numbers start at 1. Coordinates must be finite, with nonzero width
+and height; opposite corners may be given in either order. The Python `Region`
+constructor applies the same checks. A region always reads the drawing rather
+than a carried netlist.
 `--no-pdf` omits background page images from the HTML report.
 
 JSON uses schema `schem2net/ir@0.1`: source information, components, pins, nets,
