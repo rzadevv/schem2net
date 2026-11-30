@@ -8,6 +8,8 @@ net in the list highlights the net.
 """
 
 import base64
+import math
+import zlib
 from html import escape
 from pathlib import Path
 
@@ -93,8 +95,9 @@ for (const item of items) {
     current = same ? null : net;
     document.body.classList.toggle('focus', !same);
     if (!same) {
-      document.querySelectorAll(`[data-net="${net}"]`).forEach(e => e.classList.add('on'));
-      const first = document.querySelector(`svg [data-net="${net}"]`);
+      const selector = `[data-net="${CSS.escape(net)}"]`;
+      document.querySelectorAll(selector).forEach(e => e.classList.add('on'));
+      const first = document.querySelector(`svg ${selector}`);
       if (first) first.scrollIntoView({block: 'center', behavior: 'smooth'});
     }
   });
@@ -161,7 +164,7 @@ def render(extraction: Extraction, pictures: dict[int, str] | None = None) -> st
     )
     title = escape(design.source.file)
     meta = (
-        f"{design.source.generator} · {design.source.pages} pages · "
+        f"{escape(design.source.generator)} · {design.source.pages} pages · "
         f"{len(design.components)} parts · {len(design.nets)} nets · "
         f"{len(low)} low confidence · {len(design.issues)} issues"
     )
@@ -275,7 +278,7 @@ def _net_item(net: Net) -> str:
     low = ' class="low"' if net.confidence < LOW_CONFIDENCE else ""
     name = escape(net.name or ", ".join(f"{r}.{p}" for r, p in net.pins[:3]))
     return (
-        f'<li{low} data-net="{net.id}">'
+        f'<li{low} data-net="{escape(net.id)}">'
         f'<span class="swatch" style="background:{_color(net.id)}"></span>'
         f'<span class="n" title="{name}">{name}</span>'
         f'<span class="c">{len(net.pins)} · {net.confidence:.2f}</span></li>'
@@ -298,7 +301,7 @@ def _page(
     ]
     if picture:  # the page as printed shows the drawing; what was read goes over it
         out.append(
-            f'<image class="printed" href="{picture}" x="0" y="0" width="{page.width:.2f}" '
+            f'<image class="printed" href="{escape(picture)}" x="0" y="0" width="{page.width:.2f}" '
             f'height="{page.height:.2f}" preserveAspectRatio="none"/>'
         )
     for shape in [] if picture else scene.shapes:
@@ -314,7 +317,7 @@ def _page(
     for i, ((ax, ay), (bx, by)) in enumerate(scene.wires):
         net = wire_nets.get((page.number, i))
         color = _color(net) if net else "var(--ink)"
-        attr = f' data-net="{net}"' if net else ""
+        attr = f' data-net="{escape(net)}"' if net else ""
         title = f"<title>{escape(nets[net].name or net)}</title>" if net else ""
         out.append(
             f'<line{attr} x1="{ax:.2f}" y1="{ay:.2f}" x2="{bx:.2f}" y2="{by:.2f}" '
@@ -332,12 +335,13 @@ def _page(
             if not net:
                 continue
             out.append(
-                f'<circle data-net="{net}" cx="{x:.2f}" cy="{y:.2f}" r="0.5" '
+                f'<circle data-net="{escape(net)}" cx="{x:.2f}" cy="{y:.2f}" r="0.5" '
                 f'fill="{_color(net)}"><title>{escape(symbol.ref)}.{escape(pin.number)}</title></circle>'
             )
             if nets[net].confidence < LOW_CONFIDENCE:
                 out.append(
-                    f'<circle class="low" data-net="{net}" cx="{x:.2f}" cy="{y:.2f}" r="1.2"/>'
+                    f'<circle class="low" data-net="{escape(net)}" '
+                    f'cx="{x:.2f}" cy="{y:.2f}" r="1.2"/>'
                 )
     for item in todo:
         text = escape(ISSUE_TEXT.get(item["kind"], item["kind"]))
@@ -357,7 +361,13 @@ def _page(
 
 def hue(net_id: str) -> float:
     """A stable, well-spread hue for each net, in degrees."""
-    return (int(net_id[1:]) * 137.508) % 360
+    try:
+        value = (int(net_id[1:]) * 137.508) % 360
+        if math.isfinite(value):
+            return value
+    except (ValueError, OverflowError):
+        pass
+    return (zlib.crc32(net_id.encode("utf-8")) * 137.508) % 360
 
 
 def _color(net_id: str) -> str:

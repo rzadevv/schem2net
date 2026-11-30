@@ -82,7 +82,11 @@ print([(part.ref, part.value) for part in design.components])
 
 By default, `extract` uses a carried Altium netlist if present. `embedded=False`
 forces geometry-based reconstruction, as the drawing-only benchmark does.
-`pipeline.run` additionally returns per-page scenes for rendering. PDF processing should run in separate processes, not concurrent PDFium
+`pipeline.run` additionally returns per-page scenes for rendering. The HTML renderer
+supports custom net identifiers with spaces or punctuation and keeps the existing
+colours for extracted `n1`, `n2` identifiers.
+
+PDF processing should run in separate processes, not concurrent PDFium
 threads. `profile.use_learned(None)` restores shipped models; it does not disable
 them. Overrides are intended for benchmark training/evaluation processes.
 
