@@ -34,11 +34,12 @@ def read_netlist(path: str | Path) -> Design:
         )
 
     nets = []
-    named: dict[tuple[str, str], str] = {}  # (ref, pin) -> the pin's function name
+    named: dict[tuple[str, str], str | None] = {}  # every connected pin, name optional
     for net in sexpr.children(sexpr.child(root, "nets") or [], "net"):
         nodes = sexpr.children(net, "node")
         pins = [(sexpr.value(n, "ref"), sexpr.value(n, "pin")) for n in nodes]
         for n, pin in zip(nodes, pins, strict=True):
+            named.setdefault(pin, None)
             if sexpr.value(n, "pinfunction"):
                 named[pin] = sexpr.value(n, "pinfunction")
         nets.append(

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Keep connected pins without function names when importing KiCad netlists, so
+  their saved JSON can be loaded again.
+
 - Remove editable KiCad project generation and its roundtrip command.
 
 - Remove BOM and SPICE exports, revision comparison and MCP support.
