@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Resolve equally strong generator colour matches in a stable order across Python
+  processes, so an ambiguous PDF does not change profiles between runs.
+
 - Report file access and write failures without tracebacks, naming the requested
   output rather than an internal temporary file.
 

@@ -1,3 +1,8 @@
+import os
+import subprocess
+import sys
+from itertools import permutations
+
 import pytest
 
 from schem2net import ingest, pipeline, profile
@@ -59,6 +64,35 @@ def test_a_printed_page_is_known_by_its_colours():
     snapped = ingest.snap_colours(page, profiles["easyeda"])
     assert profiles["easyeda"].is_("wire", snapped.paths[0].stroke)
     assert profiles["easyeda"].is_("symbol", snapped.paths[12].stroke)
+
+
+def test_tied_colour_matches_do_not_depend_on_profile_order():
+    inks = [(0, 128, 0)] * 12 + [(0, 135, 0)] * 12 + [(0, 0, 0)] * 36
+    page = Page(1, 100, 100)
+    page.paths = [Path(i, [[(0, i), (1, i)]], 0.2, ink, None) for i, ink in enumerate(inks)]
+    doc = Document([page], {})
+    profiles = {name: profile.load(name) for name in pipeline.PROFILES}
+    for order in permutations(profiles):
+        assert ingest.guess_by_colour(doc, {name: profiles[name] for name in order}) == "eagle"
+
+
+def test_tied_colour_matches_are_stable_across_python_processes():
+    code = """
+from schem2net import ingest, pipeline, profile
+from schem2net.primitives import Document, Page, Path
+inks = [(0, 128, 0)] * 12 + [(0, 135, 0)] * 12 + [(0, 0, 0)] * 36
+page = Page(1, 100, 100)
+page.paths = [Path(i, [[(0, i), (1, i)]], 0.2, ink, None) for i, ink in enumerate(inks)]
+print(ingest.guess_by_colour(Document([page], {}),
+    {name: profile.load(name) for name in pipeline.PROFILES}))
+"""
+    for seed in ["1", "2", "3", "927"]:
+        result = subprocess.run(
+            [sys.executable, "-c", code], capture_output=True, text=True, timeout=30,
+            env={**os.environ, "PYTHONHASHSEED": seed},
+        )  # fmt: skip
+        assert result.returncode == 0, result.stderr
+        assert result.stdout.strip() == "eagle", (seed, result.stdout)
 
 
 def test_a_dense_schematic_is_not_a_board():

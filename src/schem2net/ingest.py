@@ -48,13 +48,14 @@ def detect_generator(doc: Document) -> str:
 def guess_by_colour(doc: Document, profiles: dict) -> str | None:
     """The generator whose colours the drawing is in, for a PDF that does not say who
     made it, such as one printed from a browser: the profile whose wire colour is
-    there and whose colours, give or take a printer's rounding, cover most of the ink."""
+    there and whose colours, give or take a printer's rounding, cover most of the ink.
+    Equal matches use profile name order so a reading does not depend on hash seeds."""
     inks = Counter(
         p.stroke or p.fill for page in doc.pages for p in page.paths if p.stroke or p.fill
     )
     total = sum(inks.values())
     best, found = GUESS_SHARE, None
-    for name, rules in profiles.items():
+    for name, rules in sorted(profiles.items()):
         known = set().union(*rules.colors.values())
         wires = sum(n for ink, n in inks.items() if _near(ink, rules.colors["wire"]))
         share = sum(n for ink, n in inks.items() if _near(ink, known)) / max(total, 1)
