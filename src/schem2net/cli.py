@@ -40,8 +40,12 @@ def main() -> None:
     except (pdf.InputError, DesignInputError, library.InputError, OutputError) as e:
         typer.echo(f"schem2net: {e}", err=True)
         raise SystemExit(1) from None
-    except (FileNotFoundError, IsADirectoryError) as e:
+    except FileNotFoundError as e:
         typer.echo(f"schem2net: {e.filename or e}: no such file", err=True)
+        raise SystemExit(1) from None
+    except OSError as e:
+        location = f"{e.filename}: " if e.filename else ""
+        typer.echo(f"schem2net: {location}{e.strerror or e}", err=True)
         raise SystemExit(1) from None
 
 

@@ -1,5 +1,6 @@
 """Output paths and temporary files must not destroy source inputs."""
 
+import errno
 import os
 import subprocess
 import sys
@@ -8,7 +9,7 @@ from threading import Barrier
 
 import pytest
 
-from schem2net import cli
+from schem2net import cli, files
 
 from .conftest import KICAD_INK, resistor_page
 from .test_outputs import DESIGN
@@ -127,4 +128,89 @@ def test_failed_text_replacement_cleans_up_without_losing_the_old_output(tmp_pat
     with pytest.raises(OSError, match="replacement failed"):
         cli._write(output, "new report")
     assert output.read_text() == "earlier report"
+    assert set(tmp_path.iterdir()) == {output}
+
+
+@pytest.mark.parametrize("command", ["extract", "export", "report", "draw"])
+@pytest.mark.parametrize("problem", ["directory", "parent_file"])
+def test_invalid_output_paths_name_the_requested_output(tmp_path, command, problem):
+    source = resistor_page(KICAD_INK).save(tmp_path / "board.pdf", creator="Eeschema (KiCad 8.0)")
+    before = source.read_bytes()
+    target = tmp_path / "existing"
+    if problem == "directory":
+        target.mkdir()
+        marker = target / "keep.txt"
+        marker.write_text("keep me")
+        output, error = target, errno.EISDIR
+    else:
+        target.write_text("keep me")
+        marker = target
+        output, error = target / "board.output", errno.ENOTDIR
+    result = invoke(command, source, "-o", output)
+    assert result.returncode == 1, result.stderr
+    assert str(output) in result.stderr
+    assert os.strerror(error) in result.stderr
+    assert "Traceback" not in result.stderr and ".schem2net-" not in result.stderr
+    assert source.read_bytes() == before and marker.read_text() == "keep me"
+    assert not list(tmp_path.rglob("*.part"))
+
+
+@pytest.mark.parametrize("error", [errno.EACCES, errno.ENOSPC])
+def test_cli_explains_failed_writes_and_preserves_output(tmp_path, monkeypatch, capsys, error):
+    source, output = tmp_path / "board.ir.json", tmp_path / "board.net"
+    DESIGN.save(source)
+    before = source.read_bytes()
+    output.write_text("earlier netlist")
+
+    def fail(part, target):
+        raise OSError(error, os.strerror(error), str(part))
+
+    monkeypatch.setattr(os, "replace", fail)
+    monkeypatch.setattr(sys, "argv", ["schem2net", "export", str(source), "-o", str(output)])
+    with pytest.raises(SystemExit) as stopped:
+        cli.main()
+    assert stopped.value.code == 1
+    message = capsys.readouterr().err
+    assert str(output) in message and os.strerror(error) in message
+    assert ".schem2net-" not in message
+    assert output.read_text() == "earlier netlist" and source.read_bytes() == before
+    assert set(tmp_path.iterdir()) == {source, output}
+
+
+def test_cli_explains_unreadable_json_input(tmp_path, monkeypatch, capsys):
+    source, output = tmp_path / "board.ir.json", tmp_path / "board.net"
+    DESIGN.save(source)
+    output.write_text("earlier netlist")
+    read_text = type(source).read_text
+
+    def denied(path, *args, **kwargs):
+        if path == source:
+            raise PermissionError(errno.EACCES, os.strerror(errno.EACCES), str(path))
+        return read_text(path, *args, **kwargs)
+
+    monkeypatch.setattr(type(source), "read_text", denied)
+    monkeypatch.setattr(sys, "argv", ["schem2net", "export", str(source), "-o", str(output)])
+    with pytest.raises(SystemExit) as stopped:
+        cli.main()
+    assert stopped.value.code == 1
+    message = capsys.readouterr().err
+    assert str(source) in message and os.strerror(errno.EACCES) in message
+    assert output.read_text() == "earlier netlist"
+
+
+@pytest.mark.parametrize("data", ["new output", b"new output"])
+def test_write_errors_keep_errno_and_name_the_output(tmp_path, monkeypatch, data):
+    output = tmp_path / "existing.output"
+    output.write_bytes(b"old output")
+
+    def fail(part, target):
+        raise OSError(errno.ENOSPC, os.strerror(errno.ENOSPC), str(part))
+
+    monkeypatch.setattr(os, "replace", fail)
+    write = files.write_bytes if isinstance(data, bytes) else files.write_text
+    with pytest.raises(files.OutputError) as failed:
+        write(output, data)
+    assert failed.value.errno == errno.ENOSPC
+    assert failed.value.filename == str(output)
+    assert output.read_bytes() == b"old output"
     assert set(tmp_path.iterdir()) == {output}

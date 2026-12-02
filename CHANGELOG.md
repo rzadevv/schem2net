@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Report file access and write failures without tracebacks, naming the requested
+  output rather than an internal temporary file.
+
 - Keep connected pins without function names when importing KiCad netlists, so
   their saved JSON can be loaded again.
 
