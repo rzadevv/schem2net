@@ -4,7 +4,7 @@ import subprocess
 import sys
 
 import pytest
-from click import unstyle
+from rich.text import Text
 
 from schem2net import kicad
 
@@ -27,7 +27,7 @@ def test_json_exports_refuse_crop_requests_without_replacing_output(tmp_path, na
     output.write_text("previous netlist")
     result = command("export", source, "--region", "1:0,0,10,10", "-o", output)
     assert result.returncode == 2, result.stderr
-    message = unstyle(result.stderr)
+    message = Text.from_ansi(result.stderr).plain
     assert "--region" in message and "PDF" in message
     assert "Traceback" not in result.stderr
     assert output.read_text() == "previous netlist"
@@ -42,7 +42,7 @@ def test_empty_crop_request_is_refused_without_replacing_output(tmp_path, operat
     output.write_text("previous output")
     result = command(operation, source, "--region", "", "-o", output)
     assert result.returncode == 2, result.stderr
-    message = unstyle(result.stderr)
+    message = Text.from_ansi(result.stderr).plain
     assert "--region" in message and "PAGE:X0" in message
     assert "Traceback" not in result.stderr
     assert output.read_text() == "previous output"

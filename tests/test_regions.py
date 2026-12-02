@@ -4,7 +4,7 @@ import subprocess
 import sys
 
 import pytest
-from click import unstyle
+from rich.text import Text
 
 from schem2net import pipeline
 
@@ -47,7 +47,7 @@ def test_invalid_cli_region_preserves_existing_output(tmp_path, command, text, r
         capture_output=True, text=True, timeout=30,
     )  # fmt: skip
     assert result.returncode == 2, result.stderr
-    message = unstyle(result.stderr)
+    message = Text.from_ansi(result.stderr).plain
     assert "--region" in message and reason in message
     assert "Traceback" not in result.stderr
     assert output.read_text() == "previous output"
