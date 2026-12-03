@@ -1,15 +1,16 @@
 """Reports retain identifiers and metadata as data in HTML and SVG."""
 
 import os
+import re
 import subprocess
 import sys
 from html.parser import HTMLParser
 
 import pytest
 
-from schem2net import pipeline, report
+from schem2net import pdf, pipeline, report, svg
 from schem2net.ir import Component, Design, Net, Pin, Source
-from schem2net.primitives import Page
+from schem2net.primitives import Page, Text
 from schem2net.scene import Scene
 from schem2net.symbols import Pin as DrawnPin
 from schem2net.symbols import Symbol
@@ -90,3 +91,38 @@ def test_custom_net_colours_are_independent_of_python_hash_seed():
         )  # fmt: skip
         outputs.append(result.stdout)
     assert outputs[0] == outputs[1]
+
+
+@pytest.mark.parametrize(
+    "angle,origin",
+    [(0, (10, 40)), (90, (30, 40)), (180, (30, 20)), (270, (10, 20)), (13.4, (10, 40))],
+)
+def test_vector_report_places_rotated_text_at_its_reading_start(angle, origin):
+    extraction = drawing()
+    extraction.pages[0].page.texts = [Text(0, "ROTATED", (10, 20, 30, 40), 2, angle, None)]
+    parsed = ParsedReport(report.render(extraction))
+    (attrs,) = [attrs for tag, attrs in parsed.elements if tag == "text"]
+    assert (float(attrs["x"]), float(attrs["y"])) == origin
+    if angle:
+        transform = re.fullmatch(r"rotate\(([^ ]+) ([^ ]+) ([^ ]+)\)", attrs["transform"])
+        assert transform is not None
+        assert tuple(map(float, transform.groups())) == (-angle, *origin)
+    else:
+        assert "transform" not in attrs
+
+
+@pytest.mark.parametrize("rotation", [90, 180, 270])
+def test_report_and_svg_agree_on_text_read_from_a_rotated_pdf(tmp_path, pdf_builder, rotation):
+    builder = pdf_builder()
+    builder.text("ROTATED", 100, 200)
+    page = pdf.read(builder.save(tmp_path / "rotated.pdf", rotation=rotation)).pages[0]
+    extraction = pipeline.Extraction(
+        Design(source=Source(file="rotated.pdf", pages=1)),
+        [pipeline.PageResult(page, Scene(page=1))],
+    )
+    parsed = ParsedReport(report.render(extraction))
+    expected = ParsedReport(svg.render(page))
+    (actual,) = [attrs for tag, attrs in parsed.elements if tag == "text"]
+    (drawn,) = [attrs for tag, attrs in expected.elements if tag == "text"]
+    assert float(actual["x"]) == pytest.approx(float(drawn["x"]), abs=0.01)
+    assert float(actual["y"]) == pytest.approx(float(drawn["y"]), abs=0.01)

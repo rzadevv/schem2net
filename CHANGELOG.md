@@ -18,6 +18,9 @@
 
 - Add an optional desktop application, `schem2net-gui`, installed with the `gui` extra.
 
+- Place rotated labels at the correct text-box corner in reports without a PDF
+  background, preserving fractional rotation angles.
+
 - Consolidate usage, architecture and development documentation while preserving
   frozen evaluation records and historical comparisons.
 - Test the installed wheel in CI.

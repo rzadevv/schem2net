@@ -308,10 +308,12 @@ def _page(
         points = " ".join(f"{x:.2f},{y:.2f}" for x, y in shape.points)
         out.append(f'<polyline class="ink" stroke-width="0.15" points="{points}"/>')
     for text in [] if picture else page.texts:
-        x0, _, _, y1 = text.bbox
-        rotate = f' transform="rotate({-text.angle:.0f} {x0:.2f} {y1:.2f})"' if text.angle else ""
+        x0, y0, x1, y1 = text.bbox
+        starts = {90: (x1, y1), 180: (x1, y0), 270: (x0, y0)}
+        x, y = starts.get(round(text.angle) % 360, (x0, y1))
+        rotate = f' transform="rotate({-text.angle:.1f} {x:.2f} {y:.2f})"' if text.angle else ""
         out.append(
-            f'<text class="txt" x="{x0:.2f}" y="{y1:.2f}" font-size="{text.size:.2f}"{rotate}>'
+            f'<text class="txt" x="{x:.2f}" y="{y:.2f}" font-size="{text.size:.2f}"{rotate}>'
             f"{escape(text.text)}</text>"
         )
     for i, ((ax, ay), (bx, by)) in enumerate(scene.wires):
