@@ -18,6 +18,9 @@
 - Hide invisible PDF search-layer text and anchor rotated text correctly in `--no-pdf`
   HTML reports, and prevent a page-status crash if the desktop report view restarts.
 
+- Look up Altium bookmark pins by reference prefix instead of scanning every
+  component for each pin, retaining hyphenated references and pad names.
+
 - Resolve equally strong generator colour matches in a stable order across Python
   processes, so an ambiguous PDF does not change profiles between runs.
 

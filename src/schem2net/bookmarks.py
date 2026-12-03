@@ -88,9 +88,12 @@ def _find(node: _Node, title: str):
 
 def _split(text: str, refs: set[str]) -> tuple[str, str] | None:
     """Split "C1-2" into designator and pin, preferring a known designator."""
-    known = [r for r in refs if text.startswith(r + "-")]
-    if known:
-        ref = max(known, key=len)
-        return ref, text[len(ref) + 1 :]
+    # Try the longest prefix first without scanning every component for every pin.
+    end = text.rfind("-")
+    while end != -1:
+        ref = text[:end]
+        if ref in refs:
+            return ref, text[end + 1 :]
+        end = text.rfind("-", 0, end)
     ref, _, pin = text.partition("-")
     return (ref, pin) if ref and pin else None
