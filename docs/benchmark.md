@@ -257,7 +257,10 @@ schem2net bench a --split test --json results.json
 Revisions of one board are not independent, so intervals come from a bootstrap over
 groups: 2,000 draws of the groups with replacement, each design counted as often as
 its group is drawn. `bench` says how many groups its designs are in, and `bench --json`
-keeps each design's group. `bench-compare` requires identical design sets and gives
+keeps each design's group. `bench-compare` requires identical design sets and matching
+per-design truth totals: pins, signal pins, nets, signal pin pairs and component
+references. These checks catch changed denominators, not all changes in truth;
+equal totals do not prove equal connections. For comparable runs it gives
 for each metric the change and a 95% interval of it, the same draws
 for both runs. A run fails when the interval of the pin accuracy change lies wholly
 below -0.002, silent errors rise by more than 0.001, or more pages fail to be read.

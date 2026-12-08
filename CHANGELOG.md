@@ -69,6 +69,8 @@
 - Benchmark issues follow the same pin-name and symmetric-end alignment as nets;
   historical confidence and review metrics need rescoring. Comparisons reject
   runs with different design sets.
+- Benchmark comparisons also reject changed per-design truth totals, so a missing
+  accuracy denominator cannot silently pass the regression gate.
 - A file of more than 1,000 pages is refused, and a page past 1.5 million drawing
   objects or twenty minutes of reading is reported as failed; dense pages read faster.
 - A profile with a section, key or colour role it does not know is an error.
