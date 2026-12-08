@@ -11,6 +11,9 @@
 - Keep connected pins without function names when importing KiCad netlists, so
   their saved JSON can be loaded again.
 
+- Group KiCad netlist nodes by component while reading, avoiding a full scan of
+  connected pins for every component on large boards.
+
 - Remove editable KiCad project generation and its roundtrip command.
 
 - Remove BOM and SPICE exports, revision comparison and MCP support.
