@@ -98,3 +98,29 @@ def test_net_nodes_extend_unit_pins_without_duplicates(tmp_path):
     saved = tmp_path / "units.ir.json"
     restored.save(saved)
     assert Design.load(saved) == restored
+
+
+def test_interleaved_nodes_keep_component_order_and_last_nonempty_pin_names(tmp_path):
+    path = tmp_path / "interleaved.net"
+    path.write_text("""(export
+      (components (comp (ref "U10")) (comp (ref "U1")) (comp (ref "U2")))
+      (nets
+        (net (code "1") (name "DATA")
+          (node (ref "U1") (pin "001") (pinfunction "OLD"))
+          (node (ref "U10") (pin "001") (pinfunction "OTHER"))
+          (node (ref "U1") (pin "A-1"))
+          (node (ref "U2") (pin "2")))
+        (net (code "2") (name "CTRL")
+          (node (ref "U1") (pin "001") (pinfunction "NEW"))
+          (node (ref "U10") (pin "001"))
+          (node (ref "U1") (pin "001")))))""")
+    design = kicad.read_netlist(path)
+    assert [part.ref for part in design.components] == ["U10", "U1", "U2"]
+    assert [[(p.num, p.name) for p in part.pins] for part in design.components] == [
+        [("001", "OTHER")], [("001", "NEW"), ("A-1", None)], [("2", None)],
+    ]  # fmt: skip
+    assert design.nets[0].pins == [("U1", "001"), ("U10", "001"), ("U1", "A-1"), ("U2", "2")]
+    assert design.nets[1].pins == [("U1", "001"), ("U10", "001"), ("U1", "001")]
+    saved = tmp_path / "interleaved.ir.json"
+    design.save(saved)
+    assert Design.load(saved) == design
