@@ -467,6 +467,23 @@ def bench_compare(before: Path, after: Path) -> None:
     known = loaded[1].get("groups") or loaded[0].get("groups") or {}
     groups = [known.get(n, n) for n in names]
     counts = [[Counts(**run[n]) for n in names] for run in runs]
+    # These totals depend only on truth. A missing denominator can otherwise hide
+    # a metric, letting an incomparable run pass the regression gate.
+    truth_fields = ("pins", "signal_pins", "nets", "pairs_true", "refs_true")
+    different = []
+    for name, first, second in zip(names, *counts, strict=True):
+        changed = [
+            f"{field} {getattr(first, field)} -> {getattr(second, field)}"
+            for field in truth_fields
+            if getattr(first, field) != getattr(second, field)
+        ]
+        if changed:
+            different.append(f"{name}: {', '.join(changed)}")
+    if different:
+        typer.echo("cannot compare runs with different truth totals:", err=True)
+        for line in different:
+            typer.echo(line, err=True)
+        raise typer.Exit(1)
     changes = compare(*counts, groups)
     typer.echo(f"{len(names)} designs in {len(set(groups))} groups")
     typer.echo(f"{'metric':32} {'before':>8} {'after':>8} {'change':>8}  95% interval")
