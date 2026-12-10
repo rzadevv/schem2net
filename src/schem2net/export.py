@@ -55,12 +55,13 @@ def kicad_netlist(design: Design) -> str:
 
 def unique_names(nets: list[Net], name_of) -> dict[str, str]:
     """A name for every net, by id, none given twice: a name already taken gets _2, _3."""
-    names, taken = {}, set()
+    names, taken, suffixes = {}, set(), {}
     for net in nets:
         base = name_of(net)
-        name, k = base, 2
+        name, k = base, suffixes.get(base, 2)
         while name in taken:
             name, k = f"{base}_{k}", k + 1
         taken.add(name)
+        suffixes[base] = k
         names[net.id] = name
     return names
