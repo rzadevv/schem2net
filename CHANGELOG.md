@@ -16,6 +16,9 @@
 - Remove BOM and SPICE exports, revision comparison and MCP support.
   `export` now writes a KiCad netlist directly, without `--to`.
 
+- Allocate repeated net-name suffixes without rescanning earlier suffixes, retaining
+  the exact names and connections written to KiCad netlists.
+
 - Add an optional desktop application, `schem2net-gui`, installed with the `gui` extra.
 
 - Consolidate usage, architecture and development documentation while preserving
