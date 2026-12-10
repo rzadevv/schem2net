@@ -47,6 +47,8 @@
   of the neighbouring pin's wire.
 - The command line names the pad numbers it guessed, which exported netlists give as
   real pads.
+- Low-confidence review entries link to the first located pin, even when earlier
+  pins have no drawn position.
 - An unnamed copy of a repeated sheet is named after the one child left over.
 - An upright Eagle label hanging from its wire by the tops of its letters names that wire.
 - A label names the wire laid along it, not a bus entry ending beside it.
