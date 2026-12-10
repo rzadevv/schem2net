@@ -74,6 +74,49 @@ def test_background_image_uri_remains_one_attribute():
 
 
 @pytest.mark.parametrize(
+    "drawn,spots",
+    [(["2"], [(1, (8, 3))]), (["1", "2"], [(1, (2, 3))]), ([], [])],
+)
+def test_weak_net_review_uses_the_first_pin_with_a_drawn_position(drawn, spots):
+    extraction = drawing()
+    symbol = extraction.pages[0].symbols[0]
+    symbol.pins = [pin for pin in symbol.pins if pin.number in drawn]
+    (entry,) = report.review(extraction.design, extraction)
+    assert entry["spots"] == spots
+    assert entry["pins"] == extraction.design.nets[0].pins
+    parsed = ParsedReport(report.render(extraction))
+    links = [attrs for tag, attrs in parsed.elements if tag == "li" and "data-mark" in attrs]
+    marks = [
+        attrs
+        for tag, attrs in parsed.elements
+        if tag == "circle" and attrs.get("id") == entry["id"]
+    ]
+    if spots:
+        assert links[0]["data-mark"] == entry["id"]
+        assert (float(marks[0]["cx"]), float(marks[0]["cy"])) == spots[0][1]
+    else:
+        assert links == marks == []
+
+
+def test_weak_net_can_link_to_a_located_pin_on_a_later_page():
+    extraction = drawing()
+    result = extraction.pages[0]
+    result.symbols[0].pins = result.symbols[0].pins[1:]
+    result.page.number = result.scene.page = 2
+    extraction.design.source.pages = 2
+    extraction.pages.insert(0, pipeline.PageResult(Page(1, 50, 40), Scene(page=1)))
+    (entry,) = report.review(extraction.design, extraction)
+    assert entry["spots"] == [(2, (8, 3))]
+    parsed = ParsedReport(report.render(extraction))
+    (mark,) = [
+        attrs
+        for tag, attrs in parsed.elements
+        if tag == "circle" and attrs.get("id") == entry["id"]
+    ]
+    assert (float(mark["cx"]), float(mark["cy"])) == (8, 3)
+
+
+@pytest.mark.parametrize(
     "net_id,expected", [("n1", 137.508), ("n2", 275.016), ("n10", 295.08), ("n999", 210.492)]
 )
 def test_existing_net_colours_are_preserved(net_id, expected):

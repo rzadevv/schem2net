@@ -205,7 +205,7 @@ def pictures(file: str | Path, extraction: Extraction) -> dict[int, str]:
 
 def review(design, extraction: Extraction) -> list[dict]:
     """Everything a reviewer should look at, with where it is: issues, and nets joined
-    on weak evidence at their first pin. Guessed pin numbers are marked at each pin."""
+    on weak evidence at their first located pin. Guessed numbers are marked at each pin."""
     where = {}
     for result in extraction.pages:
         for symbol in result.symbols:
@@ -231,7 +231,7 @@ def review(design, extraction: Extraction) -> list[dict]:
         )
     for net in design.nets:
         if net.confidence < LOW_CONFIDENCE and net.pins:
-            spot = where.get(tuple(net.pins[0]))
+            spot = next((where[tuple(pin)] for pin in net.pins if tuple(pin) in where), None)
             name = net.name or ", ".join(f"{r}.{n}" for r, n in net.pins[:3])
             todo.append(
                 {
