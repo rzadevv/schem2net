@@ -92,6 +92,8 @@
   ambiguous pinout from another unit.
 - PDF ingestion has its own page time budget, checks object counts before reading
   text, counts nested and discarded objects, and reports excessive form nesting.
+- Clip-only PDF text is marked invisible, so it cannot become a schematic label;
+  text modes that both paint and clip remain visible.
 - Schematic wire-label placement uses spatial searches instead of all wire pairs.
 - Benchmark issues follow the same pin-name and symmetric-end alignment as nets;
   historical confidence and review metrics need rescoring. Comparisons reject
