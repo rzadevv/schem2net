@@ -120,6 +120,9 @@
 - The benchmark forgives swapped ends of a resistor or capacitor whose neighbours are
   swapped too, as in a chain of them, as its rules say.
 
+- Benchmark comparisons reject changed source-group membership rather than silently
+  using the candidate's grouping; equivalent group renames remain comparable.
+
 ## 0.2.0
 
 - Part libraries are read only from a folder given with `--library` or

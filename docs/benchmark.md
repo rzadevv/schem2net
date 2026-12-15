@@ -265,6 +265,10 @@ for each metric the change and a 95% interval of it, the same draws
 for both runs. A run fails when the interval of the pin accuracy change lies wholly
 below -0.002, silent errors rise by more than 0.001, or more pages fail to be read.
 
+When both runs record groups, their source-group memberships must match. Group
+names may differ if they describe the same partition of designs. If one legacy
+run has no group metadata, the other run supplies the groups for both.
+
 A change is kept when, on dev read with folds, the interval of the pin accuracy change
 lies above -0.002 on every corpus and does not reach below 0 on the corpus the change
 was made for, and silent errors do not rise. A corpus of a dozen groups has draws
