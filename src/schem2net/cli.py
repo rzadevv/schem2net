@@ -463,8 +463,18 @@ def bench_compare(before: Path, after: Path) -> None:
         if apart:
             typer.echo(f"cannot compare runs read apart: {', '.join(sorted(apart))}", err=True)
             raise typer.Exit(1)
-    # Runs written before groups were kept count each design as a group of its own.
-    known = loaded[1].get("groups") or loaded[0].get("groups") or {}
+    # Older runs may omit groups; use the available metadata for both.
+    recorded = [run.get("groups") or {} for run in loaded]
+    if all(recorded):
+        # A group's first design identifies its membership even if its name changes.
+        memberships = []
+        for mapping in recorded:
+            first = {}
+            memberships.append([first.setdefault(mapping.get(n, n), n) for n in names])
+        if memberships[0] != memberships[1]:
+            typer.echo("cannot compare runs with different source groups", err=True)
+            raise typer.Exit(1)
+    known = recorded[1] or recorded[0]
     groups = [known.get(n, n) for n in names]
     counts = [[Counts(**run[n]) for n in names] for run in runs]
     changes = compare(*counts, groups)
