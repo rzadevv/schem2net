@@ -72,6 +72,8 @@
 - A file of more than 1,000 pages is refused, and a page past 1.5 million drawing
   objects or twenty minutes of reading is reported as failed; dense pages read faster.
 - A profile with a section, key or colour role it does not know is an error.
+- Vector reports omit text marked invisible by the PDF reader, matching extraction
+  instead of displaying hidden search-layer text.
 - An Eagle part named by what it does, such as HDMI, keeps that name over its part
   number printed nearer, where the designator model finds the name likelier.
 - EasyEDA net labels marked by a dot are paired with their dots as a whole, so rows of

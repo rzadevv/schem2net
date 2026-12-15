@@ -308,6 +308,8 @@ def _page(
         points = " ".join(f"{x:.2f},{y:.2f}" for x, y in shape.points)
         out.append(f'<polyline class="ink" stroke-width="0.15" points="{points}"/>')
     for text in [] if picture else page.texts:
+        if not text.visible:
+            continue
         x0, _, _, y1 = text.bbox
         rotate = f' transform="rotate({-text.angle:.0f} {x0:.2f} {y1:.2f})"' if text.angle else ""
         out.append(
