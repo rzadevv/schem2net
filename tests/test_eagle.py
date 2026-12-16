@@ -226,3 +226,17 @@ def test_glyph_distance_handles_reversed_segments_and_unequal_shapes():
     assert strokes.distance(shape[:1], shape) == pytest.approx(0.5)
     assert strokes.distance([((0, 0), (1, 0))], [((0, 1), (1, 1))]) == 1
     assert math.isinf(strokes.distance([], shape))
+
+
+def test_eagle_rejects_non_xml_and_non_schematic_files(tmp_path):
+    import pytest
+
+    bad = tmp_path / "bad.sch"
+    bad.write_bytes(b"\x00not xml")
+    with pytest.raises(ValueError, match="not an Eagle schematic in XML"):
+        eagle.read(bad)
+
+    board = tmp_path / "board.sch"
+    board.write_text("<eagle><drawing><board/></drawing></eagle>")
+    with pytest.raises(ValueError, match="not an Eagle schematic"):
+        eagle.read(board)
