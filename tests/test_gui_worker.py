@@ -1,0 +1,66 @@
+import json
+import sys
+from types import SimpleNamespace
+
+import pytest
+
+from schem2net import pdf
+from schem2net.gui import worker
+
+
+def _argv(monkeypatch, *args):
+    monkeypatch.setattr(sys, "argv", ["worker", *map(str, args)])
+
+
+def test_run_writes_design_last(tmp_path, monkeypatch):
+    written = []
+
+    class Design:
+        def save(self, path):
+            written.append(("design", sorted(p.name for p in tmp_path.iterdir())))
+            path.write_text("{}")
+
+    extraction = SimpleNamespace(design=Design())
+    monkeypatch.setattr(worker.pipeline, "run", lambda file, library_dir=None: extraction)
+    monkeypatch.setattr(worker.report, "pictures", lambda file, e: [])
+    monkeypatch.setattr(worker.report, "render", lambda e, pictures: "<html/>")
+    monkeypatch.setattr(worker.report, "review", lambda d, e: ["a"])
+
+    worker.run(tmp_path / "in.pdf", tmp_path)
+
+    assert (tmp_path / "report.html").read_text() == "<html/>"
+    assert json.loads((tmp_path / "review.json").read_text()) == ["a"]
+    # design.ir.json marks a finished run, so the other two exist before it is saved
+    assert written == [("design", ["report.html", "review.json"])]
+    assert (tmp_path / "design.ir.json").exists()
+
+
+@pytest.mark.parametrize(
+    ("error", "message"),
+    [
+        (pdf.InputError("bad pdf"), "bad pdf"),
+        (FileNotFoundError(2, "No such file", "x.pdf"), "x.pdf: no such file"),
+        (PermissionError(13, "Permission denied", "x.pdf"), "x.pdf: Permission denied"),
+    ],
+)
+def test_main_exits_with_the_message(tmp_path, monkeypatch, error, message):
+    def fail(*args):
+        raise error
+
+    monkeypatch.setattr(worker, "run", fail)
+    _argv(monkeypatch, "x.pdf", tmp_path)
+
+    with pytest.raises(SystemExit) as raised:
+        worker.main()
+
+    assert raised.value.code == message
+
+
+def test_main_passes_the_library(tmp_path, monkeypatch):
+    seen = []
+    monkeypatch.setattr(worker, "run", lambda *args: seen.append(args))
+    _argv(monkeypatch, "x.pdf", tmp_path, "lib")
+
+    worker.main()
+
+    assert [(a[0].name, a[2].name) for a in seen] == [("x.pdf", "lib")]
