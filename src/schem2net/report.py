@@ -13,7 +13,7 @@ import zlib
 from html import escape
 from pathlib import Path
 
-from schem2net import pdf
+from schem2net import pdf, svg
 from schem2net.ir import LOW_CONFIDENCE, Net
 from schem2net.pipeline import Extraction, PageResult
 
@@ -308,10 +308,12 @@ def _page(
         points = " ".join(f"{x:.2f},{y:.2f}" for x, y in shape.points)
         out.append(f'<polyline class="ink" stroke-width="0.15" points="{points}"/>')
     for text in [] if picture else page.texts:
-        x0, _, _, y1 = text.bbox
-        rotate = f' transform="rotate({-text.angle:.0f} {x0:.2f} {y1:.2f})"' if text.angle else ""
+        if not text.visible:
+            continue
+        x, y = svg.baseline_start(text)
+        rotate = f' transform="rotate({-text.angle:.0f} {x:.2f} {y:.2f})"' if text.angle else ""
         out.append(
-            f'<text class="txt" x="{x0:.2f}" y="{y1:.2f}" font-size="{text.size:.2f}"{rotate}>'
+            f'<text class="txt" x="{x:.2f}" y="{y:.2f}" font-size="{text.size:.2f}"{rotate}>'
             f"{escape(text.text)}</text>"
         )
     for i, ((ax, ay), (bx, by)) in enumerate(scene.wires):

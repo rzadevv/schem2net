@@ -2,7 +2,7 @@
 
 from html import escape
 
-from schem2net.primitives import Color, Page, Text
+from schem2net.primitives import Color, Page, Point, Text
 
 
 def render(page: Page) -> str:
@@ -28,10 +28,15 @@ def render(page: Page) -> str:
     return "\n".join(out)
 
 
-def _text(text: Text) -> str:
+def baseline_start(text: Text) -> Point:
+    """Origin where an SVG text's baseline begins, matching its bounding box and rotation."""
     x0, y0, x1, y1 = text.bbox
-    baseline_start = {90: (x1, y1), 180: (x1, y0), 270: (x0, y0)}
-    x, y = baseline_start.get(round(text.angle) % 360, (x0, y1))
+    corners = {90: (x1, y1), 180: (x1, y0), 270: (x0, y0)}
+    return corners.get(round(text.angle) % 360, (x0, y1))
+
+
+def _text(text: Text) -> str:
+    x, y = baseline_start(text)
     color = _css(text.color) if text.color else "black"
     rotate = f"rotate({-text.angle:.1f} {x:.3f} {y:.3f})"
     return (

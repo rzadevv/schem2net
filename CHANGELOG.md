@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- Index individual `.kicad_sym` and `.lbr` library files in `index-library`, handle
+  unusual sub-symbol unit names and blank Eagle pads without failing, and report a
+  missing library input path plainly.
+
+- Validate `--page` before reading a PDF in `draw`, refuse failed or over-limit
+  pages without overwriting existing SVG output, and keep library provenance and
+  multi-unit component values in netlist IR output.
+
+- Hide invisible PDF search-layer text and anchor rotated text correctly in `--no-pdf`
+  HTML reports, and prevent a page-status crash if the desktop report view restarts.
+
 - Resolve equally strong generator colour matches in a stable order across Python
   processes, so an ambiguous PDF does not change profiles between runs.
 

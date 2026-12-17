@@ -90,3 +90,22 @@ def test_custom_net_colours_are_independent_of_python_hash_seed():
         )  # fmt: skip
         outputs.append(result.stdout)
     assert outputs[0] == outputs[1]
+
+
+def test_no_pdf_report_omits_hidden_text_and_anchors_rotated_text():
+    from schem2net.primitives import Text
+
+    extracted = drawing()
+    page = extracted.pages[0].page
+    page.texts = [
+        Text(0, "VISIBLE", (10, 20, 14, 28), 1.5, 90, None, visible=True),
+        Text(1, "HIDDEN_LAYER", (5, 5, 10, 7), 1.5, 0, None, visible=False),
+    ]
+    parsed = ParsedReport(report.render(extracted))
+    texts = [
+        (attrs["x"], attrs["y"], attrs.get("transform"))
+        for tag, attrs in parsed.elements
+        if tag == "text"
+    ]
+    assert texts == [("14.00", "28.00", "rotate(-90 14.00 28.00)")]
+    assert "HIDDEN_LAYER" not in "".join(parsed.text)

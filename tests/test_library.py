@@ -384,6 +384,7 @@ def test_library_pin_names_never_become_board_pad_numbers(tmp_path):
     netlister.add_page(Scene(page=1, wires=[((100, 57.62), (107.62, 47.46))]), [chip])
     found = netlister.result()
     design = Design(source=Source(file="x"), components=found.components, nets=found.nets)
+    assert [p.how for p in design.components[0].pins] == [None, "library", "library"]
     assert all(p[1].startswith("?") for net in design.nets for p in net.pins)
     assert '(pin "GND")' not in export.kicad_netlist(design)
     assert '(pin "OUT")' not in export.kicad_netlist(design)

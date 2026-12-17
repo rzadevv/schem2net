@@ -481,6 +481,8 @@ class Netlister:
                 symbol.ref,
                 Component(ref=symbol.ref, value=symbol.value, page=page, bbox=symbol.bbox),
             )
+            if comp.value is None and symbol.value:
+                comp.value = symbol.value
             if symbol.unit and symbol.unit not in comp.units:
                 comp.units.append(symbol.unit)
             if pin.number is None:
@@ -497,7 +499,9 @@ class Netlister:
                         pins=[(symbol.ref, number)],
                     )
                 )
-                comp.pins.append(PinOut(num=number, name=pin.name, at=pin.at, how="unnumbered"))
+                comp.pins.append(
+                    PinOut(num=number, name=pin.name, at=pin.at, how=pin.how or "unnumbered")
+                )
             else:
                 number = pin.number
                 pin_numbers[symbol.ref][number].append((node, page, symbol.unit))

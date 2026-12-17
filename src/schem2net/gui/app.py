@@ -966,7 +966,7 @@ class Window(QMainWindow):
             protect_source(self.file, Path(path))
             write(self, Path(path))
         except OSError as e:
-            self._error("Export failed", f"{path}: {e.strerror or e}")
+            self._error("Export failed", f"{path}: {e.strerror}" if e.strerror else str(e))
             return
         self.folder = Path(path).parent
         self.statusBar().showMessage(f"Wrote {path}", 10000)
@@ -1051,8 +1051,10 @@ class Window(QMainWindow):
             self.page_label.clear()
         elif self.tabs.currentWidget() is self.drawing:
             self._show_page(self.drawing.pageNavigator().currentPage() + 1)
-        elif self.report_pages:
+        elif self.report_pages and self.report_index is not None:
             self._show_page(self.report_pages[min(self.report_index, len(self.report_pages) - 1)])
+        else:
+            self.page_label.clear()
 
     def _error(self, title, text):
         box = QMessageBox(QMessageBox.Icon.Warning, title, text, parent=self)

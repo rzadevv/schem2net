@@ -301,6 +301,7 @@ def test_export_cannot_replace_the_open_pdf(app, window, tmp_path, monkeypatch, 
     window.exports[action].trigger()
     assert file.read_bytes() == output.read_bytes() == before
     assert any("overwrite input" in error for error in window.errors)
+    assert not any(error.startswith(f"{output}: {output}:") for error in window.errors)
     assert window.design is not None and window.exports[action].isEnabled()
     if kind == "symlink":
         assert output.is_symlink()
@@ -349,3 +350,16 @@ def test_a_drawing_with_no_part_has_nothing_to_export(app, window, tmp_path):
     assert window.design is not None and not window.design.components
     assert window.errors and "No component" in window.errors[-1]
     assert not any(action.isEnabled() for action in window.exports)
+
+
+def test_report_crash_resets_page_status_without_failing_state_update(app, window, tmp_path):
+    from PySide6.QtWebEngineCore import QWebEnginePage
+
+    file = resistor_page(KICAD_INK).save(tmp_path / "r.pdf", creator=KICAD)
+    _extracted(app, window, file)
+    window._report_crashed(
+        QWebEnginePage.RenderProcessTerminationStatus.AbnormalTerminationStatus, 1
+    )
+    window._update()
+    assert window.report_index is None
+    assert window.page_label.text() == ""

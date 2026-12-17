@@ -456,3 +456,21 @@ def test_exit_codes_tell_what_was_read(tmp_path, monkeypatch):
     assert code(Design(source=source, issues=[Issue(kind="no_profile")])) == 2
     assert code(Design(source=source, issues=[Issue(kind="board_page", page=1)])) == 3
     assert code(failed) == 0 and code(failed, "--strict") == 3
+
+
+def test_multi_unit_component_keeps_value_from_later_unit():
+    unit_a = symbols.Symbol(
+        [], (0, 0, 5, 5), [symbols.Pin(0, ((5, 2), (7, 2)), "1", "read")], ref="U1", unit="A"
+    )
+    unit_b = symbols.Symbol(
+        [],
+        (0, 10, 5, 15),
+        [symbols.Pin(1, ((5, 12), (7, 12)), "7", "read")],
+        ref="U1",
+        unit="B",
+        value="LM358",
+    )
+    netlister = Netlister()
+    netlister.add_page(SceneBuilder().scene, [unit_a, unit_b])
+    (comp,) = netlister.result().components
+    assert comp.value == "LM358" and comp.units == ["A", "B"]
