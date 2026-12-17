@@ -311,7 +311,7 @@ def _page(
         if not text.visible:
             continue
         x, y = svg.baseline_start(text)
-        rotate = f' transform="rotate({-text.angle:.0f} {x:.2f} {y:.2f})"' if text.angle else ""
+        rotate = f' transform="rotate({-text.angle:.1f} {x:.2f} {y:.2f})"' if text.angle else ""
         out.append(
             f'<text class="txt" x="{x:.2f}" y="{y:.2f}" font-size="{text.size:.2f}"{rotate}>'
             f"{escape(text.text)}</text>"

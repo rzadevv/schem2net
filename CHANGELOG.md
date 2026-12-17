@@ -15,8 +15,9 @@
   pages without overwriting existing SVG output, and keep library provenance and
   multi-unit component values in netlist IR output.
 
-- Hide invisible PDF search-layer text and anchor rotated text correctly in `--no-pdf`
-  HTML reports, and prevent a page-status crash if the desktop report view restarts.
+- Hide invisible PDF search-layer text and anchor rotated text (preserving
+  fractional angles) correctly in `--no-pdf` HTML reports, and prevent a
+  page-status crash if the desktop report view restarts.
 
 - Look up Altium bookmark pins by reference prefix instead of scanning every
   component for each pin, retaining hyphenated references and pad names.
