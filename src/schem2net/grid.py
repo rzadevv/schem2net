@@ -11,6 +11,7 @@ nearest 1:1 at which the standard grid fits is taken.
 """
 
 from dataclasses import replace
+from itertools import pairwise
 
 import numpy as np
 
@@ -122,13 +123,13 @@ def pitch_factor(symbols) -> float:
             continue
         rows: dict[tuple[bool, float], list[float]] = {}
         for pin in symbol.pins:
-            (x0, y0), (x1, y1) = pin.line
+            (_, y0), (x1, y1) = pin.line
             across = abs(y1 - y0) < 0.01  # a horizontal pin: its row runs down the page
             key = (across, round(x1 if across else y1, 1))
             rows.setdefault(key, []).append(y1 if across else x1)
         for at in rows.values():
             at.sort()
-            steps += [b - a for a, b in zip(at, at[1:], strict=False) if b - a > 0.1]
+            steps += [b - a for a, b in pairwise(at) if b - a > 0.1]
     if len(steps) < MIN_ROWS:
         return 1.0
     # Pins may skip a step, so rows of the standard pitch, if a fair share, set it.

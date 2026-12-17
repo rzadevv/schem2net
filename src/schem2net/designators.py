@@ -11,15 +11,14 @@ They are stored as node arrays in `profiles/designators.npz` and read with numpy
 from __future__ import annotations
 
 import statistics
-from functools import cache
 from typing import TYPE_CHECKING
 
 import numpy as np
 
-from schem2net import geometry
+from schem2net import geometry, roles
 from schem2net.geometry import GridIndex
 from schem2net.primitives import Text
-from schem2net.profile import Profile, learned_arrays, learned_file
+from schem2net.profile import Profile, learned_file
 from schem2net.refdes import COMMON_PREFIXES, PART_VALUE, REFDES, is_common_ref, split_ref
 from schem2net.roles import Forest
 from schem2net.scene import Scene, values_run
@@ -75,20 +74,12 @@ def features(
     """One row of FEATURES for each text of scene.fields, in its order."""
     texts = scene.fields
     parts = [s for s in symbols if s.pins and not s.power]
-    part_index = GridIndex(cell=5.0)
-    for k, part in enumerate(parts):
-        part_index.add(k, part.bbox)
+    part_index = GridIndex(cell=5.0, boxes=(p.bbox for p in parts))
     tips = [(p.at, p.line[0]) for s in parts for p in s.pins]
-    tip_index = GridIndex()
-    for k, (at, start) in enumerate(tips):
-        tip_index.add(k, geometry.bbox_of((at, start)))
-    wire_index = GridIndex(cell=5.0)
-    for k, wire in enumerate(scene.wires):
-        wire_index.add(k, geometry.bbox_of(wire))
+    tip_index = GridIndex(boxes=(geometry.bbox_of((at, start)) for at, start in tips))
+    wire_index = GridIndex(cell=5.0, boxes=(geometry.bbox_of(w) for w in scene.wires))
     outlines = [s for s in scene.shapes if s.closed]
-    outline_index = GridIndex(cell=5.0)
-    for k, shape in enumerate(outlines):
-        outline_index.add(k, shape.bbox)
+    outline_index = GridIndex(cell=5.0, boxes=(s.bbox for s in outlines))
 
     sizes = [t.size for t in texts if t.size > 0]
     median = statistics.median(sizes) if sizes else 1.0
@@ -130,8 +121,7 @@ def features(
         bottom = ((text.bbox[0] + text.bbox[2]) / 2, text.bbox[3])
         under = min((geometry.distance_to_segment(bottom, w) for w in wires), default=5.0)
         held = any(
-            outlines[k].bbox[0] <= centre[0] <= outlines[k].bbox[2]
-            and outlines[k].bbox[1] <= centre[1] <= outlines[k].bbox[3]
+            geometry.in_bbox(centre, outlines[k].bbox)
             and geometry.in_polygon(centre, outlines[k].points)
             for k in outline_index.near(centre, 0.0)
         )
@@ -188,7 +178,7 @@ def likelihood(
 ) -> dict[int, float] | None:
     """For each text of scene.fields, by id, how likely it is a designator; None where no
     model was learned for the generator."""
-    model = _forest(learned_file(MODEL_FILE), profile.name)
+    model = roles.forest(learned_file(MODEL_FILE), profile.name)
     if model is None or not scene.fields:
         return None
     rows = features(scene, symbols, runs, profile)
@@ -199,14 +189,8 @@ def probability(model: Forest, rows: np.ndarray) -> np.ndarray:
     """The second class's probability, from a two-class forest."""
     if len(model.classes) == 1:
         return np.full(len(rows), float(model.classes[0]))
-    raw = model._raw(rows)
+    raw = model.raw(rows)
     return 1.0 / (1.0 + np.exp(raw[:, 0] - raw[:, 1]))
-
-
-@cache
-def _forest(path, generator: str) -> Forest | None:
-    arrays = learned_arrays(path)
-    return Forest(arrays, generator) if f"{generator}.classes" in arrays else None
 
 
 def label(text: Text, refs: set[str]) -> bool:

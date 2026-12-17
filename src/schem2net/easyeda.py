@@ -16,12 +16,12 @@ import json
 import math
 import zipfile
 from collections import defaultdict
+from itertools import pairwise
 from pathlib import Path
 
 from schem2net.geometry import UnionFind
 from schem2net.ir import Component, Design, Net, Pin, Source
-
-Point = tuple[float, float]
+from schem2net.primitives import Point
 
 
 def read(path: str | Path) -> Design:
@@ -94,7 +94,7 @@ def _pro_sheet(k, records, symbols, nets, names, pins, parts) -> None:
             points = list(zip(line[0::2], line[1::2], strict=False))
             if not points:
                 continue
-            for a, b in zip(points, points[1:], strict=False):
+            for a, b in pairwise(points):
                 nets.union(node(a), node(b))
                 segments.append((a, b))
             ends += [points[0], points[-1]]
@@ -167,12 +167,12 @@ def _sheet(k, shapes, nets, names, pins, parts) -> None:
             points = _points(rest.split("~")[0])
             if not points:
                 continue
-            for a, b in zip(points, points[1:], strict=False):
+            for a, b in pairwise(points):
                 nets.union(node(a), node(b))
                 segments.append((a, b))
             ends += [points[0], points[-1]]
         elif kind == "F":  # net flag: power, ground or a named port
-            head, anchor, label, *_ = shape.split("^^") + ["", ""]
+            _, anchor, label, *_ = [*shape.split("^^"), "", ""]
             at = _point(anchor)
             name = label.split("~")[0].strip()
             if at and name:

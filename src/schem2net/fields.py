@@ -7,7 +7,6 @@ value, and pins get their numbers.
 from __future__ import annotations
 
 import bisect
-import functools
 import heapq
 import itertools
 import math
@@ -18,7 +17,7 @@ from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from schem2net import designators, geometry
-from schem2net.geometry import GridIndex, Segment, UnionFind, longest_side
+from schem2net.geometry import GridIndex, Segment, UnionFind, dot, grown, in_bbox, longest_side
 from schem2net.primitives import BBox, Point, Text
 from schem2net.profile import Profile
 from schem2net.refdes import (
@@ -120,9 +119,7 @@ def annotate(symbols: list[Symbol], scene: Scene, profile: Profile, runs: Runs |
     # Where each power symbol connects; a flag may sit straight on a part's pin.
     wired = [end for wire in scene.wires for end in wire]
     ends = wired + [p.at for s in symbols if not s.power for p in s.pins]
-    index = GridIndex()
-    for k, end in enumerate(ends):
-        index.add(k, (*end, *end))
+    index = GridIndex(boxes=((*end, *end) for end in ends))
     for symbol in symbols:
         if symbol.power:
             symbol.power_ambiguous = symbol.power_hidden and _is_tee(symbol, scene)
@@ -143,14 +140,11 @@ class _Texts:
     def __init__(self, texts: list[Text]):
         self.texts = texts
         self.used: set[int] = set()
-        self.index = GridIndex(cell=5.0)
-        for i, t in enumerate(texts):
-            self.index.add(i, t.bbox)
+        self.index = GridIndex(cell=5.0, boxes=(t.bbox for t in texts))
 
     def near(self, box: BBox, radius: float) -> list[tuple[float, int]]:
-        grown = (box[0] - radius, box[1] - radius, box[2] + radius, box[3] + radius)
         found = []
-        for i in self.index.within(grown):
+        for i in self.index.within(grown(box, radius)):
             gap = geometry.bbox_gap(box, self.texts[i].bbox)
             if gap <= radius and i not in self.used:
                 found.append((gap, i))
@@ -241,7 +235,7 @@ def _name_grounds_from_labels(
         ids = {k for s in near for k in [id(s), *pieces.get(id(s), ())]}
         members = [symbol, *(s for s in loose if id(s) in ids)]
         shapes = sorted({i for s in members for i in s.shapes})
-        box = functools.reduce(geometry.union_bbox, (s.bbox for s in members))
+        box = geometry.union_bboxes(s.bbox for s in members)
         whole = replace(symbol, shapes=shapes, bbox=box)
         if _is_flag_or_ground(whole, scene):
             signs[id(whole)] = whole, members
@@ -261,17 +255,15 @@ def _labels_in_line(
     pool = _Texts([Text(i, lb.text, lb.bbox, 0.0, lb.angle, None) for i, lb in enumerate(local)])
     # A net label in this colour may name a wire passing beside a pinless sign: the sign's
     # own name lies along the axis from where it is joined.
-    ends = GridIndex()
     tips = [e for wire in scene.wires for e in wire] + [
         p.at for s in symbols for p in s.pins if not _could_be_power(s)
     ]
-    for k, end in enumerate(tips):
-        ends.add(k, (*end, *end))
+    ends = GridIndex(boxes=((*end, *end) for end in tips))
     found = []
     for symbol in filter(takes, symbols):
         joined = None
         if not symbol.pins:
-            box = geometry.grown(symbol.bbox, CORNER_GAP)
+            box = grown(symbol.bbox, CORNER_GAP)
             on = {
                 (round(tips[k][0], 1), round(tips[k][1], 1))
                 for k in ends.within(box)
@@ -290,9 +282,8 @@ def _labels_in_line(
 
 
 def _on_outline(p: Point, box: BBox) -> bool:
-    x0, y0, x1, y1 = geometry.grown(box, CORNER_GAP)
-    inside = x0 <= p[0] <= x1 and y0 <= p[1] <= y1
-    return inside and min(p[0] - x0, x1 - p[0], p[1] - y0, y1 - p[1]) <= 2 * CORNER_GAP
+    x0, y0, x1, y1 = ring = grown(box, CORNER_GAP)
+    return in_bbox(p, ring) and min(p[0] - x0, x1 - p[0], p[1] - y0, y1 - p[1]) <= 2 * CORNER_GAP
 
 
 def _is_flag_or_ground(symbol: Symbol, scene: Scene) -> bool:
@@ -349,14 +340,11 @@ def _pieces(symbols: list[Symbol]) -> dict[int, list[int]]:
     """By symbol id, the ids of the symbols it is drawn in pieces with: a chain of small
     symbols each beside the next, as the bars of a ground sign under its stem are."""
     joined = UnionFind()
-    index = GridIndex()
-    for k, symbol in enumerate(symbols):
+    for k in range(len(symbols)):
         joined.find(k)
-        index.add(k, symbol.bbox)
+    index = GridIndex(boxes=(s.bbox for s in symbols))
     for k, symbol in enumerate(symbols):
-        x0, y0, x1, y1 = symbol.bbox
-        near = (x0 - PIECE_GAP, y0 - PIECE_GAP, x1 + PIECE_GAP, y1 + PIECE_GAP)
-        for j in index.within(near):
+        for j in index.within(grown(symbol.bbox, PIECE_GAP)):
             if geometry.bbox_gap(symbol.bbox, symbols[j].bbox) <= PIECE_GAP:
                 joined.union(k, j)
     return {
@@ -367,8 +355,7 @@ def _pieces(symbols: list[Symbol]) -> dict[int, list[int]]:
 
 
 def _could_be_power(symbol: Symbol) -> bool:
-    x0, y0, x1, y1 = symbol.bbox
-    small = max(x1 - x0, y1 - y0) <= POWER_MAX_SIZE
+    small = longest_side(symbol.bbox) <= POWER_MAX_SIZE
     return not symbol.power and len(symbol.pins) <= 1 and bool(symbol.body) and small
 
 
@@ -439,8 +426,8 @@ def _is_rake(symbol: Symbol, scene: Scene) -> bool:
         if geometry.distance(*seg) >= geometry.distance(*bar):
             return False
         strokes.append(geometry.unit(on, off))
-        sides.add((off[0] - on[0]) * normal[0] + (off[1] - on[1]) * normal[1] > 0)
-    parallel = all(abs(a[0] * b[0] + a[1] * b[1]) > 0.99 for a in strokes for b in strokes)
+        sides.add(dot((off[0] - on[0], off[1] - on[1]), normal) > 0)
+    parallel = all(abs(dot(a, b)) > 0.99 for a in strokes for b in strokes)
     return len(strokes) >= 2 and len(sides) == 1 and parallel
 
 
@@ -456,7 +443,7 @@ def _bare_triangle_base(symbol: Symbol, scene: Scene) -> Point | None:
         mid = geometry.center(geometry.bbox_of((a, b)))
         along = geometry.unit(a, b)
         dx, dy = apex[0] - mid[0], apex[1] - mid[1]
-        centred = abs(dx * along[0] + dy * along[1]) <= CORNER_GAP
+        centred = abs(dot((dx, dy), along)) <= CORNER_GAP
         if geometry.is_axis_aligned((a, b), 0.01) and centred:
             return mid
     return None
@@ -469,7 +456,7 @@ def _is_tee(symbol: Symbol, scene: Scene) -> bool:
     for bar, stem in (lines, lines[::-1]):
         mid = geometry.center(geometry.bbox_of(bar))
         a, b = geometry.unit(*bar), geometry.unit(*stem)
-        square = abs(a[0] * b[0] + a[1] * b[1]) < 0.1
+        square = abs(dot(a, b)) < 0.1
         if square and min(geometry.distance(p, mid) for p in stem) <= CORNER_GAP:
             return True
     return False
@@ -499,12 +486,12 @@ def _has_triangle(symbol: Symbol, scene: Scene) -> bool:
             if stem is base or geometry.distance(near, mid) > CORNER_GAP:
                 continue
             up = geometry.unit(mid, far)
-            if abs(up[0] * along[0] + up[1] * along[1]) > 0.1:
+            if abs(dot(up, along)) > 0.1:
                 continue
             for apex in corners:
                 dx, dy = apex[0] - mid[0], apex[1] - mid[1]
-                beyond = -(dx * up[0] + dy * up[1]) > CORNER_GAP
-                centred = abs(dx * along[0] + dy * along[1]) <= CORNER_GAP
+                beyond = -dot((dx, dy), up) > CORNER_GAP
+                centred = abs(dot((dx, dy), along)) <= CORNER_GAP
                 if beyond and centred and joined(base[0], apex) and joined(base[1], apex):
                     return True
     return False
@@ -540,7 +527,7 @@ def _straight_on(a: Segment, b: Segment) -> Segment | None:
             if geometry.distance(p, r) > CORNER_GAP:
                 continue
             u, v = geometry.unit(p, q), geometry.unit(r, t)
-            if u[0] * v[0] + u[1] * v[1] < -0.999:  # straight on through p
+            if dot(u, v) < -0.999:  # straight on through p
                 return (q, t)
     return None
 
@@ -556,7 +543,7 @@ def _has_bars(symbol: Symbol, scene: Scene) -> bool:
         distinct = len({round(v, 2) for v in lengths}) == len(lengths)
         # One above another, centred on the stem's axis.
         offsets = [ln[0][across] for ln in by_offset]
-        apart = all(b - a > CORNER_GAP for a, b in zip(offsets, offsets[1:], strict=False))
+        apart = all(b - a > CORNER_GAP for a, b in itertools.pairwise(offsets))
         centres = [(ln[0][1 - across] + ln[1][1 - across]) / 2 for ln in by_offset]
         centred = max(centres, default=0) - min(centres, default=0) <= CORNER_GAP
         if len(lengths) >= 3 and shrinking and distinct and apart and centred:
@@ -576,11 +563,11 @@ def _anchors(
     shapes = [scene.shapes[i] for i in symbol.shapes]
     # A wire ending on it, as on the middle of a ground's top bar or in the mouth of an
     # off-page arrow: at one point, for a symbol with wires at two is no power symbol.
-    x0, y0, x1, y1 = box = geometry.grown(symbol.bbox, CORNER_GAP)
+    box = grown(symbol.bbox, CORNER_GAP)
     landed = [
         end
         for end in (ends[k] for k in sorted(index.within(box)) if k < wired)
-        if x0 <= end[0] <= x1 and y0 <= end[1] <= y1
+        if in_bbox(end, box)
     ]
     if landed and all(geometry.distance(end, landed[0]) <= CORNER_GAP for end in landed):
         return landed[:1]
@@ -968,9 +955,7 @@ def _number_pins(symbols: list[Symbol], scene: Scene, profile: Profile, taken: s
     words = [t for t in texts if not (numbered or any(c.isdigit() for c in t.text))]
     owned = [(p, s) for s in symbols if s.ref for p in s.pins]
     pins = [p for p, _ in owned]
-    index = GridIndex()
-    for i, pin in enumerate(pins):
-        index.add(i, geometry.bbox_of(pin.line))
+    index = GridIndex(boxes=(geometry.bbox_of(pin.line) for pin in pins))
 
     options = []
     for t, text in enumerate(numbers):
@@ -1104,9 +1089,9 @@ def _middle_pin(pins: list[Pin]) -> Pin | None:
     for k, middle in enumerate(pins):
         a, b = (p for j, p in enumerate(pins) if j != k)
         u, v, w = (geometry.unit(*p.line) for p in (middle, a, b))
-        apart = v[0] * w[0] + v[1] * w[1] < -0.99
+        apart = dot(v, w) < -0.99
         on_axis = abs(v[0] * (b.at[1] - a.at[1]) - v[1] * (b.at[0] - a.at[0])) < 0.1
-        if apart and on_axis and abs(u[0] * v[0] + u[1] * v[1]) < 0.1:
+        if apart and on_axis and abs(dot(u, v)) < 0.1:
             return middle
     return None
 
@@ -1126,7 +1111,7 @@ def _transistor_roles(parts: list[Symbol], scene: Scene) -> list[tuple[Pin, str]
     for k, control in enumerate(pins):
         a, b = (p for j, p in enumerate(pins) if j != k)
         u, v, w = (geometry.unit(*p.line) for p in (control, a, b))
-        if abs(v[0] * w[0] + v[1] * w[1]) < 0.99 or abs(u[0] * v[0] + u[1] * v[1]) > 0.1:
+        if abs(dot(v, w)) < 0.99 or abs(dot(u, v)) > 0.1:
             continue
         bars = _bars_ahead(control, lines, pads)
         if not bars:
@@ -1159,7 +1144,11 @@ def _bars_ahead(pin: Pin, lines: list[Shape], pads: list[Shape]) -> list[tuple[P
     or end, as a transistor's base or gate does."""
     (x, y), (dx, dy) = pin.line[0], geometry.unit(pin.line[1], pin.line[0])
     ahead = [(x + dx * t / 10, y + dy * t / 10) for t in range(int(BAR_REACH * 10) + 1)]
-    bars = [tuple(s.points) for s in lines if abs(_cos(s.points, pin.line)) < 0.1]
+    bars = [
+        tuple(s.points)
+        for s in lines
+        if abs(dot(geometry.unit(s.points[0], s.points[-1]), geometry.unit(*pin.line))) < 0.1
+    ]
     # The edge of a filled pad, drawn over its outline, is no bar.
     edges = [seg for s in pads for seg in geometry.segments(s.points)]
     bars = [b for b in bars if not all(_on_any(p, edges) for p in b)]
@@ -1180,11 +1169,6 @@ def _bridges(line: tuple[Point, ...], pads: list[Shape]) -> bool:
 
 def _on_any(p: Point, segs: list[Segment]) -> bool:
     return any(geometry.distance_to_segment(p, seg) <= MEET for seg in segs)
-
-
-def _cos(points: list[Point], line: Segment) -> float:
-    u, v = geometry.unit(points[0], points[-1]), geometry.unit(*line)
-    return u[0] * v[0] + u[1] * v[1]
 
 
 def _corners(shape: Shape) -> set[Point]:
@@ -1251,7 +1235,7 @@ def _number_inside_connectors(
 
     Other parts may use numeric signal names. Existing pad readings take priority.
     """
-    index = _Texts(numbers).index
+    index = GridIndex(cell=5.0, boxes=(t.bbox for t in numbers))
     for symbol in symbols:
         ref = REFDES.match(symbol.ref or "")
         pins = symbol.pins
@@ -1350,7 +1334,7 @@ def _row_mark(row: list[Pin], numbers: list[Text], used: set[int]) -> int | None
         if k in used or not text.text.isdigit():
             continue
         cx, cy = geometry.center(text.bbox)
-        ahead = (cx - end.at[0]) * out[0] + (cy - end.at[1]) * out[1]
+        ahead = dot((cx - end.at[0], cy - end.at[1]), out)
         t0, _, t1, _ = text.bbox if flat else (text.bbox[1], 0, text.bbox[3], 0)
         if 0 < ahead <= ROW_HEAD_REACH * pitch and t0 <= hi and lo <= t1:
             marks.append((ahead, k))
@@ -1416,7 +1400,7 @@ def _rows(pins: list[Pin]) -> list[list[Pin]]:
     rows = []
     for (dx, _, _), row in lines.items():
         row.sort(key=lambda p: p.at[1] if dx else p.at[0])
-        steps = [geometry.distance(a.at, b.at) for a, b in zip(row, row[1:], strict=False)]
+        steps = [geometry.distance(a.at, b.at) for a, b in itertools.pairwise(row)]
         if len(row) >= MIN_ROW and max(steps) - min(steps) <= 0.05:
             rows.append(row)
     return rows
@@ -1424,9 +1408,7 @@ def _rows(pins: list[Pin]) -> list[list[Pin]]:
 
 def _name_pins(symbols: list[Symbol], texts: list[Text], name_gap: float) -> None:
     """A pin drawn with its name but no number is known by its name."""
-    index = GridIndex()
-    for t, text in enumerate(texts):
-        index.add(t, text.bbox)
+    index = GridIndex(boxes=(t.bbox for t in texts))
     reach = name_gap + max((longest_side(t.bbox) for t in texts), default=1.0) + 1.0
     options = []
     for symbol in symbols:
@@ -1434,7 +1416,7 @@ def _name_pins(symbols: list[Symbol], texts: list[Text], name_gap: float) -> Non
         if not symbol.ref or not unnamed:
             continue
         ends = geometry.bbox_of([p.line[0] for p in symbol.pins])
-        near = index.within(geometry.grown(ends, reach))
+        near = index.within(grown(ends, reach))
         for t in sorted(near):
             text = texts[t]
             if not is_pin_name(symbol, text, name_gap):
@@ -1442,7 +1424,7 @@ def _name_pins(symbols: list[Symbol], texts: list[Text], name_gap: float) -> Non
             c = geometry.center(text.bbox)
             for pin in symbol.pins:
                 inward = geometry.unit(pin.line[1], pin.line[0])
-                ahead = (c[0] - pin.line[0][0]) * inward[0] + (c[1] - pin.line[0][1]) * inward[1]
+                ahead = dot((c[0] - pin.line[0][0], c[1] - pin.line[0][1]), inward)
                 gap = geometry.distance(c, pin.line[0])
                 if ahead > 0 and gap <= name_gap + max(longest_side(text.bbox), 1.0):
                     options.append((gap, t, id(pin), pin))
@@ -1532,7 +1514,7 @@ def _numbers_a_pin(symbol: Symbol, text: Text, profile: Profile, texts: _Texts) 
     mine = [p for p in symbol.pins if _number_gap(text.bbox, p.line, above) is not None]
     if not mine:
         return False
-    around = (symbol.bbox[0] - 5, symbol.bbox[1] - 5, symbol.bbox[2] + 5, symbol.bbox[3] + 5)
+    around = grown(symbol.bbox, 5)
     others = [texts.texts[i] for i in texts.index.within(around) if texts.texts[i] is not text]
     return any(
         _number_gap(other.bbox, pin.line, above) is not None

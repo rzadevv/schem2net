@@ -1,8 +1,10 @@
 """Geometry helpers and a uniform-grid spatial index."""
 
+import functools
 import math
 from collections import defaultdict
 from collections.abc import Iterable, Iterator
+from itertools import pairwise
 
 import numpy as np
 from scipy.optimize import linear_sum_assignment
@@ -60,7 +62,7 @@ def is_horizontal(seg: Segment, tol: float = 1e-3) -> bool:
 
 
 def segments(points: list[Point]) -> Iterator[Segment]:
-    yield from zip(points, points[1:], strict=False)
+    yield from pairwise(points)
 
 
 def bbox_of(points: Iterable[Point]) -> BBox:
@@ -70,6 +72,10 @@ def bbox_of(points: Iterable[Point]) -> BBox:
 
 def union_bbox(a: BBox, b: BBox) -> BBox:
     return min(a[0], b[0]), min(a[1], b[1]), max(a[2], b[2]), max(a[3], b[3])
+
+
+def union_bboxes(boxes: Iterable[BBox]) -> BBox:
+    return functools.reduce(union_bbox, boxes)
 
 
 def longest_side(box: BBox) -> float:
@@ -83,6 +89,10 @@ def contains(outer: BBox, inner: BBox) -> bool:
         and inner[2] <= outer[2]
         and inner[3] <= outer[3]
     )
+
+
+def in_bbox(point: Point, box: BBox) -> bool:
+    return box[0] <= point[0] <= box[2] and box[1] <= point[1] <= box[3]
 
 
 def bbox_gap(a: BBox, b: BBox) -> float:
@@ -127,10 +137,12 @@ class GridIndex:
     # its page, are kept with their span of cells rather than in each cell.
     WIDE = 100_000
 
-    def __init__(self, cell: float = 2.54):
+    def __init__(self, cell: float = 2.54, boxes: Iterable[BBox] = ()):
         self.cell = cell
         self._cells: dict[tuple[int, int], list[int]] = defaultdict(list)
         self._wide: list[tuple[int, tuple[int, int, int, int]]] = []
+        for k, box in enumerate(boxes):
+            self.add(k, box)
 
     def add(self, item: int, box: BBox) -> None:
         span = self._span(box)

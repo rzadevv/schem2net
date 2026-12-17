@@ -55,3 +55,32 @@ def test_union_find_matches_components(edges):
         assert uf.find(a) == uf.find(b)
     members = [x for group in uf.groups().values() for x in group]
     assert len(members) == len(set(members))
+
+
+def test_in_bbox_checks_closed_boundaries():
+    box = (1.0, 2.0, 4.0, 5.0)
+    assert geometry.in_bbox((2.5, 3.5), box)
+    assert geometry.in_bbox((1.0, 2.0), box)
+    assert geometry.in_bbox((4.0, 5.0), box)
+    assert not geometry.in_bbox((0.99, 3.5), box)
+    assert not geometry.in_bbox((2.5, 5.01), box)
+
+
+def test_grid_index_populates_initial_boxes():
+    initial = [(0.5, 0.5, 1.5, 1.5), (4.0, 4.0, 5.0, 5.0)]
+    from_init = GridIndex(cell=1.0, boxes=initial)
+    manual = GridIndex(cell=1.0)
+    for k, box in enumerate(initial):
+        manual.add(k, box)
+    assert from_init.near((1.0, 1.0), 0.1) == manual.near((1.0, 1.0), 0.1) == {0}
+    assert from_init.near((4.5, 4.5), 0.1) == manual.near((4.5, 4.5), 0.1) == {1}
+
+
+def test_union_bboxes_folds_boxes_and_rejects_empty():
+    assert geometry.union_bboxes([(1.0, 2.0, 3.0, 4.0)]) == (1.0, 2.0, 3.0, 4.0)
+    assert geometry.union_bboxes(
+        [(0.0, 1.0, 2.0, 3.0), (-1.0, 2.0, 1.5, 5.0), (0.5, -2.0, 4.0, 1.0)]
+    ) == (-1.0, -2.0, 4.0, 5.0)
+    assert geometry.union_bboxes(b for b in [(0, 0, 1, 2), (2, 1, 3, 4)]) == (0, 0, 3, 4)
+    with pytest.raises(TypeError):
+        geometry.union_bboxes([])

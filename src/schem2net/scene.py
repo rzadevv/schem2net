@@ -257,11 +257,9 @@ def build(page: Page, profile: Profile) -> Scene:
     used = _find_sheets(scene, sheet_files, pin_outlines, bus_texts, outlines_any)
     if anchors:
         _anchored_labels(scene, anchors, profile)
+    wire_index = GridIndex(boxes=(geometry.bbox_of(wire) for wire in scene.wires))
     if profile.labels_in_outlines:
         # Labels share the field colour; they are the ones in an outline on a wire.
-        wire_index = GridIndex()
-        for k, wire in enumerate(scene.wires):
-            wire_index.add(k, geometry.bbox_of(wire))
         on_wires = [o for o in outlines_any if _meets_wire(o, scene.wires, wire_index)]
         boxed = list(_outlined(scene.fields, on_wires))
         for text, outline in boxed:
@@ -274,9 +272,7 @@ def build(page: Page, profile: Profile) -> Scene:
             # The others name the wire they sit on, as a label laid along it.
             # Where values are drawn together, one of them is no label, however long.
             values = values_run(scene.fields) if profile.names_by_layer else set()
-            drawn = GridIndex(cell=2.0)
-            for shape in scene.shapes:
-                drawn.add(shape.id, shape.bbox)
+            drawn = GridIndex(cell=2.0, boxes=(s.bbox for s in scene.shapes))
 
             # A pin's end meets symbol graphics; the open end a label is set at, none.
             def meets(end: Point) -> bool:
@@ -315,9 +311,6 @@ def build(page: Page, profile: Profile) -> Scene:
         global_buses.add(id(text))
     # A net label text inside an outline is a port, which reaches other sheets. So is
     # text given a colour of its own, when its outline meets a wire.
-    wire_index = GridIndex()
-    for k, wire in enumerate(scene.wires):
-        wire_index.add(k, geometry.bbox_of(wire))
     wired = [o for o in outlines["global"] if _meets_wire(o, scene.wires, wire_index)]
     ported = set()
     pairs = [*_outlined(label_texts["local"], outlines["global"]), *_outlined(recoloured, wired)]
@@ -408,10 +401,8 @@ def _with_body_colours(paths: list[Path], profile: Profile) -> Profile:
     nor the diagonal cross of a no-connect mark.
     """
     known = set().union(*profile.colors.values())
-    outlines = GridIndex()
     candidates = [p for p in paths if p.stroke and p.stroke not in known]
-    for k, p in enumerate(candidates):
-        outlines.add(k, p.bbox)
+    outlines = GridIndex(boxes=(p.bbox for p in candidates))
     hits = Counter()
     for p in paths:
         if not profile.is_("pin", p.stroke) or len(p.subpaths[0]) != 2:
@@ -433,7 +424,7 @@ def _with_body_colours(paths: list[Path], profile: Profile) -> Profile:
 
 
 def _square(a: Point, b: Point) -> bool:
-    return abs(a[0] * b[0] + a[1] * b[1]) < 0.1
+    return abs(geometry.dot(a, b)) < 0.1
 
 
 def _is_wire(path: Path, drawn_with_wires: set[int], profile: Profile) -> bool:
@@ -448,8 +439,7 @@ def _segments(path: Path) -> list[Segment]:
 
 def _is_hop(path: Path) -> bool:
     """A small arc drawn where a wire crosses another without joining it."""
-    x0, y0, x1, y1 = path.bbox
-    return path.curved and max(x1 - x0, y1 - y0) < 2.0 and not _closed(path.subpaths[0])
+    return path.curved and geometry.longest_side(path.bbox) < 2.0 and not _closed(path.subpaths[0])
 
 
 def _chords(path: Path) -> list[Segment]:
@@ -498,13 +488,15 @@ def _is_line(path: Path) -> bool:
 
 def _is_dot_or_ring(path: Path) -> bool:
     """A junction dot, or the outline some generators draw around it."""
-    x0, y0, x1, y1 = path.bbox
-    return path.curved and max(x1 - x0, y1 - y0) < 2.0 and (path.fill or _closed(path.subpaths[0]))
+    return (
+        path.curved
+        and geometry.longest_side(path.bbox) < 2.0
+        and (path.fill or _closed(path.subpaths[0]))
+    )
 
 
 def _is_dot(path: Path) -> bool:
-    x0, y0, x1, y1 = path.bbox
-    return path.fill is not None and path.curved and max(x1 - x0, y1 - y0) < 2.0
+    return path.fill is not None and path.curved and geometry.longest_side(path.bbox) < 2.0
 
 
 def _find_sheets(
@@ -533,7 +525,7 @@ def _find_sheets(
         if not found:
             continue
         _, box, outline = min(found, key=lambda f: f[0])
-        x0, y0, x1, y1 = box
+        x0, y0, _, _ = box
         top = min(y0, fy0)
         # Large names leave a wider gap when no letter reaches below the line.
         names = [
@@ -670,16 +662,13 @@ def _flagged(texts: list[Text], outlines: list[list[Point]]):
     The flag connects at its side away from the text, on its own centre line: a text's
     box sits a little off it, by how far the font's ascent and descent differ.
     """
-    index = GridIndex()
     boxes = [geometry.bbox_of(o) for o in outlines]
-    for i, box in enumerate(boxes):
-        index.add(i, box)
+    index = GridIndex(boxes=boxes)
     for text in texts:
-        x0, y0, x1, y1 = text.bbox
         reach = FLAG_GAP + text.shrink
         near = [
             (geometry.bbox_gap(text.bbox, boxes[i]), i)
-            for i in index.within((x0 - reach, y0 - reach, x1 + reach, y1 + reach))
+            for i in index.within(geometry.grown(text.bbox, reach))
         ]
         # Further off, only for text drawn short of its width (see Text.shrink), on its line.
         near = [
@@ -775,7 +764,6 @@ def _on_wire(
     """True if a wire runs under nearly all of the text, just below its baseline, or
     ends where the text starts or stops, as a label set at a wire's open end: an end
     that `meets` nothing drawn, as a pin's end would."""
-    x0, y0, x1, y1 = text.bbox
     along, across = geometry.reading_frame(text.angle)
     lo, hi = _along(text.bbox, text.angle)
     base = _across(text.bbox, text.angle)[1]  # the baseline, on the far side across
@@ -783,7 +771,7 @@ def _on_wire(
     # An underscore or a letter's tail reaches below the baseline, past the wire.
     drop = -DESCENT * text.size
     short_matches = []
-    for k in index.within((x0 - rise, y0 - rise, x1 + rise, y1 + rise)):
+    for k in index.within(geometry.grown(text.bbox, rise)):
         ends = wires[k]
         if abs(geometry.dot(ends[0], across) - geometry.dot(ends[1], across)) >= 1e-3:
             continue  # not along the text
@@ -815,7 +803,7 @@ def _meets_wire(outline: list[Point], wires: list[Segment], index: GridIndex) ->
     if min(box[2] - box[0], box[3] - box[1]) > LABEL_OUTLINE_MAX_HEIGHT:
         return False
     edges = list(geometry.segments(outline))
-    for k in index.within((box[0] - 0.05, box[1] - 0.05, box[2] + 0.05, box[3] + 0.05)):
+    for k in index.within(geometry.grown(box, 0.05)):
         wire = wires[k]
         if any(geometry.distance_to_segment(v, wire) <= 0.05 for v in outline) or any(
             geometry.distance_to_segment(end, e) <= 0.05 for end in wire for e in edges
@@ -834,8 +822,7 @@ def _outlined(texts: list[Text], outlines: list[list[Point]]):
     for text in texts:
         cx, cy = geometry.center(text.bbox)
         for i in index.near((cx, cy), 0):
-            x0, y0, x1, y1 = boxes[i]
-            if x0 <= cx <= x1 and y0 <= cy <= y1:
+            if geometry.in_bbox((cx, cy), boxes[i]):
                 yield text, outlines[i]
                 break
 
@@ -956,12 +943,8 @@ def recover_labels(scene: Scene, bodies: list[BBox]) -> None:
     occurrence must sit outside complete part bounds, along exactly one wire near its start.
     """
     known = {name_key(label.text) for label in scene.labels if "?" not in label.text}
-    index = GridIndex()
-    for k, wire in enumerate(scene.wires):
-        index.add(k, geometry.bbox_of(wire))
-    body_index = GridIndex()
-    for k, box in enumerate(bodies):
-        body_index.add(k, box)
+    index = GridIndex(boxes=(geometry.bbox_of(wire) for wire in scene.wires))
+    body_index = GridIndex(boxes=bodies)
     taken = set()
     for text in scene.fields:
         word = text.text.strip()

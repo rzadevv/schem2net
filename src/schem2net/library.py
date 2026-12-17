@@ -28,7 +28,7 @@ from pydantic import FiniteFloat, NonNegativeInt, TypeAdapter, ValidationError
 
 from schem2net import sexpr
 from schem2net.files import write_bytes
-from schem2net.geometry import GridIndex
+from schem2net.geometry import GridIndex, grown
 
 if TYPE_CHECKING:
     from schem2net.primitives import Text
@@ -334,9 +334,7 @@ def resolve(
     The part is looked up by its value, and failing that by the texts printed around
     it, as a value may have been read wrongly; two pins say too little to go on then.
     """
-    index = GridIndex(cell=5.0)
-    for k, text in enumerate(texts):
-        index.add(k, text.bbox)
+    index = GridIndex(cell=5.0, boxes=(t.bbox for t in texts))
     gained = 0
     for symbol in symbols:
         if symbol.power or not symbol.pins:
@@ -345,8 +343,7 @@ def resolve(
         entries = library.get((symbol.value or "").strip().lower(), [])
         placed = [f for entry in entries for f in _fits(symbol, entry[1], unit)]
         if not placed and len(symbol.pins) >= MIN_SHAPE:
-            x0, y0, x1, y1 = symbol.bbox
-            box = (x0 - NEAR, y0 - NEAR, x1 + NEAR, y1 + NEAR)
+            box = grown(symbol.bbox, NEAR)
             keys = {texts[k].text.strip().lower() for k in index.within(box)}
             others = [e for key in sorted(keys) for e in library.get(key, ())]
             placed = [f for entry in others for f in _fits(symbol, entry[1], unit)]

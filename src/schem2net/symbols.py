@@ -8,14 +8,14 @@ on a resistor pin stays a separate symbol.
 
 import bisect
 from dataclasses import dataclass, field, replace
-from functools import cache
+from itertools import pairwise
 
 import numpy as np
 
-from schem2net import designators, fields, geometry
-from schem2net.geometry import GridIndex, Segment, UnionFind, contains, longest_side
+from schem2net import designators, fields, geometry, roles
+from schem2net.geometry import GridIndex, Segment, UnionFind, contains, dot, grown, longest_side
 from schem2net.primitives import BBox, Point
-from schem2net.profile import Profile, learned_arrays, learned_file
+from schem2net.profile import Profile, learned_file
 from schem2net.refdes import PART_VALUE, is_common_ref
 from schem2net.scene import Scene, Shape, recover_labels
 
@@ -83,9 +83,7 @@ class Symbol:
 
 
 def find(scene: Scene, profile: Profile) -> list[Symbol]:
-    index = GridIndex()
-    for shape in scene.shapes:
-        index.add(shape.id, shape.bbox)
+    index = GridIndex(boxes=(s.bbox for s in scene.shapes))
 
     pins = _find_pins(scene, index, profile)
     apart = _text_seqs(scene, profile) if profile.fields_follow_symbol else None
@@ -95,10 +93,12 @@ def find(scene: Scene, profile: Profile) -> list[Symbol]:
         symbols = _without_frames(runs.join_pieces(symbols))
     else:  # a frame spans all the drawing: gone first, so no piece joins it
         symbols = _join_drawn_together(_without_frames(symbols), scene, profile)
-    if profile.learned_grouping and (model := _forest(learned_file(GROUPS_FILE), profile.name)):
+    if profile.learned_grouping and (
+        model := roles.forest(learned_file(GROUPS_FILE), profile.name)
+    ):
         symbols = _split_unlinked(symbols, scene, model, pins)
     if profile.labels_in_outlines and profile.labels_on_wires:
-        recover_labels(scene, [geometry.grown(s.bbox, TOUCH) for s in symbols])
+        recover_labels(scene, [grown(s.bbox, TOUCH) for s in symbols])
     if profile.pins_at_body_edge:
         _add_edge_pins(symbols, scene, profile if profile.pinless_at_body_edge else None)
     fields.annotate(symbols, scene, profile, runs)
@@ -131,7 +131,7 @@ def _join_dashed_bodies(symbols: list[Symbol], scene: Scene, profile: Profile) -
     def dashes(axis, cross, lo, hi):
         ends = ((lo, cross), (hi, cross)) if axis == 0 else ((cross, lo), (cross, hi))
         found = []
-        for i in index.within(geometry.grown(geometry.bbox_of(ends), TOUCH)):
+        for i in index.within(grown(geometry.bbox_of(ends), TOUCH)):
             if i not in owner:
                 continue  # frames and other discarded graphics have no symbol
             shape = scene.shapes[i]
@@ -148,7 +148,7 @@ def _join_dashed_bodies(symbols: list[Symbol], scene: Scene, profile: Profile) -
             return []
         lengths = [b - a for a, b, _ in found]
         gaps = [found[0][0] - lo, hi - found[-1][1]]
-        gaps += [b[0] - a[1] for a, b in zip(found, found[1:], strict=False)]
+        gaps += [b[0] - a[1] for a, b in pairwise(found)]
         if (
             min(gaps) <= TOUCH
             or max(gaps) > min(lengths)
@@ -366,9 +366,9 @@ def _split_unlinked(
             out.append(
                 Symbol(
                     sorted(shapes),
-                    _union([scene.shapes[i].bbox for i in shapes]),
+                    geometry.union_bboxes(scene.shapes[i].bbox for i in shapes),
                     [p for p in symbol.pins if p.shape in shapes],
-                    body=_union(body) if body else None,
+                    body=geometry.union_bboxes(body) if body else None,
                 )
             )
     return out
@@ -377,15 +377,10 @@ def _split_unlinked(
 def near_pairs(scene: Scene) -> list[tuple[int, int]]:
     """Pairs of shapes the grouping model judges: close together, or drawn a few steps
     apart and near."""
-    index = GridIndex(cell=2.0)
-    for s in scene.shapes:
-        index.add(s.id, s.bbox)
+    index = GridIndex(cell=2.0, boxes=(s.bbox for s in scene.shapes))
     out = set()
     for s in scene.shapes:
-        x0, y0, x1, y1 = s.bbox
-        for j in index.within(
-            (x0 - GROUP_REACH, y0 - GROUP_REACH, x1 + GROUP_REACH, y1 + GROUP_REACH)
-        ):
+        for j in index.within(grown(s.bbox, GROUP_REACH)):
             if j != s.id:
                 out.add((min(s.id, j), max(s.id, j)))
     by_seq = sorted(scene.shapes, key=lambda s: s.seq)
@@ -432,12 +427,6 @@ def _reach(a: Shape, b: Shape) -> float:
     return min(geometry.distance_to_segment(p, s) for p in a.points for s in segs)
 
 
-@cache
-def _forest(path, generator: str):
-    arrays = learned_arrays(path)
-    return designators.Forest(arrays, generator) if f"{generator}.classes" in arrays else None
-
-
 def _text_seqs(scene: Scene, profile: Profile) -> list[int]:
     """Where the texts that end one symbol's drawing are drawn: its fields, and the
     names of flags where each is drawn right after its flag."""
@@ -446,9 +435,7 @@ def _text_seqs(scene: Scene, profile: Profile) -> list[int]:
 
 
 def _find_pins(scene: Scene, index: GridIndex, profile: Profile) -> dict[int, Pin]:
-    wires = GridIndex()
-    for k, seg in enumerate(scene.wires):
-        wires.add(k, geometry.bbox_of(seg))
+    wires = GridIndex(boxes=(geometry.bbox_of(seg) for seg in scene.wires))
     # Reference designators end one symbol's drawing and start the next.
     breaks = sorted(t.seq for t in scene.fields if is_common_ref(t.text))
 
@@ -550,7 +537,9 @@ def _without_bodies(
     started = set()
     for k, pin in pins.items():
         for j in index.near(pin.line[0], TOUCH):
-            square = j in pins and abs(_cosine(pin.line, pins[j].line)) < 0.1
+            square = (
+                j in pins and abs(dot(geometry.unit(*pin.line), geometry.unit(*pins[j].line))) < 0.1
+            )
             if j != k and square and pins[j] is not pin and _starts_on(pin, scene, k, j):
                 started.add(j)
     body = set()
@@ -558,7 +547,10 @@ def _without_bodies(
         pin = pins[k]
         for j in index.near(pin.line[0], TOUCH):
             other = scene.shapes[j]
-            along = len(other.points) == 2 and abs(_cosine(pin.line, tuple(other.points))) > 0.99
+            along = (
+                len(other.points) == 2
+                and abs(dot(geometry.unit(*pin.line), geometry.unit(*other.points))) > 0.99
+            )
             separate = other.closed and not _drawn_together(scene.shapes[k], other, breaks)
             if j != k and (along or separate) and _starts_on(pin, scene, k, j):
                 body.add(id(pin))
@@ -649,7 +641,7 @@ def continues(a: Shape, b: Shape, end: Point) -> bool:
     if geometry.distance(near_b, end) > TOUCH:
         return False
     d, e = geometry.unit(far_a, end), geometry.unit(end, far_b)
-    return d[0] * e[0] + d[1] * e[1] > 0.999
+    return dot(d, e) > 0.999
 
 
 def _chain_ends(chain: list[Shape]) -> tuple[Point, Point]:
@@ -691,15 +683,10 @@ def _in_cross(shape: Shape, scene: Scene, index: GridIndex) -> bool:
         if (
             1 / CROSS_LENGTHS <= ratio <= CROSS_LENGTHS
             and geometry.distance(mid, other_mid) <= CROSS_MIDDLE * length
-            and abs(_cosine((a, b), (c, d))) < 0.5
+            and abs(dot(geometry.unit(a, b), geometry.unit(c, d))) < 0.5
         ):
             return True
     return False
-
-
-def _cosine(s: Segment, t: Segment) -> float:
-    u, v = geometry.unit(*s), geometry.unit(*t)
-    return u[0] * v[0] + u[1] * v[1]
 
 
 def _pad(shape: Shape) -> bool:
@@ -758,7 +745,7 @@ def _contacts(
         if apart is not None and not _drawn_together(first, other, apart):
             continue
         tol = (width + other.width) / 2 + TOUCH
-        if not _near_box(end, other.bbox, tol):
+        if not geometry.in_bbox(end, grown(other.bbox, tol)):
             continue
         for seg in geometry.segments(other.points):
             if geometry.distance_to_segment(end, seg) > tol:
@@ -817,7 +804,9 @@ def _group(
                     continue
                 if flags_apart and _flag(shape) and _flag(other):
                     continue  # port flags stacked edge to edge name nets of their own
-                if not _near_box(v, other.bbox, tol) or uf.find(shape.id) == uf.find(j):
+                if not geometry.in_bbox(v, grown(other.bbox, tol)) or uf.find(shape.id) == uf.find(
+                    j
+                ):
                     continue  # joined already, or too far from all of it to touch
                 # A pin may also end inside a filled pad it leaves.
                 if any(
@@ -849,11 +838,11 @@ def _group(
     symbols = []
     for members in uf.groups().values():
         body = [scene.shapes[m] for m in members if m not in pins or id(pins[m]) in stubs]
-        body_box = _union([s.bbox for s in body]) if body else None
+        body_box = geometry.union_bboxes(s.bbox for s in body) if body else None
         # A line that ends inside the body is drawing, not a pin.
         own = {id(pins[m]): pins[m] for m in members if m in pins}
         own = [p for p in own.values() if id(p) not in stubs and not _in_body(p, body)]
-        box = _union([scene.shapes[m].bbox for m in members])
+        box = geometry.union_bboxes(scene.shapes[m].bbox for m in members)
         symbols.append(Symbol(sorted(members), box, own, body=body_box))
     return symbols
 
@@ -888,13 +877,11 @@ def _join_drawn_together(symbols: list[Symbol], scene: Scene, profile: Profile) 
     joined = UnionFind()
     for s in symbols:
         joined.find(id(s))
-    index = GridIndex()
-    for k, s in enumerate(symbols):
-        index.add(k, s.bbox)
+    index = GridIndex(boxes=(s.bbox for s in symbols))
 
     def around(s: Symbol, gap: float, among) -> list[Symbol]:
         """The symbols of ids `among` whose boxes may lie within `gap` of the symbol's."""
-        found = index.within(geometry.grown(s.bbox, gap))
+        found = index.within(grown(s.bbox, gap))
         return [symbols[k] for k in sorted(found) if id(symbols[k]) in among]
 
     piece_ids = {id(p) for p in pieces}
@@ -949,9 +936,7 @@ def _join_drawn_together(symbols: list[Symbol], scene: Scene, profile: Profile) 
     if profile.drawn_by_part:
         return [_combine(parts) for parts in groups.values()]
     whole = {id(s) for pair in woven for s in pair}
-    wires = GridIndex()
-    for k, seg in enumerate(scene.wires):
-        wires.add(k, geometry.bbox_of(seg))
+    wires = GridIndex(boxes=(geometry.bbox_of(seg) for seg in scene.wires))
     out = []
     for parts in groups.values():
         symbol = _combine(parts)
@@ -959,7 +944,9 @@ def _join_drawn_together(symbols: list[Symbol], scene: Scene, profile: Profile) 
             # Lines taken for pins of a piece that end within the whole drawing, on no
             # wire, are drawing: an arrow's stem, the lead of a body diode.
             own = {pin.shape for pin in symbol.pins}
-            body = _union([scene.shapes[i].bbox for i in symbol.shapes if i not in own])
+            body = geometry.union_bboxes(
+                scene.shapes[i].bbox for i in symbol.shapes if i not in own
+            )
             symbol.pins = [
                 pin
                 for pin in symbol.pins
@@ -983,7 +970,7 @@ def _woven(symbols: list[Symbol], scene: Scene) -> list[tuple[Symbol, Symbol]]:
     pairs = []
     for k, at in places.items():
         piece = symbols[k]
-        for lo, hi in zip(at, at[1:], strict=False):
+        for lo, hi in pairwise(at):
             if not 1 < hi - lo <= BETWEEN_MAX:
                 continue
             between = {order[j][1] for j in range(lo + 1, hi)}
@@ -1072,9 +1059,7 @@ def _merge_halves(symbols: list[Symbol]) -> list[Symbol]:
     The halves have one pin each, on the same axis, pointing away from each other.
     """
     singles = [s for s in symbols if len(s.pins) == 1]
-    index = GridIndex(HALF_GAP)
-    for k, s in enumerate(singles):
-        index.add(k, (*s.pins[0].line[0], *s.pins[0].line[0]))
+    index = GridIndex(HALF_GAP, boxes=((*s.pins[0].line[0], *s.pins[0].line[0]) for s in singles))
     pairs = []
     for i, a in enumerate(singles):
         for b in (singles[j] for j in sorted(index.near(a.pins[0].line[0], HALF_GAP)) if j > i):
@@ -1082,9 +1067,9 @@ def _merge_halves(symbols: list[Symbol]) -> list[Symbol]:
             out, back = geometry.unit(*a.pins[0].line), geometry.unit(*b.pins[0].line)
             gap = (b0[0] - a0[0], b0[1] - a0[1])
             length = geometry.distance(a0, b0)
-            opposite = out[0] * back[0] + out[1] * back[1] < -0.99
+            opposite = dot(out, back) < -0.99
             on_axis = abs(out[0] * gap[1] - out[1] * gap[0]) <= 0.05
-            behind = out[0] * gap[0] + out[1] * gap[1] < 0
+            behind = dot(out, gap) < 0
             if length <= HALF_GAP and opposite and on_axis and behind:
                 pairs.append((length, i, id(a), id(b)))
 
@@ -1152,9 +1137,7 @@ class Runs:
         for s in symbols:
             joined.find(id(s))
             by_run.setdefault(self.run[id(s)], []).append(s)
-        wires = GridIndex()
-        for k, seg in enumerate(self.scene.wires):
-            wires.add(k, geometry.bbox_of(seg))
+        wires = GridIndex(boxes=(geometry.bbox_of(seg) for seg in self.scene.wires))
         for parts in by_run.values():
             parts = [p for p in parts if p.pins or longest_side(p.bbox) <= PIECE_MAX_SIZE]
             # A piece on a wire without real pins is a power port, never part of a symbol
@@ -1208,17 +1191,10 @@ def _combine(parts: list[Symbol]) -> Symbol:
     bodies = [p.body for p in parts if p.body]
     return Symbol(
         shapes=[i for p in parts for i in p.shapes],
-        bbox=_union([p.bbox for p in parts]),
+        bbox=geometry.union_bboxes(p.bbox for p in parts),
         pins=[pin for p in parts for pin in p.pins],
-        body=_union(bodies) if bodies else None,
+        body=geometry.union_bboxes(bodies) if bodies else None,
     )
-
-
-def _union(boxes: list[BBox]) -> BBox:
-    box = boxes[0]
-    for other in boxes[1:]:
-        box = geometry.union_bbox(box, other)
-    return box
 
 
 def _sides(box: BBox) -> tuple[float, float]:
@@ -1241,12 +1217,7 @@ def _in_body(pin: Pin, body: list[Shape]) -> bool:
     if any(geometry.in_polygon(pin.at, s.points) for s in starts_on):
         return True
     rest = [s.bbox for s in body if s.id not in {t.id for t in starts_on}]
-    return bool(rest) and _inside(pin.at, _union(rest))
-
-
-def _near_box(p: Point, box: BBox, tol: float) -> bool:
-    """Whether p lies within tol of the box: no point of a shape is nearer than its box."""
-    return box[0] - tol <= p[0] <= box[2] + tol and box[1] - tol <= p[1] <= box[3] + tol
+    return bool(rest) and _inside(pin.at, geometry.union_bboxes(rest))
 
 
 def _inside(p: Point, box: BBox) -> bool:

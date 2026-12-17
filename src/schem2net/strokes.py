@@ -11,6 +11,7 @@ import json
 from collections import Counter
 from dataclasses import dataclass, field, replace
 from functools import cache
+from itertools import pairwise
 
 import numpy as np
 from scipy.spatial.distance import cdist
@@ -101,9 +102,7 @@ def traced(page: Page) -> Page:
     hidden = [t for t in page.texts if not t.visible and t.text.strip()]
     if not hidden:
         return page
-    index = geometry.GridIndex(cell=3.0)
-    for k, p in enumerate(page.paths):
-        index.add(k, p.bbox)
+    index = geometry.GridIndex(cell=3.0, boxes=(p.bbox for p in page.paths))
     letters: set[int] = set()
     shown = set()
     for t in hidden:
@@ -201,7 +200,7 @@ def _strokes(paths: list[Path]) -> list[Path]:
         points = path.subpaths[0]
         if path.fill is not None and len(points) > 2:  # a filled shape; a line has no inside
             continue
-        pairs = list(zip(points, points[1:], strict=False))
+        pairs = list(pairwise(points))
         if not pairs or not all(0 < geometry.distance(a, b) < MAX_STROKE for a, b in pairs):
             continue
         for a, b in pairs:
@@ -227,7 +226,7 @@ def _runs(strokes: list[Path]) -> list[list[Path]]:
         lengths = sorted(drawn.values())
         step = JUMP * max(lengths[len(lengths) // 2], 0.2)
         piece = [run[0]]
-        for prev, s in zip(run, run[1:], strict=False):
+        for prev, s in pairwise(run):
             gap = geometry.bbox_gap(
                 geometry.bbox_of(prev.subpaths[0]), geometry.bbox_of(s.subpaths[0])
             )

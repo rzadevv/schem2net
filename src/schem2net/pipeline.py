@@ -10,6 +10,7 @@ from schem2net import (
     bookmarks,
     buses,
     fields,
+    geometry,
     grid,
     ingest,
     library,
@@ -77,8 +78,7 @@ class Region:
         return cls(int(page), tuple(float(v) for v in box.split(",")))
 
     def holds(self, box: tuple[float, float, float, float]) -> bool:
-        x0, y0, x1, y1 = self.box
-        return x0 <= box[0] and y0 <= box[1] and box[2] <= x1 and box[3] <= y1
+        return geometry.contains(self.box, box)
 
 
 def extract(

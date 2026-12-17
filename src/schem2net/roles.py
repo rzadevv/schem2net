@@ -10,11 +10,12 @@ path and text is. The page is then given the profile's colours and read as usual
 
 from dataclasses import replace
 from functools import cache
+from itertools import pairwise
 
 import numpy as np
 
 from schem2net import geometry, scene, strokes
-from schem2net.geometry import contains, longest_side
+from schem2net.geometry import contains, grown, longest_side
 from schem2net.primitives import Page, Path, Text
 from schem2net.profile import Profile, learned_arrays, learned_file
 
@@ -67,9 +68,7 @@ def contacts(paths: list[Path]) -> list[tuple[list[int], list[int]]]:
     """For each path and each of its two ends, the paths ending there and the paths
     passing through it: (meeting, crossing) per end, so four lists per path."""
     ends = [(p.subpaths[0][0], p.subpaths[0][-1]) for p in paths]
-    index = geometry.GridIndex(cell=2.0)
-    for k, p in enumerate(paths):
-        index.add(k, p.bbox)
+    index = geometry.GridIndex(cell=2.0, boxes=(p.bbox for p in paths))
     out = []
     for k in range(len(paths)):
         per_end = []
@@ -103,19 +102,19 @@ def path_features(paths: list[Path], texts: list[Text], touching=None) -> np.nda
     for k, p in enumerate(paths):
         if p.fill and longest_side(p.bbox) < DOT:
             dots.add(k, p.bbox)
-    text_index = _index([t.bbox for t in texts])
+    text_index = geometry.GridIndex(cell=5.0, boxes=(t.bbox for t in texts))
 
     rows = []
     for k, p in enumerate(paths):
         x0, y0, x1, y1 = p.bbox
         sub = p.subpaths[0]
         a, b = ends[k]
-        length = sum(geometry.distance(u, v) for u, v in zip(sub, sub[1:], strict=False))
+        length = sum(geometry.distance(u, v) for u, v in pairwise(sub))
         axis = lines[k] and (abs(a[0] - b[0]) < 1e-3 or abs(a[1] - b[1]) < 1e-3)
         meets = [len(meet) for meet, _ in touching[k]]
         lands = [len(land) for _, land in touching[k]]
         on_dot = lines[k] and any(dots.near(e, 0.3) for e in (a, b))
-        near = text_index.within((x0 - NEAR, y0 - NEAR, x1 + NEAR, y1 + NEAR))
+        near = text_index.within(grown(p.bbox, NEAR))
         text_gap = min((geometry.bbox_gap(p.bbox, texts[j].bbox) for j in near), default=NEAR)
         around = [j for j in range(max(0, k - CONTEXT), min(n, k + CONTEXT + 1)) if j != k]
         alike = sum(lines[j] and widths[j] == widths[k] for j in around) / max(len(around), 1)
@@ -179,12 +178,12 @@ def text_features(texts: list[Text], paths: list[Path], roles: list[int]) -> np.
     pin = PATH_ROLES.index("pin")
     wires = [s for p, r in zip(paths, roles, strict=True) if r == wire for s in _segments(p)]
     wire_boxes = [geometry.bbox_of(s) for s in wires]
-    wire_index = _index(wire_boxes)
+    wire_index = geometry.GridIndex(cell=5.0, boxes=wire_boxes)
     wire_ends = [(*e, *e) for s in wires for e in s]
-    wire_end_index = _index(wire_ends)
+    wire_end_index = geometry.GridIndex(cell=5.0, boxes=wire_ends)
     marks = [p for p, r in zip(paths, roles, strict=True) if r in (symbol, pin)]
     mark_ends = [(*e, *e) for p in marks for e in (p.subpaths[0][0], p.subpaths[0][-1])]
-    mark_end_index = _index(mark_ends)
+    mark_end_index = geometry.GridIndex(cell=5.0, boxes=mark_ends)
     closed = [
         p
         for p in paths
@@ -194,18 +193,18 @@ def text_features(texts: list[Text], paths: list[Path], roles: list[int]) -> np.
     bodies = [
         p.bbox for p, r in zip(paths, roles, strict=True) if r == symbol and id(p) in closed_ids
     ]
-    body_index = _index(bodies)
-    closed_index = _index([p.bbox for p in closed])
-    text_index = _index([t.bbox for t in texts])
+    body_index = geometry.GridIndex(cell=5.0, boxes=bodies)
+    closed_index = geometry.GridIndex(cell=5.0, boxes=(p.bbox for p in closed))
+    text_index = geometry.GridIndex(cell=5.0, boxes=(t.bbox for t in texts))
 
     rows = []
     for k, t in enumerate(texts):
         x0, y0, x1, y1 = t.bbox
-        grown = (x0 - NEAR, y0 - NEAR, x1 + NEAR, y1 + NEAR)
+        near_box = grown(t.bbox, NEAR)
         s = t.text.strip()
-        wire_gap = _gap(t.bbox, wire_boxes, wire_index.within(grown))
-        end_gap = _gap(t.bbox, wire_ends, wire_end_index.within(grown))
-        mark_gap = _gap(t.bbox, mark_ends, mark_end_index.within(grown))
+        wire_gap = _gap(t.bbox, wire_boxes, wire_index.within(near_box))
+        end_gap = _gap(t.bbox, wire_ends, wire_end_index.within(near_box))
+        mark_gap = _gap(t.bbox, mark_ends, mark_end_index.within(near_box))
         holders = [
             closed[j]
             for j in closed_index.within(t.bbox)
@@ -213,8 +212,8 @@ def text_features(texts: list[Text], paths: list[Path], roles: list[int]) -> np.
             and longest_side(closed[j].bbox) < 6 * max(x1 - x0, y1 - y0, 1)
         ]
         holder = min(holders, key=lambda p: longest_side(p.bbox), default=None)
-        others = [j for j in text_index.within(grown) if j != k]
-        along = _along(t.bbox, [wires[j] for j in wire_index.within(grown)])
+        others = [j for j in text_index.within(near_box) if j != k]
+        along = _along(t.bbox, [wires[j] for j in wire_index.within(near_box)])
         inside = any(contains(bodies[j], t.bbox) for j in body_index.within(t.bbox))
         rows.append(
             [
@@ -330,9 +329,7 @@ def name_unknown_texts(page: Page, profile: Profile, models=None) -> Page:
     pooled: dict = {}
     for joined, row in zip(whole, scores, strict=True):
         pooled[joined.color] = pooled.get(joined.color, 0.0) + row
-    index = geometry.GridIndex(cell=2.0)
-    for k, p in enumerate(paths):
-        index.add(k, p.bbox)
+    index = geometry.GridIndex(cell=2.0, boxes=(p.bbox for p in paths))
     colour = {}
     for (joined, pieces), row in zip(groups, scores, strict=True):
         if joined.color in known:
@@ -352,8 +349,7 @@ def _drawn_with(text: Text, paths: list[Path], index: geometry.GridIndex) -> boo
     lies along or a junction dot. A net label has none; the name on a directive or a
     flag is drawn with its mark."""
     horizontal = round(text.angle) % 180 == 0
-    x0, y0, x1, y1 = text.bbox
-    for k in index.within((x0 - OWN_DRAWING, y0 - OWN_DRAWING, x1 + OWN_DRAWING, y1 + OWN_DRAWING)):
+    for k in index.within(grown(text.bbox, OWN_DRAWING)):
         p = paths[k]
         if (p.stroke or p.fill) != text.color:
             continue
@@ -362,7 +358,7 @@ def _drawn_with(text: Text, paths: list[Path], index: geometry.GridIndex) -> boo
         segments = _segments(p)
         if len(segments) == 1 and geometry.is_horizontal(segments[0]) == horizontal:
             continue  # the wire it is laid along
-        if p.fill and not p.stroke and max(p.bbox[2] - p.bbox[0], p.bbox[3] - p.bbox[1]) < DOT:
+        if p.fill and not p.stroke and longest_side(p.bbox) < DOT:
             continue
         return True
     return False
@@ -402,7 +398,7 @@ class Forest:
     def predict(self, rows: np.ndarray) -> np.ndarray:
         if len(self.classes) == 1:
             return np.full(len(rows), self.classes[0])
-        return self.classes[self._raw(rows).argmax(axis=1)]
+        return self.classes[self.raw(rows).argmax(axis=1)]
 
     def scores(self, rows: np.ndarray, roles: tuple[str, ...] = PATH_ROLES) -> np.ndarray:
         """How likely each row is to have each role, one column per role and one for
@@ -411,12 +407,12 @@ class Forest:
         if len(self.classes) == 1:
             out[:, self.classes[0]] = 1.0
             return out
-        raw = self._raw(rows)
+        raw = self.raw(rows)
         odds = np.exp(raw - raw.max(axis=1, keepdims=True))
         out[:, self.classes] = odds / odds.sum(axis=1, keepdims=True)
         return out
 
-    def _raw(self, rows: np.ndarray) -> np.ndarray:
+    def raw(self, rows: np.ndarray) -> np.ndarray:
         scores = np.tile(self.baseline, (len(rows), 1))
         per_round = len(self.baseline)
         for t, (start, depth) in enumerate(zip(self.starts, self.depths, strict=True)):
@@ -452,6 +448,13 @@ def _forests(path, generator: str):
     return tuple(Forest(arrays, f"{generator}.{kind}") for kind in ("paths", "paths2", "texts"))
 
 
+@cache
+def forest(path, generator: str) -> Forest | None:
+    """One learned forest stored under `generator` in `path`, or None if absent."""
+    arrays = learned_arrays(path)
+    return Forest(arrays, generator) if f"{generator}.classes" in arrays else None
+
+
 def _role(colour, profile: Profile, roles: tuple[str, ...]) -> int:
     for k, role in enumerate(roles):
         if profile.is_(role, colour):
@@ -473,14 +476,7 @@ def _matrix(rows: list[list]) -> np.ndarray:
 
 
 def _segments(p: Path):
-    return [s for sub in p.subpaths for s in zip(sub, sub[1:], strict=False)]
-
-
-def _index(boxes) -> geometry.GridIndex:
-    index = geometry.GridIndex(cell=5.0)
-    for k, b in enumerate(boxes):
-        index.add(k, b)
-    return index
+    return [s for sub in p.subpaths for s in pairwise(sub)]
 
 
 def _gap(box, boxes, near) -> float:

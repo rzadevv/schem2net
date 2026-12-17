@@ -5,7 +5,7 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
-from schem2net import fields, geometry, nets, profile, roles, scene, symbols
+from schem2net import designators, fields, geometry, nets, profile, roles, scene, symbols
 from schem2net.primitives import Page, Path, Text
 
 GREY = (60, 60, 60)
@@ -41,7 +41,13 @@ def test_forest_sums_tree_scores_per_class():
         "m.value": np.array([0, 1.0, -1.0, 0, -1.0, 1.0]),
     }
     forest = roles.Forest(arrays, "m")
-    assert forest.predict(np.array([[2.0], [8.0]])).tolist() == [7, 9]
+    rows = np.array([[2.0], [8.0]])
+    assert forest.raw(rows).tolist() == [[1.0, -1.0], [-1.0, 1.0]]
+    assert forest.predict(rows).tolist() == [7, 9]
+    assert designators.probability(forest, rows) == pytest.approx(
+        [1.0 / (1.0 + np.exp(2.0)), 1.0 / (1.0 + np.exp(-2.0))]
+    )
+    assert not hasattr(roles.Forest, "_raw")
 
 
 class _Stub:

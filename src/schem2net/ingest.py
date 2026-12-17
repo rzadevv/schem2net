@@ -16,8 +16,8 @@ SIGNATURES = {
 }
 
 SNAP = 3  # colour steps a printer may shift an ink by
-PATH_ROLES = ("wire", "bus", "symbol", "pin", "hier_label", "sheet_pin", "note")
-TEXT_ROLES = (
+_LINE_ROLES = ("wire", "bus", "symbol", "pin", "hier_label", "sheet_pin", "note")
+_TEXT_ROLES = (
     "field", "pin_number", "designator", "local_label", "global_label", "hier_label", "bus", "note",
 )  # fmt: skip
 GUESS_SHARE = 0.6  # share of the ink a profile's colours must cover to be taken
@@ -71,7 +71,7 @@ def snap_colours(page: Page, rules) -> Page:
     def palette(roles):
         return set().union(*(rules.colors.get(r, frozenset()) for r in roles))
 
-    lines, words = palette(PATH_ROLES), palette(TEXT_ROLES)
+    lines, words = palette(_LINE_ROLES), palette(_TEXT_ROLES)
 
     def snapped(colour, known):
         if colour is None or colour in known:

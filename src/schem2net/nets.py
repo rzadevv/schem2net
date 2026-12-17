@@ -120,7 +120,7 @@ class Netlister:
             if self.designators and text.color not in self.designators:
                 continue  # a pin number such as A6
             c = geometry.center(text.bbox)
-            if not any(b[0] <= c[0] <= b[2] and b[1] <= c[1] <= b[3] for b in bodies):
+            if not any(geometry.in_bbox(c, b) for b in bodies):
                 self.issues.append(
                     Issue(kind="designator_without_part", page=page, at=c, detail=text.text)
                 )
@@ -130,9 +130,7 @@ class Netlister:
             wire_index.add(i, geometry.bbox_of(seg))
             self.uf.find(("w", page, i))
 
-        dots = GridIndex()
-        for k, (x, y) in enumerate(scene.junctions):
-            dots.add(k, (x, y, x, y))
+        dots = GridIndex(boxes=((x, y, x, y) for x, y in scene.junctions))
 
         def dotted(p: Point) -> bool:
             return any(geometry.distance(p, scene.junctions[k]) <= TOL for k in dots.near(p, TOL))
@@ -223,9 +221,7 @@ class Netlister:
                 points.append((pin.at, node))
                 pin_lines.append((pin.line, node))
 
-        pin_index = GridIndex()
-        for k, (line, _) in enumerate(pin_lines):
-            pin_index.add(k, geometry.bbox_of(line))
+        pin_index = GridIndex(boxes=(geometry.bbox_of(line) for line, _ in pin_lines))
         for li, label in enumerate(scene.labels):
             node = ("l", page, li)
             key = self._key(label.text)
@@ -303,9 +299,7 @@ class Netlister:
             else:
                 self.label_buses[path, key].append((page, bus))
 
-        point_index = GridIndex()
-        for k, (p, _) in enumerate(points):
-            point_index.add(k, (p[0], p[1], p[0], p[1]))
+        point_index = GridIndex(boxes=((p[0], p[1], p[0], p[1]) for p, _ in points))
         for p, node in points:
             for j in wire_index.near(p, TOL):
                 self._touch(node, p, ("w", page, j), wires[j], dotted)
@@ -692,12 +686,10 @@ def _under_label(
     node_of: tuple,
 ) -> tuple | None:
     """A bare label's parallel wire/pin, or a unique perpendicular pin tip at an end."""
-    x0, y0, x1, y1 = label.bbox
-    vertical = round(label.angle) % 180 == 90
     along, across = geometry.reading_frame(label.angle)
     lo, hi = geometry.extent(label.bbox, along)
     base = geometry.extent(label.bbox, across)[1]  # its baseline, on the far side across
-    region = (x0 - LABEL_GAP, y0 - LABEL_GAP, x1 + LABEL_GAP, y1 + LABEL_GAP)
+    region = geometry.grown(label.bbox, LABEL_GAP)
     candidates = [(wires[j], (*node_of, j)) for j in wire_index.within(region)]
     near = sorted(pin_index.within(region)) if pin_index else []
     candidates += [
@@ -707,6 +699,7 @@ def _under_label(
     ]
 
     best = None
+    vertical = round(label.angle) % 180 == 90
     for seg, node in candidates:
         if geometry.is_horizontal(seg) == vertical or _slanted(seg):
             continue

@@ -12,7 +12,7 @@ from pathlib import Path as FilePath
 from time import monotonic
 
 import pypdfium2 as pdfium
-import pypdfium2.raw as raw
+from pypdfium2 import raw
 
 from schem2net.primitives import BBox, Color, Document, Page, Path, Point, Text
 
@@ -138,6 +138,12 @@ class _TooLarge(Exception):
     pass
 
 
+def _rect_bbox(matrix: Matrix, left: float, bottom: float, right: float, top: float) -> BBox:
+    corners = [_apply(matrix, x, y) for x in (left, right) for y in (bottom, top)]
+    xs, ys = zip(*corners, strict=True)
+    return min(xs), min(ys), max(xs), max(ys)
+
+
 def _chars(textpage, transform: Matrix) -> dict[int, list[tuple[str, BBox]]]:
     """Each text object's characters with their boxes, by the object's address."""
     found: dict[int, list[tuple[str, BBox]]] = {}
@@ -147,11 +153,9 @@ def _chars(textpage, transform: Matrix) -> dict[int, list[tuple[str, BBox]]]:
         if not obj or not raw.FPDFText_GetCharBox(textpage, i, *map(ctypes.byref, sides)):
             continue
         left, right, bottom, top = (v.value for v in sides)
-        corners = [_apply(transform, x, y) for x in (left, right) for y in (bottom, top)]
-        xs, ys = zip(*corners, strict=True)
         char = chr(raw.FPDFText_GetUnicode(textpage, i))
         key = ctypes.cast(obj, ctypes.c_void_p).value
-        found.setdefault(key, []).append((char, (min(xs), min(ys), max(xs), max(ys))))
+        found.setdefault(key, []).append((char, _rect_bbox(transform, left, bottom, right, top)))
     return found
 
 
@@ -358,12 +362,10 @@ def _object_matrix(obj) -> Matrix:
     return (m.a, m.b, m.c, m.d, m.e, m.f)
 
 
-def _bounds(obj, matrix: Matrix) -> tuple[float, float, float, float]:
+def _bounds(obj, matrix: Matrix) -> BBox:
     left, bottom, right, top = (ctypes.c_float() for _ in range(4))
     raw.FPDFPageObj_GetBounds(obj, *(ctypes.byref(v) for v in (left, bottom, right, top)))
-    corners = [_apply(matrix, x.value, y.value) for x in (left, right) for y in (bottom, top)]
-    xs, ys = zip(*corners, strict=True)
-    return min(xs), min(ys), max(xs), max(ys)
+    return _rect_bbox(matrix, left.value, bottom.value, right.value, top.value)
 
 
 def _color(getter, obj) -> Color | None:
