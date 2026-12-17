@@ -259,6 +259,7 @@ def index_library(
     Eagle libraries come from the part makers, such as SparkFun's on GitHub. Each kind
     found replaces the index of that kind in the output folder, which extract and the
     other commands then read with --library."""
+    folder.stat()
     found = {"kicad": library.index(folder), "eagle": library.index_eagle(folder)}
     for kind, parts in found.items():
         if parts:

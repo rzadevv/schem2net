@@ -387,3 +387,40 @@ def test_library_pin_names_never_become_board_pad_numbers(tmp_path):
     assert all(p[1].startswith("?") for net in design.nets for p in net.pins)
     assert '(pin "GND")' not in export.kicad_netlist(design)
     assert '(pin "OUT")' not in export.kicad_netlist(design)
+
+
+def test_single_library_file_can_be_indexed_from_python_and_cli(tmp_path):
+    import subprocess
+    import sys
+
+    kicad_file = tmp_path / "Parts.kicad_sym"
+    kicad_file.write_text(CHIP)
+    assert "chip" in library.index(kicad_file)
+
+    lbr_file = tmp_path / "Amps.lbr"
+    lbr_file.write_text(LBR)
+    assert "lm358" in library.index_eagle(lbr_file)
+
+    for index_kind, source in (("kicad", kicad_file), ("eagle", lbr_file)):
+        out = tmp_path / f"out-{index_kind}"
+        result = subprocess.run(
+            [sys.executable, "-c", "from schem2net.cli import main; main()",
+             "index-library", str(source), "-o", str(out)],
+            capture_output=True, text=True, timeout=30,
+        )  # fmt: skip
+        assert result.returncode == 0, result.stderr
+        assert library.load(out, index_kind)
+
+
+def test_index_handles_unusual_unit_names_and_blank_eagle_pads(tmp_path):
+    (tmp_path / "Weird.kicad_sym").write_text(
+        '(kicad_symbol_lib (symbol "PART" (symbol "BODY" '
+        '(pin passive line (at 0 0 0) (name "A") (number "1"))) (symbol)))'
+    )
+    parts = library.index(tmp_path)
+    assert [(p.number, p.unit) for p in parts["part"][0][1]] == [("1", 0)]
+
+    blank_pad = LBR.replace('pad="3"', 'pad="   "').replace('x="-7.62"', 'x=""')
+    (tmp_path / "Blank.lbr").write_text(blank_pad)
+    eagle_parts = library.index_eagle(tmp_path)
+    assert "lm358" in eagle_parts

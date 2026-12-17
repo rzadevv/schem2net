@@ -98,3 +98,15 @@ def test_worker_bad_library_writes_no_partial_result(tmp_path, invalid_index):
     assert str(index) in result.stderr and "library index" in result.stderr
     assert "Traceback" not in result.stderr
     assert list(output.iterdir()) == []
+
+
+def test_cli_index_library_reports_missing_input_plainly(tmp_path):
+    missing = tmp_path / "missing"
+    result = subprocess.run(
+        [sys.executable, "-c", "from schem2net.cli import main; main()",
+         "index-library", str(missing), "-o", str(tmp_path / "out")],
+        capture_output=True, text=True, timeout=30,
+    )  # fmt: skip
+    assert result.returncode == 1
+    assert str(missing) in result.stderr and "no such file" in result.stderr
+    assert "Traceback" not in result.stderr

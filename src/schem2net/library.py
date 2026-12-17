@@ -56,18 +56,12 @@ class InputError(ValueError):
 def index(root: Path) -> Library:
     """Every symbol of the KiCad libraries under root, by its name in lower case.
 
-    Reads both layouts: a .kicad_sym file holding a whole library, and a .kicad_symdir
+    Reads a .kicad_sym file, a folder of .kicad_sym libraries, or a .kicad_symdir
     directory holding one file per symbol.
     """
     out: Library = defaultdict(list)
     libraries: dict[str, list[Path]] = defaultdict(list)
-    found = [
-        Path(folder) / name
-        for folder, _, names in os.walk(root)
-        for name in names
-        if name.endswith(".kicad_sym")
-    ]
-    for path in sorted(found):
+    for path in _files(root, ".kicad_sym"):
         lib = path.parent.stem if path.parent.suffix == ".kicad_symdir" else path.stem
         libraries[lib].append(path)
     for lib, paths in libraries.items():
@@ -78,7 +72,8 @@ def index(root: Path) -> Library:
             except (ValueError, UnicodeDecodeError):
                 continue
             for node in sexpr.children(tree, "symbol"):
-                symbols[node[1]] = node
+                if len(node) >= 2 and isinstance(node[1], str):
+                    symbols[node[1]] = node
         for name in symbols:
             pins = _pins(name, symbols)
             if pins:
@@ -91,13 +86,7 @@ def index_eagle(root: Path) -> Library:
     for it: its device set's name, filled in with technology and device, and any VALUE
     attribute. A gate is a unit; a pin's number is its first pad, as in a netlist."""
     out: Library = defaultdict(list)
-    found = sorted(
-        Path(folder) / name
-        for folder, _, names in os.walk(root)
-        for name in names
-        if name.lower().endswith(".lbr")
-    )
-    for path in found:
+    for path in _files(root, ".lbr"):
         try:
             tree = ElementTree.parse(path).getroot()
         except ElementTree.ParseError:
@@ -112,6 +101,17 @@ def index_eagle(root: Path) -> Library:
     return dict(out)
 
 
+def _files(root: Path, suffix: str) -> list[Path]:
+    if root.is_file():
+        return [root] if root.name.lower().endswith(suffix) else []
+    return sorted(
+        Path(folder) / name
+        for folder, _, names in os.walk(root)
+        for name in names
+        if name.lower().endswith(suffix)
+    )
+
+
 def _devices(deviceset, symbols):
     gates = list(deviceset.iter("gate"))
     letters = all(len(g.get("name", "")) == 1 and g.get("name").isalpha() for g in gates)
@@ -124,7 +124,7 @@ def _devices(deviceset, symbols):
         pads = {
             (c.get("gate"), c.get("pin")): c.get("pad", "").split()[0]
             for c in device.iter("connect")
-            if c.get("pad")
+            if c.get("pad", "").strip()
         }
         pins = []
         for gate in gates:
@@ -138,7 +138,10 @@ def _devices(deviceset, symbols):
                         number=pads.get((gate.get("name"), name), name),
                         name=name.split("@")[0],
                         unit=units[gate.get("name")] if len(gates) > 1 else 0,
-                        at=(round(float(pin.get("x", 0)), 2), round(float(pin.get("y", 0)), 2)),
+                        at=(
+                            round(float(pin.get("x") or 0), 2),
+                            round(float(pin.get("y") or 0), 2),
+                        ),
                         hidden=False,
                     )
                 )
@@ -162,6 +165,8 @@ def _pins(name: str, symbols: dict[str, sexpr.Node], depth: int = 0) -> list[Lib
         return _pins(parent, symbols, depth + 1) if parent in symbols and depth < 8 else []
     pins = []
     for unit in sexpr.children(node, "symbol"):
+        if len(unit) < 2 or not isinstance(unit[1], str):
+            continue
         number, style = _unit(unit[1])
         if style == 2:  # the alternate body style draws the same pins again
             continue
@@ -173,17 +178,26 @@ def _pins(name: str, symbols: dict[str, sexpr.Node], depth: int = 0) -> list[Lib
                     number=_text(pin, "number"),
                     name=_text(pin, "name"),
                     unit=number,
-                    at=(round(float(at[1]), 2), round(float(at[2]), 2)) if at else (0.0, 0.0),
+                    at=_coords(at),
                     hidden="hide" in pin[1:] or (hide is not None and hide[1:] != ["no"]),
                 )
             )
     return pins
 
 
+def _coords(at: sexpr.Node | None) -> tuple[float, float]:
+    if not at or len(at) < 3:
+        return (0.0, 0.0)
+    try:
+        return (round(float(at[1]), 2), round(float(at[2]), 2))
+    except (TypeError, ValueError):
+        return (0.0, 0.0)
+
+
 def _unit(name: str) -> tuple[int, int]:
     """The unit and body style of a unit's drawing, from its name: SYMBOL_unit_style."""
-    *_, unit, style = name.rsplit("_", 2)
     try:
+        *_, unit, style = name.rsplit("_", 2)
         return int(unit), int(style)
     except ValueError:
         return 0, 1
