@@ -87,3 +87,75 @@ def test_easyeda_pro_project_netlist(tmp_path):
     assert design.components[0].value == "10k"
     joined = [n for n in design.nets if len(n.pins) == 2]
     assert [(n.name, n.pins) for n in joined] == [("SIG", [("R1", "2"), ("R2", "1")])]
+
+
+def test_easyeda_ignores_empty_wires_bad_labels_and_keeps_later_unit_value(tmp_path):
+    import zipfile
+
+    unit1 = "#@$".join(
+        [
+            "LIB~0~0~package`DIP8`~~0~U1.1~",
+            "^^".join(["P~show~0~1~0~0~0~p1~0", "0~0", "M 0 0 h 10~#800", "", ""]),
+            "T~P~0~-10~0~#000080~Arial~~~~~comment~U1.1~1~start~t1~0~pinpart",
+        ]
+    )
+    unit2 = "#@$".join(
+        [
+            "LIB~100~0~package`DIP8`~~0~U1.2~",
+            "^^".join(["P~show~0~2~100~0~0~p2~0", "100~0", "M 0 0 h 10~#800", "", ""]),
+            "T~P~100~-10~0~#000080~Arial~~~~~comment~U1.2~1~start~t2~0~pinpart",
+            "T~N~100~-20~0~#000080~Arial~~~~~comment~LM358~1~start~t3~0~pinpart",
+        ]
+    )
+    sheet = {
+        "shape": [
+            unit1,
+            unit2,
+            "W~~#008800~1~0~none~w_empty",
+            "W~0 0 100 0~#008800~1~0~none~w1",
+            "N~10~20",
+            "N~bad~0~0~0~GND",
+            "N~0~0~0~0~VCC~#0000FF~0~0~start~1",
+        ]
+    }
+    std_path = tmp_path / "std.json"
+    std_path.write_text(json.dumps({"schematics": [{"dataStr": json.dumps(sheet)}]}))
+
+    std_design = easyeda.read(std_path)
+    assert [(c.ref, c.value) for c in std_design.components] == [("U1", "LM358")]
+    assert [p.num for p in std_design.components[0].pins] == ["1", "2"]
+    assert [(n.name, n.pins) for n in std_design.nets] == [("VCC", [("U1", "1"), ("U1", "2")])]
+
+    def lines(*records):
+        return "\n".join(json.dumps(r) for r in records)
+
+    symbol1 = lines(
+        ["PIN", "p1", 0, 0, 0, 0],
+        ["ATTR", "a1", "p1", "NUMBER", "1"],
+    )
+    symbol2 = lines(
+        ["PIN", "p2", 0, 0, 0, 0],
+        ["ATTR", "b1", "p2", "NUMBER", "2"],
+    )
+    pro_sheet = lines(
+        ["COMPONENT", "c1", "U", 0, 0, 0, 0],
+        ["ATTR", "a1", "c1", "Symbol", "unit1"],
+        ["ATTR", "a2", "c1", "Designator", "U1"],
+        ["COMPONENT", "c2", "U", 50, 0, 0, 0],
+        ["ATTR", "b1", "c2", "Symbol", "unit2"],
+        ["ATTR", "b2", "c2", "Designator", "U1"],
+        ["ATTR", "b3", "c2", "Value", "MCP6002"],
+        ["WIRE", "w_empty", []],
+        ["WIRE", "w1", [0, 0, 50, 0]],
+        ["ATTR", "w1n", "w1", "NET", "OUT"],
+    )
+    pro_path = tmp_path / "multi.epro"
+    with zipfile.ZipFile(pro_path, "w") as z:
+        z.writestr("unit1.esym", symbol1)
+        z.writestr("unit2.esym", symbol2)
+        z.writestr("sheet1.esch", pro_sheet)
+
+    pro_design = easyeda.read(pro_path)
+    assert [(c.ref, c.value) for c in pro_design.components] == [("U1", "MCP6002")]
+    assert [p.num for p in pro_design.components[0].pins] == ["1", "2"]
+    assert [(n.name, n.pins) for n in pro_design.nets] == [("OUT", [("U1", "1"), ("U1", "2")])]

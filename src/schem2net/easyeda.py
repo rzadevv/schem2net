@@ -63,17 +63,17 @@ def _design(path: Path, pages: int, nets, names, pins, parts) -> Design:
 
 
 def _read_pro(path: Path) -> Design:
-    archive = zipfile.ZipFile(io.BytesIO(path.read_bytes()))
-    symbols = {
-        Path(n).stem: _records(archive, n) for n in archive.namelist() if n.endswith(".esym")
-    }
-    sheets = sorted(n for n in archive.namelist() if n.endswith(".esch"))
-    nets = UnionFind()
-    names: dict[str, list] = defaultdict(list)
-    pins: list[tuple[str, str, str, object]] = []
-    parts: dict[str, Component] = {}
-    for k, sheet in enumerate(sheets):
-        _pro_sheet(k, _records(archive, sheet), symbols, nets, names, pins, parts)
+    with zipfile.ZipFile(io.BytesIO(path.read_bytes())) as archive:
+        symbols = {
+            Path(n).stem: _records(archive, n) for n in archive.namelist() if n.endswith(".esym")
+        }
+        sheets = sorted(n for n in archive.namelist() if n.endswith(".esch"))
+        nets = UnionFind()
+        names: dict[str, list] = defaultdict(list)
+        pins: list[tuple[str, str, str, object]] = []
+        parts: dict[str, Component] = {}
+        for k, sheet in enumerate(sheets):
+            _pro_sheet(k, _records(archive, sheet), symbols, nets, names, pins, parts)
     return _design(path, len(sheets), nets, names, pins, parts)
 
 
@@ -92,6 +92,8 @@ def _pro_sheet(k, records, symbols, nets, names, pins, parts) -> None:
             continue
         for line in r[2] if r[2] and isinstance(r[2][0], list) else [r[2]]:
             points = list(zip(line[0::2], line[1::2], strict=False))
+            if not points:
+                continue
             for a, b in zip(points, points[1:], strict=False):
                 nets.union(node(a), node(b))
                 segments.append((a, b))
@@ -119,9 +121,12 @@ def _pro_sheet(k, records, symbols, nets, names, pins, parts) -> None:
                 names[str(net)].append(node(at))
                 continue
             number = str(pin_attrs[s[1]].get("NUMBER") or "")
-            if not ref or ref.startswith("#") or not number:
+            if not ref or ref.startswith("#") or not number.strip():
                 continue
-            part = parts.setdefault(ref, Component(ref=ref, value=_value(own), pins=[]))
+            value = _value(own)
+            part = parts.setdefault(ref, Component(ref=ref, value=value, pins=[]))
+            if not part.value and value:
+                part.value = value
             name = str(pin_attrs[s[1]].get("NAME") or "") or None
             part.pins.append(Pin(num=number, name=name))
             pins.append((ref, number, name or "", node(at)))
@@ -160,6 +165,8 @@ def _sheet(k, shapes, nets, names, pins, parts) -> None:
         kind, _, rest = shape.partition("~")
         if kind == "W":
             points = _points(rest.split("~")[0])
+            if not points:
+                continue
             for a, b in zip(points, points[1:], strict=False):
                 nets.union(node(a), node(b))
                 segments.append((a, b))
@@ -173,7 +180,9 @@ def _sheet(k, shapes, nets, names, pins, parts) -> None:
                 ends.append(at)
         elif kind == "N":  # net label
             fields = rest.split("~")
-            at, name = (float(fields[0]), float(fields[1])), fields[4].strip()
+            if len(fields) < 5 or (at := _point(rest)) is None:
+                continue
+            name = fields[4].strip()
             if name:
                 names[name].append(node(at))
                 ends.append(at)
@@ -202,14 +211,15 @@ def _part(shape, node, pins, parts, ends) -> None:
         return  # a frame, logo or symbol with no footprint: not a component
     ref = ref.split(".")[0]  # parts of one package are "U1.1", "U1.2"
     part = parts.setdefault(ref, Component(ref=ref, value=value, pins=[]))
+    if not part.value and value:
+        part.value = value
     for item in items:
         if not item.startswith("P~"):
             continue
         segments = item.split("^^")
-        at = _point(segments[1])
-        name = segments[3].split("~")[4].strip() if len(segments) > 3 else ""
-        number = segments[4].split("~")[4].strip() if len(segments) > 4 else ""
-        number = number or segments[0].split("~")[3].strip()
+        at = _point(segments[1]) if len(segments) > 1 else None
+        name = _tilde(segments[3], 4) if len(segments) > 3 else ""
+        number = (_tilde(segments[4], 4) if len(segments) > 4 else "") or _tilde(segments[0], 3)
         if at is None or not number:
             continue
         part.pins.append(Pin(num=number, name=name or None))
@@ -225,6 +235,12 @@ def _attributes(text: str) -> dict[str, str]:
 def _points(text: str) -> list[Point]:
     values = [float(v) for v in text.split()]
     return list(zip(values[0::2], values[1::2], strict=False))
+
+
+def _tilde(text: str, index: int) -> str:
+    """The trimmed `index`-th `~`-separated field, or `""` when omitted."""
+    fields = text.split("~")
+    return fields[index].strip() if len(fields) > index else ""
 
 
 def _point(text: str) -> Point | None:
