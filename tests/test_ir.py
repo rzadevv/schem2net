@@ -9,7 +9,7 @@ from threading import Barrier
 import pytest
 
 from schem2net import files
-from schem2net.ir import SCHEMA, Design, Net
+from schem2net.ir import SCHEMA, Design, InputError, Net
 
 
 @pytest.fixture
@@ -34,6 +34,15 @@ INVALID = [
     ({"nets": [{"id": ""}]}, "net IDs"),
     ({"components": [{"ref": "R1"}, {"ref": "R1"}]}, "component references"),
     ({"components": [{"ref": ""}]}, "component references"),
+    (
+        {
+            "components": [
+                {"ref": "R1", "pins": [{"num": ""}, {"num": "2"}]},
+                {"ref": "R2", "pins": [{"num": "1"}, {"num": "2"}]},
+            ]
+        },
+        "pin numbers",
+    ),
     ({"nets": [{"id": "n1", "pins": [["UNKNOWN", "1"]]}]}, "unknown components"),
     ({"nets": [{"id": "n1", "pins": [["R1", "999"]]}]}, "unknown component pins: R1.999"),
     ({"components": [{"ref": "R1"}, {"ref": "R2"}]}, "unknown component pins"),
@@ -164,3 +173,24 @@ def test_saving_supports_a_long_output_filename(tmp_path, payload):
     design.save(file)
     assert Design.load(file) == design
     assert set(tmp_path.iterdir()) == {file}
+
+
+def test_loading_rejects_whitespace_pin_numbers(tmp_path, payload):
+    file = tmp_path / "blank_pin.ir.json"
+    file.write_text(
+        json.dumps(
+            payload
+            | {
+                "components": [
+                    {"ref": "R1", "pins": [{"num": "  "}, {"num": "2"}]},
+                    {"ref": "R2", "pins": [{"num": "1"}, {"num": "2"}]},
+                ],
+                "nets": [
+                    {"id": "n1", "pins": [["R1", "  "], ["R2", "1"]]},
+                    {"id": "n2", "pins": [["R1", "2"], ["R2", "2"]]},
+                ],
+            }
+        )
+    )
+    with pytest.raises(InputError, match="pin numbers must be nonempty"):
+        Design.load(file)

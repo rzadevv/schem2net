@@ -110,3 +110,27 @@ def test_cli_index_library_reports_missing_input_plainly(tmp_path):
     assert result.returncode == 1
     assert str(missing) in result.stderr and "no such file" in result.stderr
     assert "Traceback" not in result.stderr
+
+
+def test_fingerprint_wraps_oserror_and_propagates_timeout(tmp_path, monkeypatch):
+    index = library.path(tmp_path, "kicad")
+    index.write_bytes(gzip.compress(b"{}"))
+    real_read_bytes = type(index).read_bytes
+
+    def fail_oserror(self):
+        if self == index:
+            raise OSError("disk read failed")
+        return real_read_bytes(self)
+
+    monkeypatch.setattr(type(index), "read_bytes", fail_oserror)
+    with pytest.raises(library.InputError, match="cannot read library index"):
+        library.fingerprint(tmp_path, "kicad")
+
+    def fail_timeout(self):
+        if self == index:
+            raise TimeoutError("timed out")
+        return real_read_bytes(self)
+
+    monkeypatch.setattr(type(index), "read_bytes", fail_timeout)
+    with pytest.raises(TimeoutError, match="timed out"):
+        library.fingerprint(tmp_path, "kicad")

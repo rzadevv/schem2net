@@ -112,6 +112,8 @@ class Design(BaseModel):
             raise InputError(
                 f"{path}: nets reference unknown components: {', '.join(sorted(missing))}"
             )
+        if any(not pin.num.strip() for comp in design.components for pin in comp.pins):
+            raise InputError(f"{path}: pin numbers must be nonempty")
         pins = {(comp.ref, pin.num) for comp in design.components for pin in comp.pins}
         missing_pins = {pin for net in design.nets for pin in net.pins} - pins
         if missing_pins:

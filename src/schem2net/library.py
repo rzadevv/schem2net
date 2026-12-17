@@ -229,7 +229,12 @@ def path(folder: Path, kind: str = "kicad") -> Path:
 def fingerprint(folder: Path | None, kind: str = "kicad") -> str | None:
     """Which index a design was read with, as its file name and the start of its hash, so
     two readings of one PDF that differ can be told apart; None where none was used."""
-    return _fingerprint(*entry) if (entry := _indexed_file(folder, kind)) else None
+    try:
+        return _fingerprint(*entry) if (entry := _indexed_file(folder, kind)) else None
+    except TimeoutError:
+        raise
+    except OSError as exc:
+        raise InputError(f"{path(folder, kind)}: cannot read library index ({exc})") from None
 
 
 @lru_cache(maxsize=16)
