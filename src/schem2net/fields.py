@@ -1057,7 +1057,7 @@ def _number_pins(symbols: list[Symbol], scene: Scene, profile: Profile, taken: s
             continue
         roles = _transistor_roles(parts, scene)
         how = "role"
-        package = _package(parts[0].value, profile.pin_roles)
+        package = next((p for s in parts if (p := _package(s.value, profile.pin_roles))), None)
         if roles and package:  # a package whose pads the profile knows by role
             roles = [(pin, package[role]) for pin, role in roles if role in package]
             how = "package"

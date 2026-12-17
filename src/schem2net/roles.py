@@ -190,7 +190,10 @@ def text_features(texts: list[Text], paths: list[Path], roles: list[int]) -> np.
         for p in paths
         if len(p.subpaths[0]) > 3 and geometry.distance(p.subpaths[0][0], p.subpaths[0][-1]) < 1e-3
     ]
-    bodies = [p.bbox for p, r in zip(paths, roles, strict=True) if r == symbol and p in closed]
+    closed_ids = {id(p) for p in closed}
+    bodies = [
+        p.bbox for p, r in zip(paths, roles, strict=True) if r == symbol and id(p) in closed_ids
+    ]
     body_index = _index(bodies)
     closed_index = _index([p.bbox for p in closed])
     text_index = _index([t.bbox for t in texts])

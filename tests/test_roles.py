@@ -422,3 +422,46 @@ def test_learned_files_are_read_from_a_folder_given(tmp_path):
     finally:
         profile.use_learned(None)
     assert roles.learned("kicad")
+
+
+def test_text_features_identifies_texts_inside_closed_symbol_bodies():
+    symbol = roles.PATH_ROLES.index("symbol")
+    wire = roles.PATH_ROLES.index("wire")
+    closed_box = [(0, 0), (10, 0), (10, 10), (0, 10), (0, 0)]
+    paths = [
+        Path(1, [closed_box], 0.2, (0, 0, 0), None, seq=1),
+        Path(2, [closed_box], 0.2, (0, 0, 0), None, seq=2),
+        Path(3, [[(20, 0), (30, 0), (30, 10), (20, 10), (20, 0)]], 0.2, (0, 0, 0), None, seq=3),
+        Path(4, [[(40, 0), (50, 0), (50, 10), (40, 10)]], 0.2, (0, 0, 0), None, seq=4),
+    ]
+    path_roles = [symbol, symbol, wire, symbol]
+    texts = [
+        Text(1, "IN_SYM", (2, 2, 8, 4), 1.0, 0.0, (0, 0, 0), 1),
+        Text(2, "IN_WIRE", (22, 2, 28, 4), 1.0, 0.0, (0, 0, 0), 2),
+        Text(3, "IN_OPEN", (42, 2, 48, 4), 1.0, 0.0, (0, 0, 0), 3),
+        Text(4, "OUTSIDE", (62, 2, 68, 4), 1.0, 0.0, (0, 0, 0), 4),
+    ]
+    features = roles.text_features(texts, paths, path_roles)
+    assert features[:, -1].tolist() == [1.0, 0.0, 0.0, 0.0]
+
+
+def test_multi_unit_role_part_reads_package_from_later_unit(monkeypatch):
+    p_gate = symbols.Pin(1, ((0, 0), (-5, 0)))
+    p_source = symbols.Pin(2, ((10, 0), (10, 5)))
+    p_drain = symbols.Pin(3, ((10, 0), (10, -5)))
+    unit_a = symbols.Symbol([1], (0, -2, 6, 2), pins=[p_gate], ref="Q1", unit="A", value=None)
+    unit_b = symbols.Symbol(
+        [2, 3], (8, -5, 12, 5), pins=[p_source, p_drain], ref="Q1", unit="B", value="BSS138 SOT-23"
+    )
+    rules = replace(profile.load("kicad"), pin_roles={"SOT-23": {"G": "1", "S": "2", "D": "3"}})
+    monkeypatch.setattr(
+        fields,
+        "_transistor_roles",
+        lambda parts, _scene: [(p_gate, "G"), (p_source, "S"), (p_drain, "D")],
+    )
+    fields._number_pins([unit_a, unit_b], scene.Scene(1), rules, set())
+    assert [(p.number, p.how) for p in (p_gate, p_source, p_drain)] == [
+        ("1", "package"),
+        ("2", "package"),
+        ("3", "package"),
+    ]

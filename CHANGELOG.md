@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Handle empty wires, missing pin text fields, truncated net labels, and multi-unit
+  component values in EasyEDA Std and Pro schematics, and look up role-numbered
+  package mappings across all units of a multi-unit symbol.
+- Validate nonempty pin numbers when loading IR files, and wrap `OSError` in
+  `library.fingerprint()` as `library.InputError` consistently with `library.read()`.
 - Index individual `.kicad_sym` and `.lbr` library files in `index-library`, handle
   unusual sub-symbol unit names and blank Eagle pads without failing, and report a
   missing library input path plainly.
