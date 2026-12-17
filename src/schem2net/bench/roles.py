@@ -60,9 +60,9 @@ def train(examples: dict[str, list[list[Example]]]) -> dict[str, np.ndarray]:
     arrays = {}
     for generator, designs in examples.items():
         pages = [page for design in designs for page in design]
-        first = _fit([(e[0], e[1]) for e in pages])
-        second = _fit([(np.hstack([e[0], g]), e[1]) for e, g in _guesses(designs)])
-        texts = _fit([(e[2], e[3]) for e in pages if len(e[3])])
+        first = fit([(e[0], e[1]) for e in pages])
+        second = fit([(np.hstack([e[0], g]), e[1]) for e, g in _guesses(designs)])
+        texts = fit([(e[2], e[3]) for e in pages if len(e[3])])
         for kind, model in (("paths", first), ("paths2", second), ("texts", texts)):
             for name, value in model.items():
                 arrays[f"{generator}.{kind}.{name}"] = value
@@ -78,14 +78,14 @@ def _guesses(designs: list[list[Example]]):
         if not held or not rest:
             continue
         forest = roles.Forest(
-            {f"m.{k}": v for k, v in _fit([(e[0], e[1]) for e in rest]).items()}, "m"
+            {f"m.{k}": v for k, v in fit([(e[0], e[1]) for e in rest]).items()}, "m"
         )
         for design in held:
             for e in design:
                 yield e, roles.context_features(forest.scores(e[0]), e[4], len(e[1]))
 
 
-def _fit(examples: list[tuple[np.ndarray, np.ndarray]]) -> dict[str, np.ndarray]:
+def fit(examples: list[tuple[np.ndarray, np.ndarray]]) -> dict[str, np.ndarray]:
     from sklearn.ensemble import HistGradientBoostingClassifier
 
     x = np.concatenate([f for f, _ in examples])

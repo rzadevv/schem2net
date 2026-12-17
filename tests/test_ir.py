@@ -4,12 +4,13 @@ import json
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 from threading import Barrier
 
 import pytest
 
 from schem2net import files
-from schem2net.ir import SCHEMA, Design, InputError, Net
+from schem2net.ir import SCHEMA, Design, InputError, Net, natural_key, net_label
 
 
 @pytest.fixture
@@ -194,3 +195,17 @@ def test_loading_rejects_whitespace_pin_numbers(tmp_path, payload):
     )
     with pytest.raises(InputError, match="pin numbers must be nonempty"):
         Design.load(file)
+
+
+def test_natural_key_and_net_label_and_stem():
+    refs = ["R10", "R2", "R1", "C10", "C2"]
+    assert sorted(refs, key=natural_key) == ["C2", "C10", "R1", "R2", "R10"]
+    assert net_label(Net(id="n1", name="VCC", pins=[("R1", "1")])) == "VCC"
+    assert (
+        net_label(Net(id="n2", pins=[("R1", "1"), ("R2", "2"), ("R3", "1"), ("U1", "4")]))
+        == "R1.1, R2.2, R3.1"
+    )
+    assert net_label(Net(id="n3")) == ""
+    assert files.stem(Path("board.rev2.ir.json")) == "board.rev2"
+    assert files.stem(Path("board.rev2.PDF")) == "board.rev2"
+    assert files.stem(Path("board.sch.txt")) == "board.sch"

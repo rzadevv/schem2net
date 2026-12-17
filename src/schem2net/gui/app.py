@@ -51,9 +51,8 @@ from PySide6.QtWidgets import (
 )
 
 from schem2net import __version__, export, library, report
-from schem2net.cli import _natural, _stem, _write
-from schem2net.files import protect_source
-from schem2net.ir import LOW_CONFIDENCE, Design, Net
+from schem2net.files import protect_source, stem, write_text
+from schem2net.ir import LOW_CONFIDENCE, Design, Net, natural_key, net_label
 
 WORLD = QWebEngineScript.ScriptWorldId.ApplicationWorld  # view.js, apart from the page's
 KEY = Qt.ItemDataRole.UserRole  # an item's id, or a group's kind
@@ -67,15 +66,20 @@ HOW = {  # how a pin's number was found, as the IR records it
 }
 SEVERITY = {"error": 2, "warn": 1, "info": 0}
 SEVERITY_TEXT = {"error": "Error", "warn": "Warning", "info": "Note"}
-GENERATORS = {"kicad": "KiCad", "altium": "Altium", "eagle": "Eagle", "easyeda": "EasyEDA"}
-GENERATORS["orcad"] = "OrCAD Capture"
+GENERATORS = {
+    "kicad": "KiCad",
+    "altium": "Altium",
+    "eagle": "Eagle",
+    "easyeda": "EasyEDA",
+    "orcad": "OrCAD Capture",
+}
 EXPORTS = [  # menu entry, file type, pattern, suffix, write(window, path)
     (
         "&KiCad Netlist…",
         "KiCad netlist",
         "*.net",
         ".net",
-        lambda w, p: _write(p, export.kicad_netlist(w.design)),
+        lambda w, p: write_text(p, export.kicad_netlist(w.design)),
     ),
     ("&JSON…", "schem2net JSON", "*.json", ".ir.json", lambda w, p: w.design.save(p)),
     (
@@ -83,7 +87,7 @@ EXPORTS = [  # menu entry, file type, pattern, suffix, write(window, path)
         "HTML report",
         "*.html",
         ".html",
-        lambda w, p: _write(p, w._output("report.html").read_text()),
+        lambda w, p: write_text(p, w._output("report.html").read_text()),
     ),
 ]
 
@@ -599,9 +603,10 @@ class Window(QMainWindow):
             tuple(pin) for i in design.issues if i.kind == "pin_number_guessed" for pin in i.pins
         }
         for net in design.nets:
-            item = Item([_net_name(net), str(len(net.pins)), f"{net.confidence:.2f}"])
+            label = net_label(net)
+            item = Item([label, str(len(net.pins)), f"{net.confidence:.2f}"])
             item.setData(0, KEY, net.id)
-            item.setData(0, SORT, _natural(_net_name(net)))
+            item.setData(0, SORT, natural_key(label))
             item.setData(1, SORT, len(net.pins))
             item.setData(2, SORT, net.confidence)
             item.setIcon(0, _swatch(report.hue(net.id)))
@@ -614,7 +619,7 @@ class Window(QMainWindow):
         for k, part in enumerate(design.components):  # by index: a designator may repeat
             item = Item([part.ref, part.value or "", str(len(part.pins))])
             item.setData(0, KEY, str(k))
-            item.setData(0, SORT, _natural(part.ref))
+            item.setData(0, SORT, natural_key(part.ref))
             item.setData(2, SORT, len(part.pins))
             item.setTextAlignment(2, Qt.AlignmentFlag.AlignRight)
             self.parts.addTopLevelItem(item)
@@ -666,15 +671,18 @@ class Window(QMainWindow):
         else:
             self._pick(tree, item.data(0, KEY))
 
+    def _clear_trees(self, keep=None):
+        for tree in (self.nets, self.parts, self.issues):
+            if tree is not keep:
+                tree.blockSignals(True)
+                tree.setCurrentItem(None)
+                tree.clearSelection()
+                tree.blockSignals(False)
+
     def _pick(self, tree, key):
         kind = tree.property("kind")
         self.picked = (kind, key)
-        for other in (self.nets, self.parts, self.issues):
-            if other is not tree:
-                other.blockSignals(True)
-                other.setCurrentItem(None)
-                other.clearSelection()
-                other.blockSignals(False)
+        self._clear_trees(keep=tree)
         if kind == "nets":
             net = next(n for n in self.design.nets if n.id == key)
             self._properties(self._net_properties(net))
@@ -699,11 +707,7 @@ class Window(QMainWindow):
 
     def clear(self):
         self.picked = None
-        for tree in (self.nets, self.parts, self.issues):
-            tree.blockSignals(True)
-            tree.setCurrentItem(None)
-            tree.clearSelection()
-            tree.blockSignals(False)
+        self._clear_trees()
         self._summary()
         self._run("s2n.clear()")
 
@@ -740,7 +744,7 @@ class Window(QMainWindow):
         net = ""
         if with_net:
             found = self.net_of.get((ref, num))
-            net = f" · {_net_name(found)}" if found else " · no net"
+            net = f" · {net_label(found)}" if found else " · no net"
         return f"{ref}.{num}", f"{name}{text}{net}"
 
     def _issues_of(self, pins) -> list[tuple[str, str]]:
@@ -760,7 +764,7 @@ class Window(QMainWindow):
             " (low: check this net)" if net.confidence < LOW_CONFIDENCE else ""
         )
         rows = [
-            ("Net", _net_name(net)),
+            ("Net", net_label(net)),
             ("Confidence", confidence),
             ("Evidence", "" if evidence else "none", evidence),
         ]
@@ -953,7 +957,7 @@ class Window(QMainWindow):
         path, _ = QFileDialog.getSaveFileName(
             self,
             f"Export {label}",
-            str(self.folder / (_stem(self.file) + suffix)),
+            str(self.folder / (stem(self.file) + suffix)),
             f"{label} ({pattern});;All files (*)",
         )  # the dialog asks before replacing a file
         if not path:
@@ -1083,10 +1087,6 @@ class Window(QMainWindow):
         if self.out:  # the results shown; not left to object teardown at exit
             self.out.remove()
         super().closeEvent(event)
-
-
-def _net_name(net: Net) -> str:
-    return net.name or ", ".join(f"{r}.{p}" for r, p in net.pins[:3])
 
 
 def _filter(tree: QTreeWidget, text: str):

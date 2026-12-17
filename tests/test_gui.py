@@ -60,6 +60,17 @@ def test_the_report_has_the_markup_the_desktop_view_relies_on(tmp_path):
     )
 
 
+def test_gui_module_does_not_import_cli():
+    code = (
+        "import sys; import schem2net.gui.app; "
+        "assert 'schem2net.cli' not in sys.modules, list(sys.modules)"
+    )
+    if not os.environ.get("SCHEM2NET_GUI_TESTS"):
+        pytest.importorskip("PySide6.QtWebEngineWidgets")
+    done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=30)
+    assert done.returncode == 0, done.stderr
+
+
 # The window itself, where Qt and its web view are installed.
 
 

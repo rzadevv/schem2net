@@ -41,7 +41,7 @@ def _font_rows(design: Design):
     return font.samples_of((folder / "schematic.sch", folder / "schematic.pdf"))
 
 
-def _write_roles(rows: Rows, out: Path, workers: int) -> str:
+def _write_roles(rows: Rows, out: Path, _workers: int) -> str:
     by_generator: dict[str, list] = {}
     for (name, _), pages in rows:
         by_generator.setdefault(GENERATORS[name], []).append(pages)
@@ -52,7 +52,7 @@ def _write_roles(rows: Rows, out: Path, workers: int) -> str:
     return f"roles.npz: paths of {counts}"
 
 
-def _write_designators(rows: Rows, out: Path, workers: int) -> str:
+def _write_designators(rows: Rows, out: Path, _workers: int) -> str:
     examples = [e for _, found in rows for e in found]
     np.savez_compressed(out / "designators.npz", **designators.train(examples))
     texts = {g: 0 for g, _, _ in examples}
@@ -61,7 +61,7 @@ def _write_designators(rows: Rows, out: Path, workers: int) -> str:
     return f"designators.npz: {len(rows)} designs, texts {texts}"
 
 
-def _write_groups(rows: Rows, out: Path, workers: int) -> str:
+def _write_groups(rows: Rows, out: Path, _workers: int) -> str:
     examples = [found for _, found in rows]
     np.savez_compressed(out / "groups.npz", **groups.train(examples))
     pairs = sum(int((y >= 0).sum()) for _, _, y in examples)
@@ -137,5 +137,6 @@ def learn(
         for folder, held in parts:
             folder.mkdir(parents=True, exist_ok=True)
             kept = [(d, r) for (d, fold), r in zip(found, rows, strict=True) if fold != held]
-            lines.append(f"{folder}/{kind.write(kept, folder, workers)}")
+            summary = kind.write(kept, folder, workers)
+            lines.append(f"{folder}/{summary}")
     return lines

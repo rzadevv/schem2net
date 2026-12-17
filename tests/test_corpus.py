@@ -4,7 +4,16 @@ import zipfile
 import pytest
 
 from schem2net import export
-from schem2net.bench.corpus import Corpus, Project, _unzipped
+from schem2net.bench import corpus as corpora
+from schem2net.bench.corpus import (
+    Corpus,
+    Project,
+    _ensure_clone,
+    _fetch_checked,
+    _repo_files,
+    _unzipped,
+    repo_slug,
+)
 from schem2net.ir import Component, Design, Net, Pin, Source
 
 
@@ -71,3 +80,45 @@ def test_a_corpus_may_be_held_out_whole(tmp_path):
     projects = [Project(name=f"p{k}", repo=f"r/{k}") for k in range(5)]
     held = Corpus(name="x", root=tmp_path, test_share=0.5, projects=projects, holdout_share=1.0)
     assert set(held.splits.values()) == {"holdout"}
+
+
+def test_repo_slug_normalizes_github_urls():
+    assert repo_slug("https://github.com/org/my-board.kicad") == "org_my_board_kicad"
+    assert repo_slug("org/repo") == "org_repo"
+
+
+def test_fetch_checked_verifies_sha256(tmp_path):
+    blob = tmp_path / "payload.bin"
+    blob.write_bytes(b"schematic-bytes")
+    sha = hashlib.sha256(b"schematic-bytes").hexdigest()
+    assert _fetch_checked(blob.as_uri(), sha, timeout=5) == b"schematic-bytes"
+    with pytest.raises(ValueError, match="sha256"):
+        _fetch_checked(blob.as_uri(), "f" * 64, timeout=5)
+
+
+def test_ensure_clone_and_repo_files(tmp_path, monkeypatch):
+    calls = []
+    monkeypatch.setattr(corpora, "_run", lambda cmd: calls.append(cmd))
+    dest = tmp_path / "org_repo"
+    assert _ensure_clone("https://github.com/org/repo", dest) is True
+    assert calls == [
+        [
+            "git",
+            "clone",
+            "-q",
+            "--filter=blob:none",
+            "--no-checkout",
+            "https://github.com/org/repo",
+            str(dest),
+        ]
+    ]
+    dest.mkdir()
+    calls.clear()
+    assert _ensure_clone("https://github.com/org/repo", dest) is False
+    assert calls == []
+
+    project = Project(name="board", repo="https://github.com/org/board", commit="abc123")
+    repo, files = _repo_files(tmp_path / "cache", project)
+    assert repo == tmp_path / "cache" / "org_board"
+    assert files == tmp_path / "cache" / "org_board-files" / "abc123"
+    assert len(calls) == 1

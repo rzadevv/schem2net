@@ -40,7 +40,7 @@ def samples(sch: Path, pdf_file: Path) -> tuple[list[Sample], list[FillSample]]:
     rules = profile.load("eagle")
     for index, page in enumerate(pdf.read(pdf_file).pages):
         page = grid.rescale(page, 1 / grid.scale(page, rules))  # the sheet's own size
-        shift = _offset(root, index, page)
+        shift = offset(root, index, page)
         if shift is None:
             continue
         dx, dy = shift
@@ -233,7 +233,7 @@ def _sheet_texts(root: ET.Element) -> dict[int, list[tuple[str, float, float]]]:
             sym = symbols.get((*lib, gates.get((*lib, part.get("deviceset"), inst.get("gate")))))
             if sym is None:
                 continue
-            angle, mirror = _rotation(inst.get("rot"))
+            angle, mirror = rotation(inst.get("rot"))
             origin = float(inst.get("x")), float(inst.get("y"))
             for text in sym.iterfind("text"):
                 content = (text.text or "").strip()
@@ -243,7 +243,7 @@ def _sheet_texts(root: ET.Element) -> dict[int, list[tuple[str, float, float]]]:
                         continue
                     content = values[key]
                 if content:
-                    x, y = _place(float(text.get("x")), float(text.get("y")), origin, angle, mirror)
+                    x, y = place(float(text.get("x")), float(text.get("y")), origin, angle, mirror)
                     out[index].append((content, x, y))
             pads = devices.get((*lib, part.get("deviceset"), part.get("device")), {})
             for pin in sym.iterfind("pin"):
@@ -258,10 +258,10 @@ def _pin_texts(pin: ET.Element, pads: list[str], origin, angle: float, mirror: b
     length = PIN_LENGTHS.get(pin.get("length", "long"), 7.62)
     if not length:
         return []
-    turn, _ = _rotation(pin.get("rot"))
+    turn, _ = rotation(pin.get("rot"))
     x, y = float(pin.get("x")), float(pin.get("y"))
-    ax, ay = _place(x, y, origin, angle, mirror)
-    bx, by = _place(
+    ax, ay = place(x, y, origin, angle, mirror)
+    bx, by = place(
         x + length * math.cos(math.radians(turn)),
         y + length * math.sin(math.radians(turn)),
         origin,
@@ -281,7 +281,7 @@ def _pin_texts(pin: ET.Element, pads: list[str], origin, angle: float, mirror: b
     return out
 
 
-def _offset(root: ET.Element, index: int, page) -> tuple[float, float] | None:
+def offset(root: ET.Element, index: int, page) -> tuple[float, float] | None:
     """Where the sheet's origin falls on the page, voted on by wire ends (at 1:1)."""
     sheets = root.findall(".//sheets/sheet")
     if index >= len(sheets):
@@ -311,12 +311,12 @@ def _offset(root: ET.Element, index: int, page) -> tuple[float, float] | None:
     return best if support(best) >= 0.4 * min(len(ends), 150) else None
 
 
-def _rotation(text: str | None) -> tuple[float, bool]:
+def rotation(text: str | None) -> tuple[float, bool]:
     match = re.search(r"R(\d+(?:\.\d+)?)", text or "")
     return (float(match.group(1)) if match else 0.0), "M" in (text or "")
 
 
-def _place(x: float, y: float, origin: tuple[float, float], angle: float, mirror: bool):
+def place(x: float, y: float, origin: tuple[float, float], angle: float, mirror: bool):
     if mirror:
         x = -x
     a = math.radians(angle)

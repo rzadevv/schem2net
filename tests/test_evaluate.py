@@ -2,11 +2,13 @@ import hashlib
 import json
 import subprocess
 from dataclasses import replace
+from types import SimpleNamespace
 
+import numpy as np
 import pytest
 
 from schem2net import kicad
-from schem2net.bench import evaluate
+from schem2net.bench import evaluate, learn, reader
 from schem2net.bench.corpus import Project
 from schem2net.bench.verify import content_sha
 from tests.test_verify import REFS, built, corpus, seal
@@ -45,21 +47,21 @@ def test_only_verified_unchanged_designs_are_scored(pilot, tmp_path):
     preds = tmp_path / "preds"
     preds.mkdir()
     (preds / "run.json").write_text(json.dumps({"seal": evaluate._seal(loaded)}))
-    evaluate._write(preds / "ok.json", reading(out, kicad.read_netlist(out / "truth.net")))
+    reader.write(preds / "ok.json", reading(out, kicad.read_netlist(out / "truth.net")))
     with pytest.raises(FileExistsError):
-        evaluate._write(preds / "ok.json", {})
+        reader.write(preds / "ok.json", {})
     assert sorted(p.name for p in preds.iterdir()) == ["ok.json", "run.json"]  # no part left
     with pytest.raises(ValueError, match="failed has not been read"):
         evaluate.report(loaded, preds)
     failed = loaded.build_dir(loaded.projects[2]) / "schematic.pdf"
-    evaluate._write(
+    reader.write(
         preds / "failed.failed.json",
         {"pdf": "0" * 64, "seal": evaluate._seal(loaded), "error": "MemoryError"},
     )
     with pytest.raises(ValueError, match="failed failed on another PDF"):
         evaluate.report(loaded, preds)
     (preds / "failed.failed.json").unlink()
-    evaluate._write(
+    reader.write(
         preds / "failed.failed.json",
         {"pdf": content_sha(failed), "seal": evaluate._seal(loaded), "error": "MemoryError"},
     )
@@ -145,15 +147,15 @@ def test_observable_pins_leave_out_parts_no_drawing_names(pilot, tmp_path):
     preds = tmp_path / "preds"
     preds.mkdir()
     (preds / "run.json").write_text(json.dumps({"seal": evaluate._seal(loaded)}))
-    evaluate._write(preds / "ok.json", reading(out, kicad.read_netlist(out / "truth.net")))
-    evaluate._write(
+    reader.write(preds / "ok.json", reading(out, kicad.read_netlist(out / "truth.net")))
+    reader.write(
         preds / "failed.failed.json", {"pdf": "x", "seal": evaluate._seal(loaded), "error": "x"}
     )
     with pytest.raises(ValueError):  # the failure is tied to another PDF
         evaluate.report(loaded, preds)
     (preds / "failed.failed.json").unlink()
     failed = loaded.build_dir(loaded.projects[2]) / "schematic.pdf"
-    evaluate._write(
+    reader.write(
         preds / "failed.failed.json",
         {"pdf": content_sha(failed), "seal": evaluate._seal(loaded), "error": "x"},
     )
@@ -175,9 +177,118 @@ def test_renderings_are_reported_beside_their_design_never_counted(bench, tmp_pa
     preds.mkdir()
     (preds / "run.json").write_text(json.dumps({"seal": evaluate._seal(loaded)}))
     for name, out in outs.items():
-        evaluate._write(preds / f"{name}.json", reading(out, kicad.read_netlist(out / "truth.net")))
+        reader.write(preds / f"{name}.json", reading(out, kicad.read_netlist(out / "truth.net")))
     report = evaluate.report(loaded, preds)
     assert report["size"] == {"designs": 1, "groups": 1}
     assert list(report["designs"]) == ["board"] and list(report["rendering_counts"]) == ["board-bw"]
     assert report["renderings"] == {"board": {"board": 1.0, "board-bw": 1.0}}
     assert report["by_generator"]["kicad"]["designs"] == 1
+
+
+class _DirectPool:
+    def __init__(self, max_workers: int):
+        self.max_workers = max_workers
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        return False
+
+    def map(self, fn, items):
+        return [fn(item) for item in items]
+
+
+def test_learn_dev_designs_filters_split_source_and_missing_corpora(tmp_path, monkeypatch):
+    projects = [
+        SimpleNamespace(name="p_pdf", eagle="", easyeda=""),
+        SimpleNamespace(name="p_eagle", eagle="board.sch", easyeda=""),
+        SimpleNamespace(name="p_easy", eagle="", easyeda="board.json"),
+        SimpleNamespace(name="p_test", eagle="test.sch", easyeda=""),
+    ]
+    loaded = SimpleNamespace(
+        projects=projects,
+        build_dir=lambda p: tmp_path / p.name,
+        fold=lambda p: 1 if p.name == "p_easy" else 0,
+        in_split=lambda p, split: split == "dev" and p.name != "p_test",
+    )
+
+    def fake_load(name, _bench_dir):
+        if name == "z":
+            raise FileNotFoundError(name)
+        return loaded
+
+    monkeypatch.setattr(learn.corpora, "load", fake_load)
+
+    all_dev = learn.dev_designs(learn.Kind("az", lambda d: d, lambda r, o, w: ""), tmp_path)
+    assert all_dev == [
+        (("a", tmp_path / "p_pdf"), 0),
+        (("a", tmp_path / "p_eagle"), 0),
+        (("a", tmp_path / "p_easy"), 1),
+    ]
+
+    sourced = learn.dev_designs(
+        learn.Kind("az", lambda d: d, lambda r, o, w: "", from_source=True), tmp_path
+    )
+    assert sourced == [
+        (("a", tmp_path / "p_eagle"), 0),
+        (("a", tmp_path / "p_easy"), 1),
+    ]
+
+
+def test_learn_dispatches_uniformly_with_and_without_folds(tmp_path, monkeypatch):
+    monkeypatch.setattr(learn, "ProcessPoolExecutor", _DirectPool)
+    monkeypatch.setattr(learn.corpora, "FOLDS", 2)
+
+    design_folds = {
+        (("a", tmp_path / "d0"), 0),
+        (("a", tmp_path / "d1"), 1),
+    }
+    monkeypatch.setattr(learn, "dev_designs", lambda _kind, _dir: sorted(design_folds))
+
+    calls = []
+
+    def fake_write(rows, out, workers):
+        calls.append(([d.name for (_, d), _ in rows], out, workers))
+        return f"written({len(rows)}, w={workers})"
+
+    monkeypatch.setitem(learn.KINDS, "font", learn.Kind("c", lambda d: d[1].name, fake_write))
+
+    out_plain = tmp_path / "plain"
+    lines = learn.learn(["font"], tmp_path, out_plain, workers=3, folds=False)
+    assert lines == [f"{out_plain}/written(2, w=3)"]
+    assert calls == [(["d0", "d1"], out_plain, 3)]
+
+    calls.clear()
+    out_folds = tmp_path / "folds"
+    lines = learn.learn(["font"], tmp_path, out_folds, workers=4, folds=True)
+    assert lines == [
+        f"{out_folds / 'fold-0'}/written(1, w=4)",
+        f"{out_folds / 'fold-1'}/written(1, w=4)",
+    ]
+    assert calls == [
+        (["d1"], out_folds / "fold-0", 4),
+        (["d0"], out_folds / "fold-1", 4),
+    ]
+
+
+def test_learn_write_helpers_accept_uniform_signature_and_save_npz(tmp_path, monkeypatch):
+    monkeypatch.setattr(learn.roles, "train", lambda by_gen: {"w": np.array([len(by_gen)])})
+    monkeypatch.setattr(learn.designators, "train", lambda ex: {"d": np.array([len(ex)])})
+    monkeypatch.setattr(learn.groups, "train", lambda ex: {"g": np.array([len(ex)])})
+
+    role_msg = learn._write_roles([(("a", tmp_path), [(None, [1, 2])])], tmp_path, 2)
+    assert role_msg == "roles.npz: paths of kicad 2"
+    assert (tmp_path / "roles.npz").exists()
+
+    desig_msg = learn._write_designators(
+        [(("a", tmp_path), [("kicad", np.zeros((2, 1)), np.array([0, -1]))])], tmp_path, 2
+    )
+    assert desig_msg == "designators.npz: 1 designs, texts {'kicad': 1}"
+    assert (tmp_path / "designators.npz").exists()
+
+    group_msg = learn._write_groups(
+        [(("c", tmp_path), ("kicad", np.zeros((2, 1)), np.array([1, -1])))], tmp_path, 2
+    )
+    assert group_msg == "groups.npz: 1 pairs of shapes in 1 designs"
+    assert (tmp_path / "groups.npz").exists()

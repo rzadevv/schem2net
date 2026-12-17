@@ -14,7 +14,7 @@ from html import escape
 from pathlib import Path
 
 from schem2net import pdf, svg
-from schem2net.ir import LOW_CONFIDENCE, Net
+from schem2net.ir import LOW_CONFIDENCE, Net, net_label
 from schem2net.pipeline import Extraction, PageResult
 
 STYLE = """
@@ -232,12 +232,11 @@ def review(design, extraction: Extraction) -> list[dict]:
     for net in design.nets:
         if net.confidence < LOW_CONFIDENCE and net.pins:
             spot = next((where[tuple(pin)] for pin in net.pins if tuple(pin) in where), None)
-            name = net.name or ", ".join(f"{r}.{n}" for r, n in net.pins[:3])
             todo.append(
                 {
                     "kind": "low_confidence_net",
                     "severity": "warn",
-                    "what": name,
+                    "what": net_label(net),
                     "spots": [spot] if spot else [],
                     "pins": net.pins,
                 }
@@ -276,7 +275,7 @@ def _todo_list(todo: list[dict]) -> str:
 
 def _net_item(net: Net) -> str:
     low = ' class="low"' if net.confidence < LOW_CONFIDENCE else ""
-    name = escape(net.name or ", ".join(f"{r}.{p}" for r, p in net.pins[:3]))
+    name = escape(net_label(net))
     return (
         f'<li{low} data-net="{escape(net.id)}">'
         f'<span class="swatch" style="background:{_color(net.id)}"></span>'
@@ -304,18 +303,19 @@ def _page(
             f'<image class="printed" href="{escape(picture)}" x="0" y="0" width="{page.width:.2f}" '
             f'height="{page.height:.2f}" preserveAspectRatio="none"/>'
         )
-    for shape in [] if picture else scene.shapes:
-        points = " ".join(f"{x:.2f},{y:.2f}" for x, y in shape.points)
-        out.append(f'<polyline class="ink" stroke-width="0.15" points="{points}"/>')
-    for text in [] if picture else page.texts:
-        if not text.visible:
-            continue
-        x, y = svg.baseline_start(text)
-        rotate = f' transform="rotate({-text.angle:.1f} {x:.2f} {y:.2f})"' if text.angle else ""
-        out.append(
-            f'<text class="txt" x="{x:.2f}" y="{y:.2f}" font-size="{text.size:.2f}"{rotate}>'
-            f"{escape(text.text)}</text>"
-        )
+    else:
+        for shape in scene.shapes:
+            points = " ".join(f"{x:.2f},{y:.2f}" for x, y in shape.points)
+            out.append(f'<polyline class="ink" stroke-width="0.15" points="{points}"/>')
+        for text in page.texts:
+            if not text.visible:
+                continue
+            x, y = svg.baseline_start(text)
+            rotate = f' transform="rotate({-text.angle:.1f} {x:.2f} {y:.2f})"' if text.angle else ""
+            out.append(
+                f'<text class="txt" x="{x:.2f}" y="{y:.2f}" font-size="{text.size:.2f}"{rotate}>'
+                f"{escape(text.text)}</text>"
+            )
     for i, ((ax, ay), (bx, by)) in enumerate(scene.wires):
         net = wire_nets.get((page.number, i))
         color = _color(net) if net else "var(--ink)"

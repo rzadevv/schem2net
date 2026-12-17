@@ -17,8 +17,8 @@ from pathlib import Path
 import numpy as np
 
 from schem2net import fields, geometry, pipeline, symbols
-from schem2net.bench.font import PIN_LENGTHS, _offset, _place, _rotation
-from schem2net.bench.roles import _fit
+from schem2net.bench.font import PIN_LENGTHS, offset, place, rotation
+from schem2net.bench.roles import fit
 
 TOL = 0.15  # mm from a shape's points to its symbol's lines
 
@@ -51,7 +51,7 @@ def rows(design: Path) -> tuple[str, np.ndarray, np.ndarray]:
             continue
         scene, pins = result.scene, pages[id(result.scene)]
         if eagle:
-            placed = _shifted(graphics.get(index, {}), _offset(root, index, result.page))
+            placed = _shifted(graphics.get(index, {}), offset(root, index, result.page))
         else:
             placed = _laid_over(sheets.get(index, {}), wires.get(index, []), scene)
         owner = _owners(scene, placed)
@@ -69,7 +69,7 @@ def train(examples: list[tuple[str, np.ndarray, np.ndarray]]) -> dict[str, np.nd
     for generator in sorted({g for g, _, _ in examples}):
         mine = [(x[y >= 0], y[y >= 0]) for g, x, y in examples if g == generator and (y >= 0).any()]
         if mine:
-            arrays |= {f"{generator}.{name}": value for name, value in _fit(mine).items()}
+            arrays |= {f"{generator}.{name}": value for name, value in fit(mine).items()}
     return arrays
 
 
@@ -244,11 +244,11 @@ def _graphics(root: ET.Element) -> dict[int, dict[str, list]]:
             sym = found.get((*lib, gates.get((*lib, part.get("deviceset"), inst.get("gate")))))
             if sym is None or sym.find("pin") is None:
                 continue
-            angle, mirror = _rotation(inst.get("rot"))
+            angle, mirror = rotation(inst.get("rot"))
             origin = float(inst.get("x")), float(inst.get("y"))
             name = f"{inst.get('part')}:{inst.get('gate')}"
             out.setdefault(index, {})[name] = [
-                (_place(*a, origin, angle, mirror), _place(*b, origin, angle, mirror))
+                (place(*a, origin, angle, mirror), place(*b, origin, angle, mirror))
                 for a, b in _lines(sym)
             ]
     return out
@@ -279,7 +279,7 @@ def _lines(sym: ET.Element) -> list:
     for pin in sym.iterfind("pin"):
         length = PIN_LENGTHS.get(pin.get("length", "long"), 7.62)
         if length:
-            turn = math.radians(_rotation(pin.get("rot"))[0])
+            turn = math.radians(rotation(pin.get("rot"))[0])
             x, y = float(pin.get("x")), float(pin.get("y"))
             out.append(((x, y), (x + length * math.cos(turn), y + length * math.sin(turn))))
     return out

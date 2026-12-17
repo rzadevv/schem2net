@@ -113,7 +113,7 @@ def ledger(root: Path, own: str) -> dict[str, str]:
 def reference_nets(dirs: list[Path]) -> dict[Path, frozenset]:
     """The true nets of every built design under these folders."""
     return {
-        truth.parent: corpora._true_nets(truth.parent)
+        truth.parent: corpora.true_nets(truth.parent)
         for d in dirs
         for truth in sorted(d.rglob("truth.net"))
     }
@@ -183,10 +183,10 @@ def _check(corpus, project, seen, others, fork_of) -> dict:
 
     _lineage(project, seen, fork_of, record, blocking, notes)
     truth = kicad.read_netlist(out / "truth.net")
-    nets = corpora._true_nets(out)
+    nets = corpora.true_nets(out)
     if not nets:
         blocking.append("scope: the truth has no connected nets")
-    near = max(((corpora._jaccard(nets, n), k) for k, n in others.items()), default=(0.0, None))
+    near = max(((corpora.jaccard(nets, n), k) for k, n in others.items()), default=(0.0, None))
     record["closest"] = {"design": near[1], "shared_nets": round(near[0], 3)}
     if near[0] >= corpora.SAME_DESIGN:
         blocking.append(f"provenance: the same design as {near[1]} ({near[0]:.0%} of nets)")
@@ -197,7 +197,7 @@ def _check(corpus, project, seen, others, fork_of) -> dict:
             blocking.append(f"rendering: {project.variant_of} is itself a rendering")
         elif base is None or not corpus.is_built(base):
             blocking.append(f"rendering: {project.variant_of}, which it renders, is not built")
-        elif corpora._true_nets(corpus.build_dir(base)) != nets:
+        elif corpora.true_nets(corpus.build_dir(base)) != nets:
             blocking.append(f"mismatch: its netlist differs from {project.variant_of}'s")
 
     # "none": the source grants no licence. Absent or undetermined is no answer at all.
@@ -296,7 +296,7 @@ def _evidence(project, out, truth, tokens, clone, record, blocking, notes) -> st
         for r in refs - found - unprinted
         for b in drawn
         if r != b
-        and (re.fullmatch(r"\d+_?", r[: -len(b)]) and r.endswith(b) or r.startswith(b + "_"))
+        and ((re.fullmatch(r"\d+_?", r[: -len(b)]) and r.endswith(b)) or r.startswith(b + "_"))
     }
     missing = refs - found - unprinted - channels
     prefixes = {m.group(1) for r in refs if (m := split_ref(r))}
@@ -486,9 +486,9 @@ def _image_id(image: str) -> str | None:
 def _clone(corpus, project) -> Path | None:
     if not project.repo:
         return None
-    slug = re.sub(r"[^A-Za-z0-9]+", "_", project.repo.removeprefix("https://github.com/"))
+    slug = corpora.repo_slug(project.repo)
     for d in (corpus.root / "cache" / project.name, corpus.root / "cache" / "repos" / slug):
-        if (d / ".git").exists() and corpora._origin(d) == project.repo:
+        if (d / ".git").exists() and corpora.origin(d) == project.repo:
             return d
     return None
 

@@ -17,6 +17,14 @@ def protect_source(source: str | Path, output: str | Path) -> None:
         raise OutputError(f"{output}: refusing to overwrite input {source}")
 
 
+def stem(file: Path) -> str:
+    """Base name for derived outputs: board.rev2.pdf and board.rev2.ir.json give board.rev2."""
+    for suffix in (".ir.json", ".pdf", ".json"):
+        if file.name.lower().endswith(suffix):
+            return file.name[: -len(suffix)]
+    return file.stem
+
+
 def write_text(path: str | Path, text: str) -> None:
     """Write a complete UTF-8 file, cleaning up only our own temporary file on failure."""
     _write(path, text)

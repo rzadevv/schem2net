@@ -46,7 +46,7 @@ const s2n = {
     const left = scrollX + x;
     const top = scrollY + y;
     s2n.layout();
-tell();
+    tell();
     scrollTo(left * k - x, top * k - y);
   },
 
@@ -56,7 +56,7 @@ tell();
     s2n.unzoom();
     s2n.zoom = 1;
     s2n.layout();
-tell();
+    tell();
     s2n.page(page);
   },
 
@@ -87,7 +87,7 @@ tell();
     document.querySelectorAll(".s2n-part").forEach((e) => e.remove());
     s2n.unzoom();
     s2n.layout();
-tell();
+    tell();
   },
 
   net(id) {
@@ -101,7 +101,7 @@ tell();
     document.querySelector(`li[data-mark="${CSS.escape(id)}"]`)?.click();
     s2n.zoom = 1;
     s2n.layout();
-tell();
+    tell();
     document.getElementById(id)?.ownerSVGElement.scrollIntoView({ block: "center" });
   },
 
@@ -123,7 +123,7 @@ tell();
     svg.setAttribute("viewBox", `${(x0 + x1 - w) / 2} ${(y0 + y1 - h) / 2} ${w} ${h}`);
     s2n.zoom = 1;
     s2n.layout();
-tell();
+    tell();
     svg.scrollIntoView({ block: "center" });
   },
 };

@@ -1,5 +1,6 @@
 """Intermediate representation shared by extraction, export and scoring."""
 
+import re
 from pathlib import Path
 from typing import Literal
 
@@ -38,6 +39,16 @@ class Pin(BaseModel):
 def unnumbered(num: str) -> bool:
     """Whether a pin number stands in for one the drawing does not show."""
     return num.startswith(UNNUMBERED)
+
+
+def natural_key(ref: str) -> tuple:
+    """Sort key that puts R2 before R10."""
+    return tuple(int(part) if part.isdigit() else part for part in re.split(r"(\d+)", ref))
+
+
+def net_label(net: "Net") -> str:
+    """Display label for a net: its own name, or its first three pins."""
+    return net.name or ", ".join(f"{r}.{p}" for r, p in net.pins[:3])
 
 
 class Component(BaseModel):

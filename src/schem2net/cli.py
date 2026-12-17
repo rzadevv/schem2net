@@ -1,5 +1,4 @@
 import json
-import re
 import sys
 from dataclasses import asdict
 from functools import partial
@@ -10,9 +9,8 @@ import typer
 
 from schem2net import __version__, library, pdf, pipeline, report, svg
 from schem2net import export as exporters
-from schem2net.files import OutputError, protect_source
-from schem2net.files import write_text as _write
-from schem2net.ir import LOW_CONFIDENCE, Design
+from schem2net.files import OutputError, protect_source, stem, write_text
+from schem2net.ir import LOW_CONFIDENCE, Design, natural_key
 from schem2net.ir import InputError as DesignInputError
 
 app = typer.Typer(no_args_is_help=True, add_completion=False)
@@ -77,7 +75,7 @@ def extract(
     strict: StrictOption = False,
 ) -> None:
     """Extract a netlist from a schematic PDF and write it as JSON."""
-    output = output or file.with_name(_stem(file) + ".ir.json")
+    output = output or file.with_name(stem(file) + ".ir.json")
     protect_source(file, output)
     design = pipeline.extract(file, region=_region(region), library_dir=library_dir)
     _refuse(design, strict)
@@ -95,12 +93,12 @@ def export(
     strict: StrictOption = False,
 ) -> None:
     """Write a KiCad netlist."""
-    output = output or file.with_name(_stem(file) + ".net")
+    output = output or file.with_name(stem(file) + ".net")
     protect_source(file, output)
     design = _load(file, _region(region), library_dir)
     _refuse(design, strict)
     text = exporters.kicad_netlist(design)
-    _write(output, text)
+    write_text(output, text)
     typer.echo(output)
     _say(design)
 
@@ -143,19 +141,6 @@ def _refuse(design: Design, strict: bool = False) -> None:
             raise typer.Exit(2)
 
 
-def _natural(ref: str) -> tuple:
-    """Sort key that puts R2 before R10."""
-    return tuple(int(part) if part.isdigit() else part for part in re.split(r"(\d+)", ref))
-
-
-def _stem(file: Path) -> str:
-    """The name to give outputs: board.rev2.pdf and board.rev2.ir.json give board.rev2."""
-    for suffix in (".ir.json", ".pdf", ".json"):
-        if file.name.lower().endswith(suffix):
-            return file.name[: -len(suffix)]
-    return file.stem
-
-
 def _say(design: Design) -> None:
     """Tell the reader what could not be read, and what to check."""
     issues = design.issues
@@ -176,7 +161,7 @@ def _say(design: Design) -> None:
     # weighs the wiring, not which pad it is, so the guess is told apart.
     guessed = sorted(
         {f"{ref}.{num}" for i in issues if i.kind == "pin_number_guessed" for ref, num in i.pins},
-        key=_natural,
+        key=natural_key,
     )
     if guessed:
         more = f" and {len(guessed) - 6} more" if len(guessed) > 6 else ""
@@ -220,12 +205,12 @@ def report_(
     strict: StrictOption = False,
 ) -> None:
     """Write an HTML page showing the extracted nets over the schematic."""
-    output = output or file.with_name(_stem(file) + ".html")
+    output = output or file.with_name(stem(file) + ".html")
     protect_source(file, output)
     extraction = pipeline.run(file, region=_region(region), library_dir=library_dir)
     _refuse(extraction.design, strict)
     pictures = report.pictures(file, extraction) if pdf_under and not region else {}
-    _write(output, report.render(extraction, pictures))
+    write_text(output, report.render(extraction, pictures))
     typer.echo(output)
     _say(extraction.design)
 
@@ -239,7 +224,7 @@ def draw(
     """Draw the primitives of one page as SVG."""
     if page < 1:
         raise typer.BadParameter("pages are numbered from 1", param_hint="--page")
-    output = output or file.with_name(f"{file.stem}.p{page}.svg")
+    output = output or file.with_name(f"{stem(file)}.p{page}.svg")
     protect_source(file, output)
     doc = pdf.read(file)
     if page > len(doc.pages):
@@ -248,7 +233,7 @@ def draw(
     if drawn.read_error or drawn.too_large:
         detail = drawn.read_error or f"more than {pdf.MAX_OBJECTS} drawing objects"
         raise pdf.InputError(f"{file}: page {page}: {detail}")
-    _write(output, svg.render(drawn))
+    write_text(output, svg.render(drawn))
     typer.echo(output)
 
 
@@ -438,96 +423,15 @@ def bench(
 def bench_compare(before: Path, after: Path) -> None:
     """Compare two bench runs design by design. Fails when pin accuracy is surely lower
     or silent errors are higher."""
-    from schem2net.bench.score import Counts, compare, verdict
+    from schem2net.bench import evaluate as evaluation
 
-    loaded = [json.loads(path.read_text()) for path in (before, after)]
-    runs = [run["designs"] for run in loaded]
-    names = sorted(runs[0].keys() & runs[1].keys())
-    for path, run in zip((before, after), runs, strict=True):
-        if left := sorted(run.keys() - set(names)):
-            typer.echo(f"{path}: {len(left)} designs not in the other run: {', '.join(left)}")
-    if runs[0].keys() != runs[1].keys():
-        typer.echo("cannot compare runs with different designs", err=True)
-        raise typer.Exit(1)
-    if not names:
-        typer.echo("no designs in common", err=True)
-        raise typer.Exit(1)
-    # Two `evaluate` readings compare only under one seal, on one platform, both with the
-    # same library or none; never with a `bench` run.
-    probes = [run.get("run") for run in loaded]
-    if any(probes) and not all(probes):
-        typer.echo("cannot compare an evaluate reading with a bench run", err=True)
-        raise typer.Exit(1)
-    if all(probes):
-        from schem2net.bench.reader import LEARNED
-
-        deps = [p.get("dependencies", {}) for p in probes]
-        libs = [{k: v for k, v in p.get("files", {}).items() if k not in LEARNED} for p in probes]
-        apart = [k for k in ("seal", "python", "machine", "pdfium", "fonts", "embedded")
-                 if probes[0].get(k) != probes[1].get(k)]  # fmt: skip
-        apart += [d for d in deps[0].keys() | deps[1].keys() if deps[0].get(d) != deps[1].get(d)]
-        apart += ["library"] * (libs[0] != libs[1])
-        if apart:
-            typer.echo(f"cannot compare runs read apart: {', '.join(sorted(apart))}", err=True)
-            raise typer.Exit(1)
-    # Older runs may omit groups; use the available metadata for both.
-    recorded = [run.get("groups") or {} for run in loaded]
-    if all(recorded):
-        # A group's first design identifies its membership even if its name changes.
-        memberships = []
-        for mapping in recorded:
-            first = {}
-            memberships.append([first.setdefault(mapping.get(n, n), n) for n in names])
-        if memberships[0] != memberships[1]:
-            typer.echo("cannot compare runs with different source groups", err=True)
-            raise typer.Exit(1)
-    known = recorded[1] or recorded[0]
-    groups = [known.get(n, n) for n in names]
-    counts = [[Counts(**run[n]) for n in names] for run in runs]
-    # These totals depend only on truth. A missing denominator can otherwise hide
-    # a metric, letting an incomparable run pass the regression gate.
-    truth_fields = ("pins", "signal_pins", "nets", "pairs_true", "refs_true")
-    different = []
-    for name, first, second in zip(names, *counts, strict=True):
-        changed = [
-            f"{field} {getattr(first, field)} -> {getattr(second, field)}"
-            for field in truth_fields
-            if getattr(first, field) != getattr(second, field)
-        ]
-        if changed:
-            different.append(f"{name}: {', '.join(changed)}")
-    if different:
-        typer.echo("cannot compare runs with different truth totals:", err=True)
-        for line in different:
-            typer.echo(line, err=True)
-        raise typer.Exit(1)
-    changes = compare(*counts, groups)
-    typer.echo(f"{len(names)} designs in {len(set(groups))} groups")
-    typer.echo(f"{'metric':32} {'before':>8} {'after':>8} {'change':>8}  95% interval")
-    for name, (first, second, change, low, high) in changes.items():
-        typer.echo(f"{name:32} {first:8.4f} {second:8.4f} {change:+8.4f}  {low:+.4f} {high:+.4f}")
-    pins, silent = changes.get("pin_accuracy"), changes.get("silent_error_rate")
-    failed = []
-    if pins and pins[4] <= GATE["pin_accuracy"]:
-        failed.append("pin accuracy is lower")
-    if silent and silent[2] > GATE["silent_error_rate"]:
-        failed.append("silent errors are higher")
-    if sum(c.pages_failed for c in counts[1]) > sum(c.pages_failed for c in counts[0]):
-        failed.append("more pages failed")
-    if pins and pins[3] > 0:
-        typer.echo("pin accuracy is higher")
-    if pins and silent:
-        for name, outcome in verdict(changes).items():
-            typer.echo(f"protocol: {name}: {outcome}")
-    for line in failed:
+    out, err = evaluation.compare_reports(before, after)
+    for line in out:
+        typer.echo(line)
+    for line in err:
         typer.echo(line, err=True)
-    if failed:
+    if err:
         raise typer.Exit(1)
-
-
-# A run passes when the interval of the pin accuracy change reaches above -0.002 and
-# silent errors rise by no more than 0.001.
-GATE = {"pin_accuracy": -0.002, "silent_error_rate": 0.001}
 
 
 @app.command("build-models", hidden=True)

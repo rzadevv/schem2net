@@ -12,7 +12,7 @@ from pathlib import Path
 import numpy as np
 
 from schem2net import designators, fields, kicad, pipeline
-from schem2net.bench.roles import _fit
+from schem2net.bench.roles import fit
 
 Example = tuple[str, np.ndarray, np.ndarray]  # generator, features, labels (-1: unknown)
 
@@ -52,6 +52,6 @@ def train(examples: list[Example]) -> dict[str, np.ndarray]:
         mine = [(x, y) for x, y in mine if len(y)]
         if not mine:
             continue
-        for name, value in _fit(mine).items():
+        for name, value in fit(mine).items():
             arrays[f"{generator}.{name}"] = value
     return arrays

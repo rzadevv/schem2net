@@ -94,7 +94,7 @@ class Corpus:
         for p in sorted(self.projects, key=lambda p: p.name):
             if not self.is_built(p) or p.variant_of:  # a rendering: the same nets, by design
                 continue
-            found = _true_nets(self.build_dir(p))
+            found = true_nets(self.build_dir(p))
             if found in kept.values():
                 copies.add(p.name)
             else:
@@ -116,7 +116,7 @@ class Corpus:
         names = list(kept)
         for i, a in enumerate(names):
             for b in names[i + 1 :]:
-                if _jaccard(kept[a], kept[b]) >= SAME_DESIGN:
+                if jaccard(kept[a], kept[b]) >= SAME_DESIGN:
                     found.union(a, b)
         members: dict = {}
         for p in projects:
@@ -192,12 +192,12 @@ def _digest(key: str) -> bytes:
     return hashlib.sha256(key.encode()).digest()
 
 
-def _true_nets(out: Path) -> frozenset:
+def true_nets(out: Path) -> frozenset:
     nets = kicad.read_netlist(out / "truth.net").nets
     return frozenset(frozenset(n.pins) for n in nets if len(set(n.pins)) >= 2)
 
 
-def _jaccard(a: frozenset, b: frozenset) -> float:
+def jaccard(a: frozenset, b: frozenset) -> float:
     return len(a & b) / len(a | b) if a or b else 1.0
 
 
@@ -263,16 +263,38 @@ def build(corpus: Corpus, image: str = IMAGE, log: Callable[[str], None] = print
     return failed
 
 
+def repo_slug(repo: str) -> str:
+    return re.sub(r"[^A-Za-z0-9]+", "_", repo.removeprefix("https://github.com/"))
+
+
+def _ensure_clone(repo_url: str, dest: Path) -> bool:
+    if dest.exists():
+        return False
+    _run(["git", "clone", "-q", "--filter=blob:none", "--no-checkout", repo_url, str(dest)])
+    return True
+
+
+def _fetch_checked(url: str, sha256: str, timeout: int) -> bytes:
+    request = urllib.request.Request(url, headers={"User-Agent": "schem2net"})
+    with urllib.request.urlopen(request, timeout=timeout) as response:
+        data = response.read()
+    found = hashlib.sha256(data).hexdigest()
+    if found != sha256:
+        raise ValueError(f"{url} has sha256 {found}, not {sha256}")
+    return data
+
+
+def _repo_files(cache: Path, project: Project) -> tuple[Path, Path]:
+    repo = cache / repo_slug(project.repo)
+    _ensure_clone(project.repo, repo)
+    return repo, repo.with_name(repo.name + "-files") / project.commit
+
+
 def _build_from_board(project: Project, cache: Path, out: Path, image: str) -> str:
     if project.zip_url:
         pdf, pcb = (_unzipped(project, cache, path) for path in (project.pdf, project.pcb))
     else:
-        name = re.sub(r"[^A-Za-z0-9]+", "_", project.repo.removeprefix("https://github.com/"))
-        repo = cache / name
-        if not repo.exists():
-            clone = ["git", "clone", "-q", "--filter=blob:none", "--no-checkout"]
-            _run([*clone, project.repo, str(repo)])
-        files = repo.with_name(repo.name + "-files") / project.commit
+        repo, files = _repo_files(cache, project)
         pdf, pcb = (_show(repo, project.commit, path, files) for path in (project.pdf, project.pcb))
     shutil.copyfile(pdf, out / "schematic.pdf")
     mounts = ["-v", f"{pcb.parent.resolve()}:/w", "-v", f"{out.resolve()}:/out"]
@@ -285,22 +307,13 @@ def _build_from_board(project: Project, cache: Path, out: Path, image: str) -> s
 
 def _build_from_eagle(project: Project, cache: Path, out: Path) -> None:
     """An Eagle or EasyEDA schematic in a repository, with its published PDF."""
-    repo = cache / re.sub(r"[^A-Za-z0-9]+", "_", project.repo.removeprefix("https://github.com/"))
-    if not repo.exists():
-        _run(["git", "clone", "-q", "--filter=blob:none", "--no-checkout", project.repo, str(repo)])
-    files = repo.with_name(repo.name + "-files") / project.commit
+    repo, files = _repo_files(cache, project)
     source = _show(repo, project.commit, project.eagle or project.easyeda, files)
     shutil.copyfile(source, out / ("schematic.sch" if project.eagle else "schematic.json"))
     if project.pdf:  # exported next to the schematic, in the same commit
         shutil.copyfile(_show(repo, project.commit, project.pdf, files), out / "schematic.pdf")
     else:
-        request = urllib.request.Request(project.pdf_url, headers={"User-Agent": "schem2net"})
-        with urllib.request.urlopen(request, timeout=120) as response:
-            (out / "schematic.pdf").write_bytes(response.read())
-        found = hashlib.sha256((out / "schematic.pdf").read_bytes()).hexdigest()
-        if found != project.sha256:
-            (out / "schematic.pdf").unlink()
-            raise ValueError(f"{project.pdf_url} has sha256 {found}, not {project.sha256}")
+        (out / "schematic.pdf").write_bytes(_fetch_checked(project.pdf_url, project.sha256, 120))
     truth = eagle.read(source) if project.eagle else easyeda.read(source)
     (out / "truth.net").write_text(export.kicad_netlist(truth))
     used = {"schematic_file": source} | ({"pdf_file": out / "schematic.pdf"} if project.pdf else {})
@@ -328,13 +341,7 @@ def _unzipped(project: Project, cache: Path, path: str) -> Path:
     package = cache / "zips" / f"{project.sha256}.zip"
     if not package.exists():
         package.parent.mkdir(parents=True, exist_ok=True)
-        request = urllib.request.Request(project.zip_url, headers={"User-Agent": "schem2net"})
-        with urllib.request.urlopen(request, timeout=300) as response:
-            data = response.read()
-        found = hashlib.sha256(data).hexdigest()
-        if found != project.sha256:
-            raise ValueError(f"{project.zip_url} has sha256 {found}, not {project.sha256}")
-        package.write_bytes(data)
+        package.write_bytes(_fetch_checked(project.zip_url, project.sha256, 300))
     out = cache / "zips" / project.sha256 / path
     if not out.exists():
         out.parent.mkdir(parents=True, exist_ok=True)
@@ -357,17 +364,16 @@ def _show(repo: Path, commit: str, path: str, dest: Path) -> Path:
 
 def _checkout(project: Project, dest: Path) -> Path:
     # The cache is named after the project: never build from another repository's.
-    if dest.exists() and (origin := _origin(dest)) != project.repo:
-        raise ValueError(f"{dest} holds {origin or 'no clone'}, not {project.repo}: remove it")
-    if not dest.exists():
-        _run(["git", "clone", "-q", "--filter=blob:none", "--no-checkout", project.repo, str(dest)])
+    if dest.exists() and (found := origin(dest)) != project.repo:
+        raise ValueError(f"{dest} holds {found or 'no clone'}, not {project.repo}: remove it")
+    if _ensure_clone(project.repo, dest):
         patterns = SPARSE_PATTERNS + ([project.pdf] if project.pdf else [])
         _run(["git", "-C", str(dest), "sparse-checkout", "set", "--no-cone", *patterns])
     _run(["git", "-C", str(dest), "checkout", "--quiet", project.commit])
     return dest
 
 
-def _origin(clone: Path) -> str:
+def origin(clone: Path) -> str:
     found = subprocess.run(
         ["git", "-C", str(clone), "remote", "get-url", "origin"], capture_output=True, text=True
     )

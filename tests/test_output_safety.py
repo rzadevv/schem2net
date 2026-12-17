@@ -95,7 +95,7 @@ def test_an_existing_temporary_symlink_cannot_redirect_a_write(tmp_path):
     output = tmp_path / "board.net"
     old_part = tmp_path / ".board.net.part"
     old_part.symlink_to(source)
-    cli._write(output, "netlist")
+    files.write_text(output, "netlist")
     assert source.read_bytes() == b"original input"
     assert old_part.is_symlink()
     assert output.read_text() == "netlist" and not output.is_symlink()
@@ -112,7 +112,7 @@ def test_concurrent_text_outputs_each_finish_with_a_complete_file(tmp_path, monk
     monkeypatch.setattr(os, "replace", overlap)
     choices = ["first\n" * 100, "second\n" * 100]
     with ThreadPoolExecutor(max_workers=2) as pool:
-        list(pool.map(lambda text: cli._write(output, text), choices))
+        list(pool.map(lambda text: files.write_text(output, text), choices))
     assert output.read_text() in choices
     assert set(tmp_path.iterdir()) == {output}
 
@@ -126,7 +126,7 @@ def test_failed_text_replacement_cleans_up_without_losing_the_old_output(tmp_pat
 
     monkeypatch.setattr(os, "replace", fail)
     with pytest.raises(OSError, match="replacement failed"):
-        cli._write(output, "new report")
+        files.write_text(output, "new report")
     assert output.read_text() == "earlier report"
     assert set(tmp_path.iterdir()) == {output}
 

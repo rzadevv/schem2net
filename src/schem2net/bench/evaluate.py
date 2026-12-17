@@ -19,8 +19,18 @@ from pathlib import Path
 from schem2net import kicad
 from schem2net.bench import corpus as corpora
 from schem2net.bench import reader
-from schem2net.bench.reader import write as _write
-from schem2net.bench.score import intervals, score, summary, wiring_mistakes
+from schem2net.bench.reader import LEARNED
+from schem2net.bench.score import (
+    PIN_MARGIN,
+    SILENT_MARGIN,
+    Counts,
+    compare,
+    intervals,
+    score,
+    summary,
+    verdict,
+    wiring_mistakes,
+)
 from schem2net.bench.verify import content_sha, drift, generator
 from schem2net.ir import Design
 
@@ -76,7 +86,7 @@ def extract(
     seal = _seal(corpus)
     expected = {**_probe(env, python, library), "seal": seal}
     if not record.exists():
-        _write(record, expected)
+        reader.write(record, expected)
     if json.loads(record.read_text()) != expected:
         raise ValueError(f"{out} was read with other code, models, library, platform or seal")
 
@@ -97,7 +107,7 @@ def extract(
             done, error = None, f"still reading after {SECONDS} s"
         if done is None or done.returncode:
             failed = {"pdf": content_sha(pdf), "seal": seal, "error": error}
-            _write(target.with_suffix(".failed.json"), failed)
+            reader.write(target.with_suffix(".failed.json"), failed)
 
     with ThreadPoolExecutor(max_workers=workers) as pool:
         list(pool.map(one, admitted(corpus)))
@@ -233,3 +243,86 @@ def _probe(env: dict, python: str, library: Path | None) -> dict:
 def _seal(corpus: corpora.Corpus) -> str:
     path = corpus.root / f"verified_{corpus.name}.json"
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def compare_reports(before: Path, after: Path) -> tuple[list[str], list[str]]:
+    """Compare two bench runs design by design. Returns (stdout_lines, stderr_lines)."""
+    loaded = [json.loads(path.read_text()) for path in (before, after)]
+    runs = [run["designs"] for run in loaded]
+    names = sorted(runs[0].keys() & runs[1].keys())
+    out: list[str] = []
+    for path, run in zip((before, after), runs, strict=True):
+        if left := sorted(run.keys() - set(names)):
+            out.append(f"{path}: {len(left)} designs not in the other run: {', '.join(left)}")
+    if runs[0].keys() != runs[1].keys():
+        return out, ["cannot compare runs with different designs"]
+    if not names:
+        return out, ["no designs in common"]
+
+    # Two `evaluate` readings compare only under one seal, on one platform, both with the
+    # same library or none; never with a `bench` run.
+    probes = [run.get("run") for run in loaded]
+    if any(probes) and not all(probes):
+        return out, ["cannot compare an evaluate reading with a bench run"]
+    if all(probes):
+        deps = [p.get("dependencies", {}) for p in probes]
+        libs = [{k: v for k, v in p.get("files", {}).items() if k not in LEARNED} for p in probes]
+        apart = [
+            k
+            for k in ("seal", "python", "machine", "pdfium", "fonts", "embedded")
+            if probes[0].get(k) != probes[1].get(k)
+        ]
+        apart += [d for d in deps[0].keys() | deps[1].keys() if deps[0].get(d) != deps[1].get(d)]
+        apart += ["library"] * (libs[0] != libs[1])
+        if apart:
+            return out, [f"cannot compare runs read apart: {', '.join(sorted(apart))}"]
+
+    # Older runs may omit groups; use the available metadata for both.
+    recorded = [run.get("groups") or {} for run in loaded]
+    if all(recorded):
+        # A group's first design identifies its membership even if its name changes.
+        memberships = []
+        for mapping in recorded:
+            first: dict[str, str] = {}
+            memberships.append([first.setdefault(mapping.get(n, n), n) for n in names])
+        if memberships[0] != memberships[1]:
+            return out, ["cannot compare runs with different source groups"]
+
+    known = recorded[1] or recorded[0]
+    groups = [known.get(n, n) for n in names]
+    counts = [[Counts(**run[n]) for n in names] for run in runs]
+    # These totals depend only on truth. A missing denominator can otherwise hide
+    # a metric, letting an incomparable run pass the regression gate.
+    truth_fields = ("pins", "signal_pins", "nets", "pairs_true", "refs_true")
+    different = []
+    for name, first, second in zip(names, *counts, strict=True):
+        changed = [
+            f"{field} {getattr(first, field)} -> {getattr(second, field)}"
+            for field in truth_fields
+            if getattr(first, field) != getattr(second, field)
+        ]
+        if changed:
+            different.append(f"{name}: {', '.join(changed)}")
+    if different:
+        return out, ["cannot compare runs with different truth totals:", *different]
+
+    changes = compare(*counts, groups)
+    out.append(f"{len(names)} designs in {len(set(groups))} groups")
+    out.append(f"{'metric':32} {'before':>8} {'after':>8} {'change':>8}  95% interval")
+    for name, (first, second, change, low, high) in changes.items():
+        out.append(f"{name:32} {first:8.4f} {second:8.4f} {change:+8.4f}  {low:+.4f} {high:+.4f}")
+
+    pins, silent = changes.get("pin_accuracy"), changes.get("silent_error_rate")
+    failed = []
+    if pins and pins[4] <= PIN_MARGIN:
+        failed.append("pin accuracy is lower")
+    if silent and silent[2] > SILENT_MARGIN:
+        failed.append("silent errors are higher")
+    if sum(c.pages_failed for c in counts[1]) > sum(c.pages_failed for c in counts[0]):
+        failed.append("more pages failed")
+    if pins and pins[3] > 0:
+        out.append("pin accuracy is higher")
+    if pins and silent:
+        for name, outcome in verdict(changes).items():
+            out.append(f"protocol: {name}: {outcome}")
+    return out, failed

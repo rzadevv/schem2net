@@ -36,7 +36,7 @@ def main(board_path, out_path):
             if pad.GetNetname() and pad.GetNumber():
                 nets.setdefault(pad.GetNetname(), set()).add((ref, pad.GetNumber()))
 
-    lines = ['(export (version "E")', "(components"] + components + [")", "(nets"]
+    lines = ['(export (version "E")', "(components", *components, ")", "(nets"]
     for code, (name, nodes) in enumerate(sorted(nets.items()), 1):
         body = " ".join(f"(node (ref {quote(r)}) (pin {quote(p)}))" for r, p in sorted(nodes))
         lines.append(f'(net (code "{code}") (name {quote(name)}) {body})')
