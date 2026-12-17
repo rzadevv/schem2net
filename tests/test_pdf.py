@@ -160,3 +160,7 @@ def test_object_budget_counts_deduplicated_paths(tmp_path, pdf_builder, monkeypa
     file = b.save(tmp_path / "repeat.pdf")
     monkeypatch.setattr(pdf, "MAX_OBJECTS", 4)
     assert pdf.read(file).pages[0].too_large
+
+
+def test_page_pngs_with_empty_selection_skips_opening_the_pdf(tmp_path):
+    assert pdf.page_pngs(tmp_path / "missing.pdf", []) == {}

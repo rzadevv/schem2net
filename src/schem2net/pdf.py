@@ -233,11 +233,14 @@ def _read_path(obj, matrix: Matrix, id: int) -> Path | None:
             if len(current) > 1:
                 subpaths.append(current)
             current = [point]
+            controls.clear()
         elif kind == raw.FPDF_SEGMENT_LINETO:
             # Some printers repeat a line's end; a dot is a line to its own start.
             if len(current) < 2 or point != current[-1]:
                 current.append(point)
         elif kind == raw.FPDF_SEGMENT_BEZIERTO:
+            if not current:
+                continue
             controls.append(point)
             if len(controls) == 3:
                 current.extend(_bezier(current[-1], *controls))
@@ -414,16 +417,20 @@ PICTURE_PIXELS = (1800, 4000)  # the fewest and most pixels across
 def page_pngs(file: str | FilePath, numbers: list[int]) -> dict[int, bytes]:
     """Pages, by number from 1, as they are shown, rendered in grey as PNGs fine enough
     to read when zoomed in, to lay under what was read from them."""
+    if not numbers:
+        return {}
     pdf = pdfium.PdfDocument(file)
     out = {}
     try:
         for number in numbers:
-            page = pdf[number - 1]
-            across = max(page.get_size())  # points
-            lo, hi = PICTURE_PIXELS
-            width = min(hi, max(lo, across * MM_PER_PT * PICTURE_DENSITY))
-            pixels = page.render(scale=width / across, grayscale=True).to_numpy()
-            out[number] = _png(pixels[:, :, 0] if pixels.ndim == 3 else pixels)
+            with closing(pdf[number - 1]) as page:
+                across = max(page.get_size())  # points
+                if across <= 0:
+                    continue
+                lo, hi = PICTURE_PIXELS
+                width = min(hi, max(lo, across * MM_PER_PT * PICTURE_DENSITY))
+                pixels = page.render(scale=width / across, grayscale=True).to_numpy()
+                out[number] = _png(pixels[:, :, 0] if pixels.ndim == 3 else pixels)
     finally:
         pdf.close()
     return out

@@ -214,3 +214,35 @@ def test_write_errors_keep_errno_and_name_the_output(tmp_path, monkeypatch, data
     assert failed.value.filename == str(output)
     assert output.read_bytes() == b"old output"
     assert set(tmp_path.iterdir()) == {output}
+
+
+def test_cli_draw_refuses_invalid_page_and_failed_pages_without_clobbering_output(
+    tmp_path, monkeypatch, capsys
+):
+    from schem2net import pdf
+
+    source = resistor_page(KICAD_INK).save(tmp_path / "board.pdf", creator="Eeschema (KiCad 8.0)")
+    output = tmp_path / "existing.svg"
+    output.write_text("earlier svg")
+
+    monkeypatch.setattr(
+        pdf, "read", lambda *a, **k: pytest.fail("invalid --page should fail before reading PDF")
+    )
+    monkeypatch.setattr(
+        sys, "argv", ["schem2net", "draw", str(source), "--page", "0", "-o", str(output)]
+    )
+    with pytest.raises(SystemExit) as stopped:
+        cli.main()
+    assert stopped.value.code == 2
+    assert output.read_text() == "earlier svg"
+
+    monkeypatch.undo()
+    monkeypatch.setattr(pdf, "MAX_OBJECTS", 2)
+    monkeypatch.setattr(
+        sys, "argv", ["schem2net", "draw", str(source), "--page", "1", "-o", str(output)]
+    )
+    with pytest.raises(SystemExit) as stopped:
+        cli.main()
+    assert stopped.value.code == 1
+    assert "drawing objects" in capsys.readouterr().err
+    assert output.read_text() == "earlier svg"

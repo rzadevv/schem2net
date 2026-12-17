@@ -237,12 +237,18 @@ def draw(
     output: Annotated[Path | None, typer.Option("-o", "--output")] = None,
 ) -> None:
     """Draw the primitives of one page as SVG."""
+    if page < 1:
+        raise typer.BadParameter("pages are numbered from 1", param_hint="--page")
     output = output or file.with_name(f"{file.stem}.p{page}.svg")
     protect_source(file, output)
     doc = pdf.read(file)
-    if not 1 <= page <= len(doc.pages):
-        raise typer.BadParameter(f"the PDF has {len(doc.pages)} pages")
-    _write(output, svg.render(doc.pages[page - 1]))
+    if page > len(doc.pages):
+        raise typer.BadParameter(f"the PDF has {len(doc.pages)} pages", param_hint="--page")
+    drawn = doc.pages[page - 1]
+    if drawn.read_error or drawn.too_large:
+        detail = drawn.read_error or f"more than {pdf.MAX_OBJECTS} drawing objects"
+        raise pdf.InputError(f"{file}: page {page}: {detail}")
+    _write(output, svg.render(drawn))
     typer.echo(output)
 
 
