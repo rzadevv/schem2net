@@ -3215,3 +3215,27 @@ def test_diode_triangle_with_split_base_is_detected():
     corners = fields._triangle_corners(part, b.scene)
     assert len(corners) == 3
     assert (10, 12.5) in corners
+
+
+def test_numbered_pin_preserves_pin_name_in_ir_and_export():
+    from schem2net import export
+    from schem2net.ir import Design, Source
+
+    scene = Scene(page=1, wires=[((10, 0), (20, 0))])
+    p1 = symbols.Pin(0, ((0, 0), (10, 0)), number="1", how="read", name="TXD")
+    p2 = symbols.Pin(1, ((30, 0), (20, 0)), number="2", how="read", name="RXD")
+    syms = [
+        symbols.Symbol([], (-2, -2, 0, 2), [p1], ref="U1"),
+        symbols.Symbol([], (30, -2, 32, 2), [p2], ref="U2"),
+    ]
+    netlister = Netlister()
+    netlister.add_page(scene, syms)
+    res = netlister.result()
+    by_ref = {c.ref: c for c in res.components}
+    assert by_ref["U1"].pins[0].name == "TXD"
+    assert by_ref["U2"].pins[0].name == "RXD"
+    net_text = export.kicad_netlist(
+        Design(source=Source(file="x.pdf"), components=res.components, nets=res.nets)
+    )
+    assert '(pinfunction "TXD")' in net_text
+    assert '(pinfunction "RXD")' in net_text

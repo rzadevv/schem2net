@@ -513,7 +513,7 @@ class Netlister:
             else:
                 number = pin.number
                 pin_numbers[symbol.ref][number].append((node, page, symbol.unit))
-                comp.pins.append(PinOut(num=number, at=pin.at, how=pin.how))
+                comp.pins.append(PinOut(num=number, name=pin.name, at=pin.at, how=pin.how))
             root = find(node)
             members[root].add((symbol.ref, number))
             pages[root].add(page)
