@@ -116,7 +116,7 @@ def _easyeda(path: Path) -> tuple[dict[int, dict[str, list]], dict[int, list]]:
     """For each sheet of an EasyEDA (Std) design, the lines of each part that has pins
     and of each flag, and its wires, in EasyEDA units."""
     try:
-        data = json.loads(path.read_text())
+        data = json.loads(path.read_text(encoding="utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError):
         return {}, {}  # an EasyEDA Pro archive, which places no part's lines here
     parts: dict[int, dict[str, list]] = {}

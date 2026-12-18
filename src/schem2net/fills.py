@@ -266,7 +266,7 @@ def _font(name: str) -> Table:
 @cache
 def _table(path) -> Table:
     try:
-        text = path.read_text()
+        text = path.read_text(encoding="utf-8")
     except FileNotFoundError:
         return table_of([])
     return table_of([(e["char"], from_json(s)) for e in json.loads(text) for s in e["shapes"]])

@@ -8,7 +8,7 @@ from schem2net.ir import Component, Design, Net, Pin, Source
 
 def read_netlist(path: str | Path) -> Design:
     path = Path(path)
-    root = sexpr.parse(path.read_text())
+    root = sexpr.parse(path.read_text(encoding="utf-8"))
     if root[0] != "export":
         raise ValueError(f"{path} is not a KiCad netlist")
 

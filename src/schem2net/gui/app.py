@@ -87,7 +87,7 @@ EXPORTS = [  # menu entry, file type, pattern, suffix, write(window, path)
         "HTML report",
         "*.html",
         ".html",
-        lambda w, p: write_text(p, w._output("report.html").read_text()),
+        lambda w, p: write_text(p, w._output("report.html").read_text(encoding="utf-8")),
     ),
 ]
 
@@ -253,7 +253,7 @@ class Window(QMainWindow):
         page = self.report_page = ReportPage(self.web)
         script = QWebEngineScript()
         script.setName("schem2net")
-        script.setSourceCode((Path(__file__).with_name("view.js")).read_text())
+        script.setSourceCode((Path(__file__).with_name("view.js")).read_text(encoding="utf-8"))
         script.setInjectionPoint(QWebEngineScript.InjectionPoint.DocumentReady)
         script.setWorldId(WORLD)
         page.scripts().insert(script)
@@ -546,7 +546,7 @@ class Window(QMainWindow):
             self._fail(why.strip() or f"the extractor stopped with code {code}")
             return
         self.design = Design.load(self._output("design.ir.json"))
-        self.review = json.loads(self._output("review.json").read_text())
+        self.review = json.loads(self._output("review.json").read_text(encoding="utf-8"))
         self._fill()
         self._summary()
         seconds = self.clock.elapsed() / 1000

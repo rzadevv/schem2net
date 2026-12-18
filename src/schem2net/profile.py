@@ -123,7 +123,11 @@ class _Table(dict):
 
 
 def load(name: str) -> Profile:
-    text = resources.files("schem2net").joinpath("profiles", f"{name}.toml").read_text()
+    text = (
+        resources.files("schem2net")
+        .joinpath("profiles", f"{name}.toml")
+        .read_text(encoding="utf-8")
+    )
     return parse(name, tomllib.loads(text))
 
 

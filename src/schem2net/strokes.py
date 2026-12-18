@@ -498,7 +498,7 @@ def by_word(text: str, pairs: dict[str, str]) -> str:
 
 @cache
 def _glyphs(path) -> list[tuple[str, Shape]]:
-    text = path.read_text()
+    text = path.read_text(encoding="utf-8")
     return [
         (entry["char"], [tuple(map(tuple, seg)) for seg in shape])
         for entry in json.loads(text)

@@ -85,7 +85,7 @@ def read(pdf: str, pdf_sha256: str, seal: str, target: str, library: str | None)
 def write(path: Path, value) -> None:
     """Write a file whole, once: a reading is never overwritten or left half written."""
     part = path.with_name(f".{path.name}.{os.getpid()}.part")
-    part.write_text(json.dumps(value, indent=1) + "\n")
+    part.write_text(json.dumps(value, indent=1) + "\n", encoding="utf-8")
     try:
         os.link(part, path)  # fails if the file exists
     finally:

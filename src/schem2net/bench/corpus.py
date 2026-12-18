@@ -202,7 +202,7 @@ def jaccard(a: frozenset, b: frozenset) -> float:
 
 
 def load(name: str, root: Path = Path("bench")) -> Corpus:
-    data = tomllib.loads((root / f"corpus_{name}.toml").read_text())
+    data = tomllib.loads((root / f"corpus_{name}.toml").read_text(encoding="utf-8"))
     projects = [Project(**p) for p in data["project"]]
     return Corpus(
         name=name,
@@ -315,7 +315,7 @@ def _build_from_eagle(project: Project, cache: Path, out: Path) -> None:
     else:
         (out / "schematic.pdf").write_bytes(_fetch_checked(project.pdf_url, project.sha256, 120))
     truth = eagle.read(source) if project.eagle else easyeda.read(source)
-    (out / "truth.net").write_text(export.kicad_netlist(truth))
+    (out / "truth.net").write_text(export.kicad_netlist(truth), encoding="utf-8")
     used = {"schematic_file": source} | ({"pdf_file": out / "schematic.pdf"} if project.pdf else {})
     _record_inputs(project, out, used)
 
@@ -331,7 +331,7 @@ def _choose_truth(out: Path) -> str:
     if carried is None:
         shutil.copyfile(out / "board.net", out / "truth.net")
         return "truth from the board"
-    (out / "truth.net").write_text(export.kicad_netlist(carried))
+    (out / "truth.net").write_text(export.kicad_netlist(carried), encoding="utf-8")
     agreement = score(carried, board).metrics()["pin_accuracy"]
     return f"truth from the PDF's netlist, board agrees on {agreement:.0%} of pins"
 
@@ -384,7 +384,7 @@ def _record_inputs(project: Project, out: Path, used: dict[str, Path]) -> None:
     """Write what a build was made from, so verify-corpus can check it against the manifest."""
     files = {label: git_blob(path) for label, path in used.items()}
     record = {"repo": project.repo, "commit": project.commit, "files": files}
-    (out / INPUTS).write_text(json.dumps(record, indent=1) + "\n")
+    (out / INPUTS).write_text(json.dumps(record, indent=1) + "\n", encoding="utf-8")
 
 
 def git_blob(path: Path) -> str:

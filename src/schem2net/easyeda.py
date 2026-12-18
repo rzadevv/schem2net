@@ -27,7 +27,7 @@ from schem2net.primitives import Point
 def read(path: str | Path) -> Design:
     if zipfile.is_zipfile(path):
         return _read_pro(Path(path))
-    data = json.loads(Path(path).read_text())
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
     sheets = data.get("schematics") or [{"dataStr": data}]  # a project, or one sheet
     nets = UnionFind()
     names: dict[str, list] = defaultdict(list)  # net name -> nodes

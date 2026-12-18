@@ -99,13 +99,13 @@ def ledger(root: Path, own: str) -> dict[str, str]:
         name = path.stem.removeprefix("corpus_")
         if name == own:
             continue
-        for p in tomllib.loads(path.read_text())["project"]:
+        for p in tomllib.loads(path.read_text(encoding="utf-8"))["project"]:
             for key in ("repo", "zip_url", "pdf_url"):
                 if p.get(key):
                     found.setdefault(_normal(p[key]), f"corpus {name}")
     panel = root / "release-2026-11-05-panel.json"
     if panel.exists():
-        for row in json.loads(panel.read_text()):
+        for row in json.loads(panel.read_text(encoding="utf-8")):
             found.setdefault(_normal("https://github.com/" + row["repository"]), "Nov 5 panel")
     return found
 
@@ -394,21 +394,29 @@ def _sources(project) -> dict[str, str]:
 def _sheets(out: Path) -> int | None:
     """Sheets the truth says the design has, where its format says."""
     if (out / "schematic.sch").exists():
-        return len(re.findall(r"<sheet>", (out / "schematic.sch").read_text(errors="replace")))
-    found = re.findall(r"\(sheet \(number ", (out / "truth.net").read_text(errors="replace"))
+        return len(
+            re.findall(
+                r"<sheet>", (out / "schematic.sch").read_text(errors="replace", encoding="utf-8")
+            )
+        )
+    found = re.findall(
+        r"\(sheet \(number ", (out / "truth.net").read_text(errors="replace", encoding="utf-8")
+    )
     return len(found) or None
 
 
 def _hidden(project, out: Path, clone: Path | None) -> set[str]:
     """Designators the source draws hidden: EasyEDA's text flag, KiCad's `hide`."""
     if project.easyeda:
-        text = (out / "schematic.json").read_text(errors="replace")
+        text = (out / "schematic.json").read_text(errors="replace", encoding="utf-8")
         return set(re.findall(r"~comment~([^~]+)~0~", text))
     if not (project.schematic and clone):
         return set()  # Eagle, Altium and OrCAD sources are not read here
     found = set()
     for path in clone.rglob("*.kicad_sch"):
-        for symbol in sexpr.children(sexpr.parse(path.read_text(errors="replace")), "symbol"):
+        for symbol in sexpr.children(
+            sexpr.parse(path.read_text(errors="replace", encoding="utf-8")), "symbol"
+        ):
             ref = next((p for p in sexpr.children(symbol, "property") if p[1] == "Reference"), None)
             if ref is not None and _hides(ref):
                 found |= {ref[2], *_find_all(symbol, "reference")}
@@ -502,7 +510,7 @@ def _built_from(project, out: Path, files: dict, clone: Path | None) -> list[str
     path = out / corpora.INPUTS
     if not path.exists():
         return [*found, "provenance: the build does not record what it was made from; rebuild it"]
-    used = json.loads(path.read_text())
+    used = json.loads(path.read_text(encoding="utf-8"))
     if (used.get("repo"), used.get("commit")) != (project.repo, project.commit):
         found.append("provenance: built from another repository or commit than the manifest's")
     found += [

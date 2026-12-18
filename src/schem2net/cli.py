@@ -292,7 +292,11 @@ def verify_corpus(
     found = verify.verify(loaded, [bench_dir / "build", *(against or [])])
     records = found["designs"]
     path = bench_dir / f"verified_{corpus}.json"
-    changed = verify.check_sealed(found, json.loads(path.read_text())) if path.exists() else []
+    changed = (
+        verify.check_sealed(found, json.loads(path.read_text(encoding="utf-8")))
+        if path.exists()
+        else []
+    )
     for line in changed:
         typer.echo(line, err=True)
     for r in records:
@@ -300,7 +304,7 @@ def verify_corpus(
     if changed and not seal:
         typer.echo(f"the corpus changed since {path} was written; --seal to accept", err=True)
         raise typer.Exit(1)
-    path.write_text(json.dumps(found, indent=1) + "\n")
+    path.write_text(json.dumps(found, indent=1) + "\n", encoding="utf-8")
     admitted = sum(r["decision"] == "verified" for r in records)
     typer.echo(f"{admitted} of {len(records)} verified; {path}")
 
@@ -328,7 +332,7 @@ def evaluate(
     except ValueError as e:
         typer.echo(str(e), err=True)
         raise typer.Exit(1) from e
-    (out / "report.json").write_text(json.dumps(found, indent=1) + "\n")
+    (out / "report.json").write_text(json.dumps(found, indent=1) + "\n", encoding="utf-8")
     columns = ["pin_accuracy", "net_exact", "connection_f1", "silent_error_rate"]
     typer.echo(
         f"{'generator':10} {'designs':>7} {'groups':>6} "
@@ -416,7 +420,7 @@ def bench(
             "designs": {name: asdict(counts) for name, counts in results},
             "groups": dict(zip((name for name, _ in results), groups, strict=True)),
         }
-        json_out.write_text(json.dumps(report, indent=2))
+        json_out.write_text(json.dumps(report, indent=2), encoding="utf-8")
 
 
 @app.command("bench-compare", hidden=True)

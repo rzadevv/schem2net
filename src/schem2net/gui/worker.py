@@ -24,9 +24,11 @@ def run(file: Path, folder: Path, library: Path | None = None) -> None:
     extraction = pipeline.run(file, library_dir=library)
     design = extraction.design
     (folder / "report.html").write_text(
-        report.render(extraction, report.pictures(file, extraction))
+        report.render(extraction, report.pictures(file, extraction)), encoding="utf-8"
     )
-    (folder / "review.json").write_text(json.dumps(report.review(design, extraction)))
+    (folder / "review.json").write_text(
+        json.dumps(report.review(design, extraction)), encoding="utf-8"
+    )
     design.save(folder / "design.ir.json")  # last: its presence marks a finished run
 
 

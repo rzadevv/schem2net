@@ -40,7 +40,7 @@ READER = reader.__file__
 
 def _records(corpus: corpora.Corpus) -> dict[str, dict]:
     path = corpus.root / f"verified_{corpus.name}.json"
-    return {r["name"]: r for r in json.loads(path.read_text())["designs"]}
+    return {r["name"]: r for r in json.loads(path.read_text(encoding="utf-8"))["designs"]}
 
 
 def admitted(corpus: corpora.Corpus) -> list[corpora.Project]:
@@ -50,7 +50,7 @@ def admitted(corpus: corpora.Corpus) -> list[corpora.Project]:
         raise ValueError(f"{path} is missing: run verify-corpus {corpus.name} first")
     # The corpus must be the one sealed: no design added, removed or regrouped, no
     # source moved to another revision, no setting changed.
-    changed = drift(corpus, json.loads(path.read_text()))
+    changed = drift(corpus, json.loads(path.read_text(encoding="utf-8")))
     if changed:
         raise ValueError(f"{path} does not seal this corpus: {'; '.join(changed[:5])}")
     records = _records(corpus)
@@ -87,7 +87,7 @@ def extract(
     expected = {**_probe(env, python, library), "seal": seal}
     if not record.exists():
         reader.write(record, expected)
-    if json.loads(record.read_text()) != expected:
+    if json.loads(record.read_text(encoding="utf-8")) != expected:
         raise ValueError(f"{out} was read with other code, models, library, platform or seal")
 
     def one(project):
@@ -111,14 +111,14 @@ def extract(
 
     with ThreadPoolExecutor(max_workers=workers) as pool:
         list(pool.map(one, admitted(corpus)))
-    if json.loads(record.read_text()) != expected:
+    if json.loads(record.read_text(encoding="utf-8")) != expected:
         raise ValueError(f"the code, models, library or platform changed while {out} was read")
 
 
 def report(corpus: corpora.Corpus, out: Path) -> dict:
     """Scores of the saved predictions: per design, generator and group, with grouped
     intervals, in the form bench-compare reads."""
-    run = json.loads((out / "run.json").read_text())
+    run = json.loads((out / "run.json").read_text(encoding="utf-8"))
     if run.get("seal") != _seal(corpus):
         raise ValueError(f"{out} was read under another seal of the corpus")
     designs, observable, extra, groups = {}, {}, {}, {}
@@ -127,7 +127,7 @@ def report(corpus: corpora.Corpus, out: Path) -> dict:
         truth = kicad.read_netlist(corpus.build_dir(p) / "truth.net")
         saved = out / f"{p.name}.json"
         if saved.exists():
-            reading = json.loads(saved.read_text())
+            reading = json.loads(saved.read_text(encoding="utf-8"))
             if reading.get("seal") != run["seal"]:
                 raise ValueError(f"{p.name} was read under another seal of the corpus")
             if reading["pdf"] != content_sha(corpus.build_dir(p) / "schematic.pdf"):
@@ -139,7 +139,7 @@ def report(corpus: corpora.Corpus, out: Path) -> dict:
             failed = out / f"{p.name}.failed.json"
             if not failed.exists():
                 raise ValueError(f"{p.name} has not been read")
-            record = json.loads(failed.read_text())
+            record = json.loads(failed.read_text(encoding="utf-8"))
             if record.get("seal") != run["seal"]:
                 raise ValueError(f"{p.name} failed under another seal of the corpus")
             if record["pdf"] != content_sha(corpus.build_dir(p) / "schematic.pdf"):
@@ -247,7 +247,7 @@ def _seal(corpus: corpora.Corpus) -> str:
 
 def compare_reports(before: Path, after: Path) -> tuple[list[str], list[str]]:
     """Compare two bench runs design by design. Returns (stdout_lines, stderr_lines)."""
-    loaded = [json.loads(path.read_text()) for path in (before, after)]
+    loaded = [json.loads(path.read_text(encoding="utf-8")) for path in (before, after)]
     runs = [run["designs"] for run in loaded]
     names = sorted(runs[0].keys() & runs[1].keys())
     out: list[str] = []

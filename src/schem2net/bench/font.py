@@ -326,4 +326,4 @@ def place(x: float, y: float, origin: tuple[float, float], angle: float, mirror:
 
 
 def write(table: list[dict], path: Path) -> None:
-    path.write_text(json.dumps(table, separators=(",", ":")) + "\n")
+    path.write_text(json.dumps(table, separators=(",", ":")) + "\n", encoding="utf-8")
