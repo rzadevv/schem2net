@@ -661,16 +661,27 @@ def _assign_refs(
             text = texts.texts[ti]
             if profile.colors.get("designator") and not profile.is_("designator", text.color):
                 continue  # where designators have a colour of their own, only that
-            if is_pin_name(symbol, text, profile.pin_name_gap):
-                continue
             match = split_ref(text.text)
+            unit_suffix = bool(match and match.group(3) and match.group(3).startswith("."))
+            p = likely.get(id(text)) if likely else None
+            designator_coloured = bool(profile.colors.get("designator")) and profile.is_(
+                "designator", text.color
+            )
+            if is_pin_name(symbol, text, profile.pin_name_gap) and not (
+                unit_suffix
+                or (
+                    designator_coloured
+                    and is_common_ref(text.text)
+                    and (p is None or p >= SURE_DESIGNATOR)
+                )
+            ):
+                continue
             # Where the designator is drawn first, the first text after a part names it,
             # whatever its form: GPIO1-1, USB-Serial/JTAG1.
             # Clear of the part: a text on it is drawing, such as a connector's caption.
             # And only where the part's own texts hold no usual designator: a unit with
             # its own reference may draw a pin name such as V+ first.
             first = first_reach and runs.first_text(symbol) == text.seq and gap > 0
-            p = likely.get(id(text)) if likely else None
             # A name of no usual form the model is sure of, for a part with no likely
             # designator of the usual form beside it: LCD_CON, not a net name by U1.
             surely = p is not None and p >= SURE_DESIGNATOR and gap > 0
@@ -691,6 +702,8 @@ def _assign_refs(
             if p is not None:  # the model weighs what the text says, and how it sits
                 # Only its doubt counts: certain designators keep the distances they have.
                 cost += UNLIKELY_COST * max(0.0, 1 - 2 * p)
+                if prefix not in COMMON_PREFIXES and p < 0.5:
+                    cost += UNKNOWN_PREFIX_COST
                 if not match:  # at one distance, the usual form first
                     cost += UNUSUAL_FORM_COST
             elif prefix not in COMMON_PREFIXES:  # a pin name may be drawn first too
@@ -1383,7 +1396,7 @@ def _fill_row(row: list[Pin], symbol: Symbol, numbers: list[Text], used: set[int
         ]
         if beside:
             taken.discard(pin.number)
-            pin.number = want
+            pin.number, pin.how = want, "row"
             taken.add(want)
             used.add(beside[0])
 

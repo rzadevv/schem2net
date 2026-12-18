@@ -7,6 +7,7 @@ on a resistor pin stays a separate symbol.
 """
 
 import bisect
+import re
 from dataclasses import dataclass, field, replace
 from itertools import pairwise
 
@@ -427,6 +428,12 @@ def _reach(a: Shape, b: Shape) -> float:
     return min(geometry.distance_to_segment(p, s) for p in a.points for s in segs)
 
 
+_POWER_LABEL = re.compile(
+    r"^(?:[APD]?GND|GND[A-Z0-9_]*|VCC[A-Z0-9_]*|VDD[A-Z0-9_]*|VSS[A-Z0-9_]*|VBAT|VBUS|[+-]?\d+(?:\.\d+)?V\d*)$",
+    re.I,
+)
+
+
 def _text_seqs(scene: Scene, profile: Profile) -> list[int]:
     """Where the texts that end one symbol's drawing are drawn: its fields, and the
     names of flags where each is drawn right after its flag."""
@@ -434,10 +441,49 @@ def _text_seqs(scene: Scene, profile: Profile) -> list[int]:
     return sorted([t.seq for t in scene.fields] + labels)
 
 
+def _crossed_interior(line: Shape, scene: Scene, index: GridIndex) -> bool:
+    """Whether a two-point line passes through the middle of another shape in the body."""
+    a, b = line.points
+    length = geometry.distance(a, b)
+    if length <= 0.4:
+        return False
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    for j in index.near(geometry.center(line.bbox), length / 2 + 0.5):
+        if j == line.id:
+            continue
+        other = scene.shapes[j]
+        for c, d in geometry.segments(other.points):
+            ex, ey = d[0] - c[0], d[1] - c[1]
+            denom = dx * ey - dy * ex
+            if abs(denom) < 1e-6:
+                continue
+            t = ((c[0] - a[0]) * ey - (c[1] - a[1]) * ex) / denom
+            u = ((c[0] - a[0]) * dy - (c[1] - a[1]) * dx) / denom
+            if -1e-4 <= u <= 1.0 + 1e-4 and 0.15 < t * length < length - 0.15:
+                return True
+    return False
+
+
 def _find_pins(scene: Scene, index: GridIndex, profile: Profile) -> dict[int, Pin]:
     wires = GridIndex(boxes=(geometry.bbox_of(seg) for seg in scene.wires))
-    # Reference designators end one symbol's drawing and start the next.
-    breaks = sorted(t.seq for t in scene.fields if is_common_ref(t.text))
+    closed_boxes = [s.bbox for s in scene.shapes if s.closed]
+
+    def _is_break(text) -> bool:
+        if is_common_ref(text.text):
+            return True
+        if (
+            not profile.pins_after_fields
+            and max(text.bbox[2] - text.bbox[0], text.bbox[3] - text.bbox[1]) >= 0.5
+            and _POWER_LABEL.match(text.text.strip())
+        ):
+            c = geometry.center(text.bbox)
+            return not any(_inside(c, box) for box in closed_boxes)
+        return False
+
+    # Reference designators (and external power names where fields follow symbols)
+    # end one symbol's drawing and start the next.
+    breaks = sorted(t.seq for t in scene.fields if _is_break(t))
+    pin_only = profile.colors.get("pin", frozenset()) - profile.colors.get("symbol", frozenset())
 
     lines = [
         s
@@ -453,7 +499,19 @@ def _find_pins(scene: Scene, index: GridIndex, profile: Profile) -> dict[int, Pi
     pins = {}
     for chain in chains:
         a, b = _chain_ends(chain)
-        a_inner = _inner_end(chain, a, b, scene, index, profile, breaks, None)
+        a_inner = _inner_end(
+            chain,
+            a,
+            b,
+            scene,
+            index,
+            profile,
+            breaks,
+            None,
+            skip_colors=pin_only if pin_only else None,
+        )
+        if a_inner is None and pin_only:
+            a_inner = _inner_end(chain, a, b, scene, index, profile, breaks, None)
         if a_inner is None and profile.drawn_by_part:
             # Graphics drawn apart from the pin belong to another symbol.
             a_inner = _inner_end(chain, a, b, scene, index, profile, breaks, breaks)
@@ -575,11 +633,12 @@ def _inner_end(
     profile: Profile,
     breaks: list[int],
     apart: list[int] | None,
+    skip_colors: frozenset | None = None,
 ) -> bool | None:
     """True if a is the end on the body, False if b is, None if the ends look alike."""
     ids = {s.id for s in chain}
-    body_a, tips_a = _contacts(a, ids, scene, index, apart)
-    body_b, tips_b = _contacts(b, ids, scene, index, apart)
+    body_a, tips_a = _contacts(a, ids, scene, index, apart, skip_colors)
+    body_b, tips_b = _contacts(b, ids, scene, index, apart, skip_colors)
     if body_a != body_b:
         return body_a
     if body_a:
@@ -616,12 +675,14 @@ def _chains(
     joined = UnionFind()
     for line in lines:
         joined.find(line.id)
+        if _crossed_interior(line, scene, index):
+            continue
         for end in line.points:
             for j in index.near(end, TOUCH):
                 other = scene.shapes[j]
                 if j <= line.id or j not in ids or not _drawn_together(line, other, breaks):
                     continue
-                if not continues(line, other, end):
+                if not continues(line, other, end) or _crossed_interior(other, scene, index):
                     continue
                 # Only where nothing else meets them, so a pin never runs through a body.
                 on_body, others = _contacts(end, {line.id, j}, scene, index)
@@ -706,6 +767,34 @@ def _flag_on_tip(chain, a: Point, b: Point, scene: Scene, index: GridIndex) -> b
     size_a, size_b = (_body_size(e, ids, scene, index) for e in (a, b))
     if min(size_a, size_b) > 0 and max(size_a, size_b) >= BODY_OVER_FLAG * min(size_a, size_b):
         return size_a > size_b
+    if min(size_a, size_b) > 0:
+        # Compact connectors can be under 3x a net port flag's width: tell a real
+        # part body by the other pins or internal markings attached to its outline.
+        def _extra_contacts(end: Point) -> int:
+            hits = set()
+            for j in index.near(end, 1.0):
+                other = scene.shapes[j]
+                if (
+                    j in ids
+                    or not other.closed
+                    or not any(
+                        geometry.distance_to_segment(end, seg) <= TOUCH
+                        for seg in geometry.segments(other.points)
+                    )
+                ):
+                    continue
+                for k in index.within(grown(other.bbox, TOUCH)):
+                    if (
+                        k != j
+                        and k not in ids
+                        and geometry.bbox_gap(other.bbox, scene.shapes[k].bbox) <= TOUCH
+                    ):
+                        hits.add(k)
+            return len(hits)
+
+        extra_a, extra_b = _extra_contacts(a), _extra_contacts(b)
+        if (extra_a > 0) != (extra_b > 0):
+            return extra_a > extra_b
     return None
 
 
@@ -726,7 +815,12 @@ def _body_size(end: Point, own: set[int], scene: Scene, index: GridIndex) -> flo
 
 
 def _contacts(
-    end: Point, own: set[int], scene: Scene, index: GridIndex, apart: list[int] | None = None
+    end: Point,
+    own: set[int],
+    scene: Scene,
+    index: GridIndex,
+    apart: list[int] | None = None,
+    skip_colors: frozenset | None = None,
 ) -> tuple[bool, list[int]]:
     """Whether this end sits on body graphics, and which open shapes it meets tip to tip.
 
@@ -742,6 +836,8 @@ def _contacts(
         if j in own:
             continue
         other = scene.shapes[j]
+        if skip_colors and other.color in skip_colors:
+            continue
         if apart is not None and not _drawn_together(first, other, apart):
             continue
         tol = (width + other.width) / 2 + TOUCH
@@ -1164,6 +1260,27 @@ class Runs:
                     self.scene.shapes[i].bbox for i in whole.shapes if self.scene.shapes[i].closed
                 ]
                 whole.pins = [p for p in whole.pins if not any(_inside(p.at, b) for b in outlines)]
+                if len(whole.pins) > 2:
+                    # Drop floating switch-actuator stems (e.g. SW_Push plunger on an open bar).
+                    n_idx = GridIndex(boxes=((*pt, *pt) for pt in self.scene.no_connects))
+                    p_idx = GridIndex(boxes=(t.bbox for t in self.scene.pin_numbers))
+                    drop = set()
+                    for part in parts:
+                        if (
+                            len(part.pins) == 1
+                            and len(part.shapes) == 2
+                            and not any(self.scene.shapes[i].closed for i in part.shapes)
+                        ):
+                            pin = part.pins[0]
+                            if (
+                                geometry.distance(*pin.line) <= 2.2
+                                and not _on_wire(pin.at, self.scene.wires, wires)
+                                and not n_idx.near(pin.at, 0.5)
+                                and not p_idx.near(pin.at, 2.0)
+                            ):
+                                drop.add(id(pin))
+                    if len(whole.pins) - len(drop) >= 2:
+                        whole.pins = [p for p in whole.pins if id(p) not in drop]
             self.run[id(whole)] = self.run[id(parts[0])]
             out.append(whole)
         return out

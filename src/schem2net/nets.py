@@ -213,7 +213,7 @@ class Netlister:
                 ports.add(node)
                 continue
             for pin in symbol.pins:
-                node = ("p", page, pin.shape)
+                node = ("p", page, pin.shape, id(pin))
                 self.uf.find(node)
                 self.pins.append((node, page, symbol, pin))
                 if any(geometry.distance(pin.at, c) <= NO_CONNECT_REACH for c in scene.no_connects):

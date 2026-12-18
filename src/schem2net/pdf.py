@@ -372,6 +372,8 @@ def _color(getter, obj) -> Color | None:
     r, g, b, a = (ctypes.c_uint() for _ in range(4))
     if not getter(obj, *(ctypes.byref(v) for v in (r, g, b, a))):
         return None
+    if a.value == 0:
+        return None
     return r.value, g.value, b.value
 
 
