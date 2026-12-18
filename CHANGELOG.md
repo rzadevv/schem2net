@@ -2,6 +2,28 @@
 
 ## Unreleased
 
+- Preserve pin names on numbered pins in the IR and emit KiCad `(pinfunction ...)`
+  entries when exporting netlists.
+- Drop zero-alpha PDF ink and objects completely outside active PDF clip paths, and
+  flatten cubic Bézier curves adaptively by chord deviation instead of a fixed
+  eight-segment split.
+- Isolate stacked `_drawn_over` symbol copies by pin instance so shared `Pin.shape`
+  IDs cannot short unconnected alternatives.
+- Detect voltage conflicts in prefixed and suffixed supply rail names (such as
+  `VCC_3V3` merged with `VCC_5V`), while ignoring multi-voltage transition names
+  (such as `5V_TO_3V3`).
+- Recognize stemless shrinking-bar ground signs whose widest bar was read as a pin
+  and connect them only where a wire lands near that bar's midpoint.
+- Detect diode and LED triangles whose base is drawn as two collinear half-segments
+  meeting at its midpoint, reject rated and DNP-wrapped part values (`10uF/6.3V`,
+  `10k/1%`, `NA(2.2uF)`) as global power names, and split repeated identical supply
+  names (`GNDGND`, `VCCIO VCCIO`) in stroked vector text.
+- Skip only pin-exclusive colours when locating inner pin ends, stop pin chains from
+  crossing interior body shapes, distinguish compact connectors by extra attached
+  contacts, drop floating switch-actuator stems, record `"row"` provenance on
+  `_fill_row` overwrites, and add EasyEDA's missing red symbol/pin-number tones.
+- Use explicit UTF-8 encoding for all text file reads and writes across `schem2net`.
+
 - Handle empty wires, missing pin text fields, truncated net labels, and multi-unit
   component values in EasyEDA Std and Pro schematics, and look up role-numbered
   package mappings across all units of a multi-unit symbol.

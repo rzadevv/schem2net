@@ -26,9 +26,11 @@ as issues, while other pages continue. The broad exception boundary in
 ## Geometry and drawing conventions
 
 Coordinates use millimetres from the displayed page's top-left. PDF rotation and
-nested affine transforms are resolved before connectivity work. Bézier paths are
-sampled; line widths, fill colours, object order and native text bounds remain
-available. Resource guards are described in [usage](usage.md#failures-and-resource-limits).
+nested affine transforms are resolved before connectivity work. Zero-alpha ink and
+objects completely outside active PDF clip paths are dropped. Cubic Bézier paths are
+flattened adaptively to bound chord deviation; line widths, fill colours, object order
+and native text bounds remain available. Resource guards are described in
+[usage](usage.md#failures-and-resource-limits).
 
 `geometry.GridIndex` restricts nearby-object searches to occupied grid cells.
 Distance-to-segment, polygon, bounding-box and orientation helpers support later
@@ -46,8 +48,10 @@ heuristic choice, not an accuracy certificate.
 
 Native PDF text is preferred. Eagle exports may encode letters as strokes or
 filled outlines; `strokes` and `fills` group those primitives into glyphs and match
-normalized shapes against bundled tables. Stroke matching reuses prepared query
-shapes and compiled pairwise-distance operations. It does not add raster OCR.
+normalized shapes against bundled tables, splitting neighbouring part values and
+repeated identical supply labels drawn in one stroke run. Stroke matching reuses
+prepared query shapes and compiled pairwise-distance operations. It does not add
+raster OCR.
 
 A symbol's pin joins its body at one end and the electrical network at the other.
 Touching free ends must not merge two component bodies. Dashed outlines, floating
@@ -85,7 +89,8 @@ by member name. Bus labels must not attach to nearby scalar wires merely because
 the text lies close to them.
 
 Confidence is derived from the weakest joining evidence and consistency checks.
-It is **not a calibrated probability**. Conflicting power names, duplicated pins,
+It is **not a calibrated probability**. Conflicting power names (including prefixed
+and suffixed rails such as `VCC_3V3` and `VCC_5V`), duplicated pins,
 missing numbers and unconnected pins are separate issues; a high-confidence net
 may still contain a wrong reference or pad. Keep pin-level issues when reviewing
 or transforming the IR.
@@ -107,10 +112,11 @@ training-source and distribution questions.
 
 ## Interfaces and evaluation
 
-`ir.Design` holds source metadata, components, pins, nets, evidence and issues.
-`PinRef` is `(reference, physical_pad_number)`. JSON writes are atomic. Exporters
-consume the IR rather than running a separate electrical reconstruction. HTML
-reports combine saved geometry with escaped text.
+`ir.Design` holds source metadata, components, pins (including names on numbered
+pins when recovered), nets, evidence and issues.
+`PinRef` is `(reference, physical_pad_number)`. JSON writes are atomic and use
+explicit UTF-8 encoding. Exporters consume the IR rather than running a separate
+electrical reconstruction. HTML reports combine saved geometry with escaped text.
 
 The KiCad, Eagle and EasyEDA CAD readers support benchmark truth construction;
 they are not extra PDF extraction engines. `bench.score` aligns predicted and

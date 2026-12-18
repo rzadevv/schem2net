@@ -55,7 +55,9 @@ before PCB work. Unresolved numbered identities require particular care.
 | EasyEDA | Std and Pro PDF exports; support remains uneven. |
 | OrCAD Capture | Vector PDFs produced through a PDF printer, in colour or black. |
 
-Scanned pages are skipped. Custom fonts, hidden pins, nonstandard pad numbering,
+Scanned pages are skipped. Zero-alpha ink and objects outside active PDF clip
+paths are ignored; numbered pins keep recovered pin names (`pinfunction`) in JSON
+and KiCad netlist exports. Custom fonts, hidden pins, nonstandard pad numbering,
 fragmented symbols and references confused with values remain difficult. Unknown
 export styles may be read using a guessed profile and flagged for review.
 

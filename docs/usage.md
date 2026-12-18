@@ -47,8 +47,8 @@ give guessed pad numbers as real pads; the command line names them when it write
 schem2net export board.ir.json -o board.net
 ```
 
-The KiCad netlist contains numbered terminals; placeholders do not become physical
-pads. Assign footprints in KiCad.
+The KiCad netlist contains numbered terminals (with `pinfunction` when a pin name
+was recovered); placeholders do not become physical pads. Assign footprints in KiCad.
 
 ## Optional part libraries
 
