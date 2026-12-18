@@ -180,11 +180,15 @@ def _collect(
         kind = raw.FPDFPageObj_GetType(obj)
         matrix = _multiply(_object_matrix(obj), parent)
         if kind == raw.FPDF_PAGEOBJ_PATH:
+            if _clipped_out(obj):
+                continue
             path = _read_path(obj, matrix, len(out.paths))
             if path and not _repeats_end(path, out.paths[-1] if out.paths else None):
                 path.seq = len(out.paths) + len(out.texts)
                 out.paths.append(path)
         elif kind == raw.FPDF_PAGEOBJ_TEXT:
+            if _clipped_out(obj):
+                continue
             text = _read_text(obj, matrix, parent, textpage, len(out.texts))
             key = ctypes.cast(obj, ctypes.c_void_p).value
             for part in _apart(text, chars.get(key, [])) if text else []:
@@ -201,6 +205,33 @@ def _collect(
                 raise _TooLarge(f"forms nested more than {MAX_FORM_DEPTH} levels")
             children = (raw.FPDFFormObj_GetObject(obj, i) for i in range(count))
             _collect(children, matrix, textpage, out, chars, depth + 1, remaining)
+
+
+def _clipped_out(obj) -> bool:
+    """True when an object's bounds lie completely outside any active PDF clip path."""
+    clip = raw.FPDFPageObj_GetClipPath(obj)
+    npaths = raw.FPDFClipPath_CountPaths(clip) if clip else 0
+    if npaths <= 0:
+        return False
+    left, bottom, right, top = (ctypes.c_float() for _ in range(4))
+    if not raw.FPDFPageObj_GetBounds(obj, *(ctypes.byref(v) for v in (left, bottom, right, top))):
+        return False
+    ox0, oy0, ox1, oy1 = left.value, bottom.value, right.value, top.value
+    x, y = ctypes.c_float(), ctypes.c_float()
+    eps = 0.1  # pt; keep ink touching the clip boundary
+    for p in range(npaths):
+        nsegs = raw.FPDFClipPath_CountPathSegments(clip, p)
+        if nsegs < 2:
+            continue
+        xs, ys = [], []
+        for s in range(nsegs):
+            seg = raw.FPDFClipPath_GetPathSegment(clip, p, s)
+            raw.FPDFPathSegment_GetPoint(seg, ctypes.byref(x), ctypes.byref(y))
+            xs.append(x.value)
+            ys.append(y.value)
+        if ox1 < min(xs) - eps or ox0 > max(xs) + eps or oy1 < min(ys) - eps or oy0 > max(ys) + eps:
+            return True
+    return False
 
 
 def _repeats_end(path: Path, last: Path | None) -> bool:

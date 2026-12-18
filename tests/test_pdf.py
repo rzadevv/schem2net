@@ -164,3 +164,40 @@ def test_object_budget_counts_deduplicated_paths(tmp_path, pdf_builder, monkeypa
 
 def test_page_pngs_with_empty_selection_skips_opening_the_pdf(tmp_path):
     assert pdf.page_pngs(tmp_path / "missing.pdf", []) == {}
+
+
+def test_objects_outside_pdf_clip_path_are_dropped(tmp_path):
+    content = (
+        b"q 0 0 50 50 re W n "
+        b"BT /F1 12 Tf 10 10 Td (INSIDE) Tj ET "
+        b"BT /F1 12 Tf 100 100 Td (CLIPPED_TXT) Tj ET "
+        b"10 10 m 30 10 l S "
+        b"100 100 m 150 100 l S "
+        b"Q"
+    )
+    objs = [
+        b"1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n",
+        b"2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj\n",
+        b"3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] "
+        b"/Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >> endobj\n",
+        b"4 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj\n",
+        f"5 0 obj << /Length {len(content)} >> stream\n".encode()
+        + content
+        + b"\nendstream endobj\n",
+    ]
+    buf = bytearray(b"%PDF-1.4\n")
+    offs = [0]
+    for o in objs:
+        offs.append(len(buf))
+        buf.extend(o)
+    xref = len(buf)
+    buf.extend(f"xref\n0 {len(offs)}\n0000000000 65535 f \n".encode())
+    for o in offs[1:]:
+        buf.extend(f"{o:010d} 00000 n \n".encode())
+    buf.extend(f"trailer << /Size {len(offs)} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n".encode())
+    file = tmp_path / "clipped.pdf"
+    file.write_bytes(bytes(buf))
+
+    page = pdf.read(file).pages[0]
+    assert [t.text for t in page.texts] == ["INSIDE"]
+    assert len(page.paths) == 1
