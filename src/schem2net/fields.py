@@ -99,6 +99,8 @@ def annotate(symbols: list[Symbol], scene: Scene, profile: Profile, runs: Runs |
         # Bars and other pinless bits of one sign, each beside the next.
         pieces = _pieces([s for s in symbols if not s.pins and (s.power or _could_be_power(s))])
         for symbol in filter(_could_be_power, symbols):
+            if _pin_is_ground_bar(symbol, scene):
+                symbol.pins = []
             # A part with a real pin is a component, such as a mounting hole.
             if not _has_real_pin(symbol, scene, profile) and _looks_like_ground(symbol, scene):
                 # A piece drawn beside it, or further along its bits, may have taken its name.
@@ -551,6 +553,24 @@ def _has_bars(symbol: Symbol, scene: Scene) -> bool:
     return False
 
 
+def _pin_is_ground_bar(symbol: Symbol, scene: Scene) -> bool:
+    """True when a bare shrinking-bar ground symbol's top bar was misclassified as a pin
+    and a wire actually lands on its widest bar."""
+    if len(symbol.pins) != 1 or len(symbol.shapes) < 3:
+        return False
+    segs = [scene.shapes[i].points for i in symbol.shapes if len(scene.shapes[i].points) == 2]
+    if len(segs) != len(symbol.shapes):
+        return False
+    all_parallel = all(geometry.is_horizontal(tuple(ln)) for ln in segs) or all(
+        not geometry.is_horizontal(tuple(ln)) for ln in segs
+    )
+    if not (all_parallel and _has_bars(symbol, scene)):
+        return False
+    top = max(segs, key=lambda ln: geometry.distance(*ln))
+    mid = ((top[0][0] + top[1][0]) / 2, (top[0][1] + top[1][1]) / 2)
+    return any(geometry.distance(end, mid) <= 0.4 for wire in scene.wires for end in wire)
+
+
 def _anchors(
     symbol: Symbol, scene: Scene, ends: list[Point], wired: int, index: GridIndex
 ) -> list[Point]:
@@ -571,6 +591,16 @@ def _anchors(
     ]
     if landed and all(geometry.distance(end, landed[0]) <= CORNER_GAP for end in landed):
         return landed[:1]
+    if _has_bars(symbol, scene):
+        segs = [scene.shapes[i].points for i in symbol.shapes if len(scene.shapes[i].points) == 2]
+        if len(segs) == len(symbol.shapes) and (
+            all(geometry.is_horizontal(tuple(ln)) for ln in segs)
+            or all(not geometry.is_horizontal(tuple(ln)) for ln in segs)
+        ):
+            top = max(segs, key=lambda ln: geometry.distance(*ln))
+            mid = ((top[0][0] + top[1][0]) / 2, (top[0][1] + top[1][1]) / 2)
+            on_mid = [end for end in landed if geometry.distance(end, mid) <= 0.4]
+            return on_mid[:1]
     loose = [p for shape in shapes if not shape.closed for p in (shape.points[0], shape.points[-1])]
     base = _bare_triangle_base(symbol, scene)
     if loose or base:
