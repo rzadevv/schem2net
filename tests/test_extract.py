@@ -694,6 +694,10 @@ def test_signal_aliases_on_one_net_do_not_imply_a_supply_conflict():
         ("+3V3", "GND", True),
         ("-5V", "+5V", True),
         ("1.8V", "3V3", True),
+        ("VCC_3V3", "VCC_5V", True),
+        ("VDD_1V8", "VDD_3V3", True),
+        ("VCC_3V3", "GND", True),
+        ("5V_TO_3V3", "3V3", False),
     ],
 )
 def test_supply_conflicts_distinguish_voltage_from_aliases(first, second, conflict):

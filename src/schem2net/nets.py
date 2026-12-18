@@ -50,6 +50,20 @@ UNANNOTATED = re.compile(r"^[A-Za-z]{1,4}\?+[A-Z]?$")  # R?, U?A: a part not yet
 # Check textual supply conflicts for distinct voltages, or voltage and
 # ground. Names such as VCC and VDD may intentionally alias the same rail.
 VOLTAGE_NAME = re.compile(r"[+-]?(?:\d+(?:\.\d+)?V|\d+V\d+)", re.I)
+RAIL_SPLIT = re.compile(r"[^A-Za-z0-9.+-]+")
+
+
+def _rail_voltage(key: str) -> float | None:
+    """Voltage value of a supply name such as 3V3, +5V, VCC_3V3 or VDD_1V8.
+
+    Returns None when a name contains zero or multiple voltage tokens (e.g. 5V_TO_3V3).
+    """
+    if VOLTAGE_NAME.fullmatch(key):
+        return float(key.upper().rstrip("V").replace("V", "."))
+    tokens = [t for t in RAIL_SPLIT.split(key) if VOLTAGE_NAME.fullmatch(t)]
+    if len(tokens) == 1:
+        return float(tokens[0].upper().rstrip("V").replace("V", "."))
+    return None
 
 
 class Result(NamedTuple):
@@ -526,11 +540,7 @@ class Netlister:
         power_issues = {}
         for root, named in names.items():
             keys = {self._key(name) for name in named}
-            voltages = {
-                key: float(key.upper().rstrip("V").replace("V", "."))
-                for key in keys
-                if VOLTAGE_NAME.fullmatch(key)
-            }
+            voltages = {key: v for key in keys if (v := _rail_voltage(key)) is not None}
             grounds = {key for key in keys if "GND" in key.upper()}
             found = power[root]
             if (
