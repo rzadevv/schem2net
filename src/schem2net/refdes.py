@@ -32,3 +32,21 @@ def split_ref(text: str) -> re.Match | None:
 
 # A part value such as 100nF, 4.7uH, 10k or 0R, which is never a net name.
 PART_VALUE = re.compile(r"^\d+([.,]\d+)?\s*[pnuμµmkKMG]?\s*(F|H|R|Ω|ohms?)?$")
+# A part value followed by ratings/package specs (10uF/6.3V, 10k/1%, 100uF/16V/LOWESR/...)
+SPEC_VALUE = re.compile(r"^\d+([.,]\d+)?\s*(?:[kKM]|[pnuμµmkKMG]?\s*(?:F|H|R|Ω|ohms?))/")
+# A do-not-populate wrapper around a part value (NA(2.2uF), NA(0R), DNP(10k))
+UNPOP_VALUE = re.compile(r"^(?:NA|DNP|NM|NC)\((.+)\)$", re.I)
+
+
+def is_part_value(text: str) -> bool:
+    """True for bare, rated/spec-suffixed, or DNP-wrapped component values."""
+    s = text.strip()
+    if not s:
+        return False
+    if PART_VALUE.match(s) or SPEC_VALUE.match(s):
+        return True
+    wrapped = UNPOP_VALUE.match(s)
+    if wrapped:
+        inner = wrapped.group(1).strip()
+        return bool(PART_VALUE.match(inner) or SPEC_VALUE.match(inner))
+    return False

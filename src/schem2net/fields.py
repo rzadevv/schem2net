@@ -26,6 +26,7 @@ from schem2net.refdes import (
     REFDES,
     TWO_TERMINAL_PREFIXES,
     is_common_ref,
+    is_part_value,
     split_ref,
 )
 from schem2net.scene import Scene, Shape, values_run
@@ -373,7 +374,7 @@ def _is_power_name(text: Text, profile: Profile) -> bool:
         _is_net_name(text.text)
         and text.text not in profile.not_power_nets
         and (other_colour or not is_common_ref(text.text))
-        and not PART_VALUE.match(text.text)
+        and not is_part_value(text.text)
     )
 
 
@@ -1511,13 +1512,23 @@ def _triangle_corners(symbol: Symbol, scene: Scene) -> list[Point]:
             apex = shared[0][0]
             e1 = next(p for p in first if not meet(p, apex))
             e2 = next(q for q in second if not meet(q, apex))
+            base = geometry.center(geometry.bbox_of((e1, e2)))
+            if not _on_axis(symbol.pins, apex, base):
+                continue
             for third in lines:
                 c, d = third
                 closes = (meet(c, e1) and meet(d, e2)) or (meet(c, e2) and meet(d, e1))
-                if closes and _on_axis(
-                    symbol.pins, apex, geometry.center(geometry.bbox_of((e1, e2)))
-                ):
+                if closes:
                     return [apex, e1, e2]
+            # Eagle may draw the base as two collinear half-segments meeting at its midpoint.
+            left = any(
+                (meet(c, e1) and meet(d, base)) or (meet(d, e1) and meet(c, base)) for c, d in lines
+            )
+            right = any(
+                (meet(c, e2) and meet(d, base)) or (meet(d, e2) and meet(c, base)) for c, d in lines
+            )
+            if left and right:
+                return [apex, e1, e2]
     return corners
 
 
@@ -1687,7 +1698,7 @@ def _inside_body(symbol: Symbol, text: Text) -> bool:
 def _is_value(text: str) -> bool:
     """A part value with a unit or a decimal point, such as 10k or 0.1uF, or a rating,
     such as 5%, 50V or 1/10W: never a pad."""
-    return (bool(PART_VALUE.match(text)) and not text.isdigit()) or bool(RATING.match(text))
+    return (is_part_value(text) and not text.isdigit()) or bool(RATING.match(text))
 
 
 def _is_net_name(text: str) -> bool:

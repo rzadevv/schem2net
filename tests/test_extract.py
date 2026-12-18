@@ -3177,3 +3177,37 @@ def test_global_vector_bus_rejoins_members_with_bus_evidence():
     assert issues == []
     assert all(n.confidence == nets.WEIGHTS["t_contact"] for n in found)
     assert all("bus" in {e.type for e in n.evidence} for n in found)
+
+
+def test_rated_and_unpopulated_part_values_are_not_power_names():
+    from schem2net.refdes import is_part_value
+
+    for val in (
+        "10uF/6.3V",
+        "100uF/16V/LOWESR/105C/6.3x11mm_RM2.5",
+        "10k/1%",
+        "NA(2.2uF)",
+        "NA(0R)",
+        "DNP(10k)",
+    ):
+        assert is_part_value(val)
+        assert not fields._is_power_name(Text(0, val, (0, 0, 5, 1), 1.0, 0, (0, 0, 0), 0), KICAD)
+    for rail in ("GND", "3.3V", "+5V", "VCC_3V3", "3.3V/5V", "NA_EN"):
+        assert not is_part_value(rail)
+
+
+def test_diode_triangle_with_split_base_is_detected():
+    """Eagle LEDs draw the triangle base as two collinear half-segments meeting at the anode."""
+    b = SceneBuilder()
+    b.shape((12, 10), (10, 12.5))  # right slant edge
+    b.shape((10, 12.5), (8, 10))  # left slant edge
+    b.shape((12, 10), (10, 10))  # right half of base
+    b.shape((10, 10), (8, 10))  # left half of base
+    pins = [
+        symbols.Pin(4, ((10, 10), (10, 7.5)), None),
+        symbols.Pin(5, ((10, 12.5), (10, 15)), None),
+    ]
+    part = symbols.Symbol([0, 1, 2, 3], (8, 7.5, 12, 15), pins, ref="LED1")
+    corners = fields._triangle_corners(part, b.scene)
+    assert len(corners) == 3
+    assert (10, 12.5) in corners
