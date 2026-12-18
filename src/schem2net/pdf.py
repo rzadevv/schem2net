@@ -433,9 +433,19 @@ def _scale(m: Matrix) -> float:
 
 
 def _bezier(p0: Point, p1: Point, p2: Point, p3: Point) -> list[Point]:
+    """Flatten a cubic Bezier with adaptive steps so chord error stays small on large arcs."""
+    # Upper bound on curve deviation from its straight chord (Wang / control-point lerp).
+    d1 = math.hypot(p1[0] - (2 * p0[0] + p3[0]) / 3, p1[1] - (2 * p0[1] + p3[1]) / 3)
+    d2 = math.hypot(p2[0] - (p0[0] + 2 * p3[0]) / 3, p2[1] - (p0[1] + 2 * p3[1]) / 3)
+    bound = 0.75 * max(d1, d2)
+    steps = (
+        max(BEZIER_STEPS, min(64, math.ceil(2.0 * math.sqrt(bound / 0.1))))
+        if bound
+        else BEZIER_STEPS
+    )
     points = []
-    for i in range(1, BEZIER_STEPS + 1):
-        t = i / BEZIER_STEPS
+    for i in range(1, steps + 1):
+        t = i / steps
         s = 1 - t
         points.append(
             (

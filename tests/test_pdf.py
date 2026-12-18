@@ -41,7 +41,7 @@ def test_bezier_is_flattened(tmp_path, pdf_builder):
 
     assert path.curved
     points = path.subpaths[0]
-    assert len(points) == pdf.BEZIER_STEPS + 1
+    assert pdf.BEZIER_STEPS + 1 <= len(points) <= 65
     assert points[-1] == pytest.approx((25.4, 792 * MM))
 
 
@@ -201,3 +201,12 @@ def test_objects_outside_pdf_clip_path_are_dropped(tmp_path):
     page = pdf.read(file).pages[0]
     assert [t.text for t in page.texts] == ["INSIDE"]
     assert len(page.paths) == 1
+
+
+def test_bezier_flattening_scales_steps_with_curvature():
+    small = pdf._bezier((0, 0), (0.1, 0.2), (0.2, 0.2), (0.3, 0))
+    large = pdf._bezier((0, 0), (0, 200), (200, 200), (200, 0))
+    assert len(small) == pdf.BEZIER_STEPS
+    assert len(large) > pdf.BEZIER_STEPS
+    assert len(large) <= 64
+    assert large[-1] == pytest.approx((200, 0))
