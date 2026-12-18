@@ -8,6 +8,7 @@ baseline and height.
 """
 
 import json
+import re
 from collections import Counter
 from dataclasses import dataclass, field, replace
 from functools import cache
@@ -407,11 +408,18 @@ def _aspect(segments: np.ndarray) -> float:
     return float(np.arctan2(width, height))  # an angle: stays finite for flat glyphs
 
 
+_SUPPLY_WORD = re.compile(
+    r"^(?:[APD]?GND|VCC[A-Z0-9_]*|VDD[A-Z0-9_]*|VSS[A-Z0-9_]*|[+-]?\d+(?:\.\d+)?V\d*)$",
+    re.I,
+)
+
+
 def _values_apart(line: Line, chars: list[str | None]) -> list[tuple[Line, list[str | None]]]:
-    """A line that reads as parts' values side by side, as Eagle draws the values of
-    neighbouring parts in turn, split into one per part: at its spaces where every word
-    is a value with its unit, or where no space is left, at the one place that leaves
-    such a value either side (0.1uF2.2nF)."""
+    """A line that reads as parts' values or repeated supply names side by side, as
+    Eagle draws neighbouring texts in turn, split into one per item: at its spaces
+    where every word is a value with its unit or the same supply name, or where no
+    space is left, at the one place that leaves such values or identical supply names
+    either side (0.1uF2.2nF, GNDGND)."""
     words = [[0]]
     for i in range(1, len(line.glyphs)):
         prev, box = line.glyphs[i - 1].box, line.glyphs[i].box
@@ -420,15 +428,30 @@ def _values_apart(line: Line, chars: list[str | None]) -> list[tuple[Line, list[
             words.append([])
         words[-1].append(i)
 
+    def read_word(ks: list[int]) -> str:
+        return by_word("".join(chars[k] or "?" for k in ks), BY_SIZE)
+
     def whole(ks: list[int]) -> bool:
-        word = by_word("".join(chars[k] or "?" for k in ks), BY_SIZE)
+        word = read_word(ks)
         return bool(PART_VALUE.match(word)) and any(c.isalpha() for c in word)
 
-    if len(words) > 1 and all(whole(ks) for ks in words):
+    def is_supply(ks: list[int]) -> bool:
+        return bool(_SUPPLY_WORD.match(read_word(ks)))
+
+    if len(words) > 1 and (
+        all(whole(ks) for ks in words)
+        or (len({read_word(ks) for ks in words}) == 1 and is_supply(words[0]))
+    ):
         cuts = words
     elif len(words) == 1:
         ks = words[0]
         at = [k for k in range(1, len(ks)) if whole(ks[:k]) and whole(ks[k:])]
+        if not at:
+            at = [
+                k
+                for k in range(1, len(ks))
+                if read_word(ks[:k]) == read_word(ks[k:]) and is_supply(ks[:k])
+            ]
         cuts = [ks[: at[0]], ks[at[0] :]] if len(at) == 1 else [ks]
     else:
         cuts = [list(range(len(line.glyphs)))]

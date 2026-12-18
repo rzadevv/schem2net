@@ -66,5 +66,9 @@ def test_stroke_line_of_neighbouring_values_is_split_per_part():
     assert ["".join(chars) for _, chars in joined] == ["0.1uF", "2.2nF"]
     spaced = strokes._values_apart(line("10k10k", {2: 1.5}), list("10k10k"))
     assert ["".join(chars) for _, chars in spaced] == ["10k", "10k"]
+    supply = strokes._values_apart(line("GNDGND", {}), list("GNDGND"))
+    assert ["".join(chars) for _, chars in supply] == ["GND", "GND"]
+    spaced_supply = strokes._values_apart(line("VCCIOVCCIO", {4: 1.5}), list("VCCIOVCCIO"))
+    assert ["".join(chars) for _, chars in spaced_supply] == ["VCCIO", "VCCIO"]
     word = strokes._values_apart(line("VCC10k", {}), list("VCC10k"))
     assert ["".join(chars) for _, chars in word] == ["VCC10k"]
