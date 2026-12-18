@@ -515,7 +515,23 @@ def _find_pins(scene: Scene, index: GridIndex, profile: Profile) -> dict[int, Pi
         if a_inner is None and profile.drawn_by_part:
             # Graphics drawn apart from the pin belong to another symbol.
             a_inner = _inner_end(chain, a, b, scene, index, profile, breaks, breaks)
-        if a_inner is None:
+        diagonal = not geometry.is_axis_aligned((a, b))
+        if diagonal:
+            # Diagonal pins must attach to the body at their inner end and protrude to a
+            # wire at their outer end with no other symbol strokes meeting the outer tip
+            # (keeps chevron/arrow/polygon edges touching a wire out).
+            if a_inner is None:
+                continue
+            inner, outer = (a, b) if a_inner else (b, a)
+            outer_body, outer_tips = _contacts(outer, {s.id for s in chain}, scene, index)
+            if (
+                _on_wire(inner, scene.wires, wires)
+                or not _on_wire(outer, scene.wires, wires)
+                or outer_body
+                or outer_tips
+            ):
+                continue
+        elif a_inner is None:
             wired_a, wired_b = (_on_wire(p, scene.wires, wires) for p in (a, b))
             if wired_a != wired_b:
                 a_inner = wired_b
@@ -725,7 +741,13 @@ def _is_pin_like(
     ):
         return False
     a, b = shape.points
-    return geometry.distance(a, b) >= profile.pin_min_length and geometry.is_axis_aligned((a, b))
+    if geometry.distance(a, b) < profile.pin_min_length:
+        return False
+    if geometry.is_axis_aligned((a, b)):
+        return True
+    # Diagonal/rotated pins (e.g. 45-degree parts, bridge rectifiers): require exactly
+    # one end on a wire so internal zig-zags, arrows, and triangle edges stay body art.
+    return _on_wire(a, wire_segs, wires) != _on_wire(b, wire_segs, wires)
 
 
 def _in_cross(shape: Shape, scene: Scene, index: GridIndex) -> bool:

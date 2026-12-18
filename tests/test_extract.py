@@ -3239,3 +3239,53 @@ def test_numbered_pin_preserves_pin_name_in_ir_and_export():
     )
     assert '(pinfunction "TXD")' in net_text
     assert '(pinfunction "RXD")' in net_text
+
+
+def test_diagonal_pins_on_rotated_part_connect_to_wires():
+    """45-degree rotated pins with inner end on body and outer end on wire are extracted."""
+    b = SceneBuilder()
+    # Closed rotated resistor body diamond centered at (10, 10)
+    b.shape((10, 8), (12, 10), (10, 12), (8, 10), (10, 8))
+    # Two diagonal pins from body corners out to wires
+    b.shape((12, 10), (14, 12))
+    b.shape((8, 10), (6, 8))
+    # Internal diagonal stroke across body (neither end on a wire)
+    b.shape((10, 8), (10, 12))
+    b.field("R1", 12, 6)
+    b.field("10k", 12, 8)
+    b.scene.wires = [((14, 12), (20, 12)), ((0, 8), (6, 8))]
+    syms = symbols.find(b.scene, KICAD)
+    parts = [s for s in syms if s.ref == "R1"]
+    assert len(parts) == 1
+    assert len(parts[0].pins) == 2
+    tips = {tuple(round(v, 1) for v in p.at) for p in parts[0].pins}
+    assert tips == {(14.0, 12.0), (6.0, 8.0)}
+
+
+def test_power_arrow_leg_grazing_wire_is_not_a_pin():
+    """A diagonal arrow leg whose inner apex touches a passing wire must not become a pin."""
+    b = SceneBuilder()
+    # Vertical power stem from (10, 12.54) to (10, 10), with arrow legs from apex (10, 10)
+    b.shape((10, 12.54), (10, 10))
+    b.shape((9.24, 11.27), (10, 10))
+    b.shape((10, 10), (10.76, 11.27))
+    b.field("+3V3", 8, 7)
+    # Passing horizontal wire grazing the arrow apex at (10, 10), plus wire at stem base
+    b.scene.wires = [((5, 10), (15, 10)), ((10, 12.54), (15, 12.54))]
+    syms = symbols.find(b.scene, KICAD)
+    for s in syms:
+        for p in s.pins:
+            assert geometry.is_axis_aligned(p.line), f"unexpected diagonal pin {p.line}"
+
+
+def test_diagonal_chevron_meeting_wire_tip_is_not_a_pin():
+    """Two diagonal strokes meeting at a wire tip (like an off-page chevron) are not pins."""
+    b = SceneBuilder()
+    b.shape((10, 10), (12, 8))
+    b.shape((10, 10), (12, 12))
+    b.shape((12, 8), (12, 12))
+    b.scene.wires = [((4, 10), (10, 10))]
+    syms = symbols.find(b.scene, KICAD)
+    for s in syms:
+        for p in s.pins:
+            assert geometry.is_axis_aligned(p.line), f"unexpected diagonal pin {p.line}"
