@@ -21,6 +21,9 @@ from schem2net import (
     strokes,
     symbols,
 )
+from schem2net import (
+    ocr as ocr_reader,
+)
 from schem2net.ir import Design, Issue, Source, unnumbered
 from schem2net.nets import Netlister
 from schem2net.primitives import Document, Page
@@ -86,8 +89,9 @@ def extract(
     embedded: bool = True,
     region: Region | None = None,
     library_dir: Path | None = None,
+    ocr: bool = False,
 ) -> Design:
-    return run(file, embedded, region, library_dir).design
+    return run(file, embedded, region, library_dir, ocr=ocr).design
 
 
 def _sha256(file: Path) -> str:
@@ -113,11 +117,13 @@ def run(
     embedded: bool = True,
     region: Region | None = None,
     library_dir: Path | None = None,
+    ocr: bool = False,
 ) -> Extraction:
     """Extract a design. With `embedded`, a netlist carried in the file is used as is.
 
     With a region, only what lies wholly inside it is read, from the drawing. Part
     libraries are read from `library_dir`, a folder made by index-library, if given.
+    With `ocr`, system tesseract recovers text on raster and outlined-font pages.
     """
     file = Path(file)
     doc = pdf.read(file, page_seconds=PAGE_SECONDS)
@@ -147,9 +153,9 @@ def run(
     if carried:
         design = carried
     elif generator in PROFILES:
-        return _extract(doc, design, generator, printed, region, library_dir)
+        return _extract(doc, design, generator, printed, region, library_dir, file, ocr=ocr)
     else:
-        read = _read_as_any(doc, design, region, library_dir)
+        read = _read_as_any(doc, design, region, library_dir, file, ocr=ocr)
         if read:
             return read
         # No profile can recover a page ingestion already refused. Keep the cause
@@ -171,7 +177,12 @@ def run(
 
 
 def _read_as_any(
-    doc, design: Design, region: Region | None, library_dir: Path | None = None
+    doc,
+    design: Design,
+    region: Region | None,
+    library_dir: Path | None = None,
+    pdf_file: Path | None = None,
+    ocr: bool = False,
 ) -> Extraction | None:
     """A PDF that says nothing of what drew it, in colours no profile knows, such as one
     printed in black: its ink taken as black, read as each generator whose roles were
@@ -181,7 +192,9 @@ def _read_as_any(
     for generator in sorted(PROFILES):
         if not roles.learned(generator):
             continue
-        trial = _extract(black, design.model_copy(deep=True), generator, True, region, library_dir)
+        trial = _extract(
+            black, design.model_copy(deep=True), generator, True, region, library_dir, pdf_file, ocr
+        )
         d = trial.design
         joined = _reading_score(d.nets, d.components, d.issues)
         if joined > most:
@@ -227,11 +240,18 @@ def _extract(
     printed: bool,
     region: Region | None,
     library_dir: Path | None = None,
+    pdf_file: Path | None = None,
+    ocr: bool = False,
 ) -> Extraction:
     """Read every page with the generator's profile."""
     design.source.generator = generator
     pages = [PageResult(page) for page in doc.pages]
     rules = profile.load(generator)
+    if ocr and not ocr_reader.available():
+        design.issues.append(
+            Issue(kind="ocr_unavailable", severity="warn", detail="tesseract not found on PATH")
+        )
+        ocr = False
     netlister = Netlister(
         rules.labels_span_pages,
         rules.colors.get("designator", frozenset()),
@@ -253,7 +273,7 @@ def _extract(
             if result.page.too_large:
                 raise ValueError(f"more than {pdf.MAX_OBJECTS} drawing objects")
             with pdf.time_limit(PAGE_SECONDS):
-                _read_page(result, design, rules, printed, region, len(doc.pages))
+                _read_page(result, design, rules, printed, region, len(doc.pages), pdf_file, ocr)
         except buses.LimitError as e:
             raise pdf.InputError(f"{design.source.file}: page {result.page.number}: {e}") from None
         except Exception as e:  # one page the reader trips on: the others are still read
@@ -300,15 +320,48 @@ def _read_page(
     printed: bool,
     region: Region | None,
     pages: int,
+    pdf_file: Path | None = None,
+    ocr: bool = False,
 ) -> None:
     """One page's scene and symbols, read with the generator's profile."""
     if printed:
         result.page = ingest.snap_colours(result.page, rules)
     result.page = strokes.traced(result.page)
+    if (
+        ocr
+        and pdf_file is not None
+        and not rules.text_font
+        and len(result.page.paths) >= 20
+        and sum(t.visible for t in result.page.texts) < 20
+    ):
+        recovered = ocr_reader.read_outlined_texts(pdf_file, result.page)
+        if recovered:
+            result.page = replace(result.page, texts=[*result.page.texts, *recovered])
+            design.issues.append(
+                Issue(
+                    kind="ocr_page",
+                    severity="info",
+                    page=result.page.number,
+                    detail=f"recovered {len(recovered)} outlined texts",
+                )
+            )
     # Text drawn as strokes leaves a page with almost no text objects, like a board.
     kind = ingest.page_kind(result.page, text_as_strokes=bool(region or rules.text_font))
     if kind == "board" and ingest.has_wires(result.page, rules):
         kind = "vector"  # a dense schematic, with few texts for its drawing
+    if kind == "raster" and ocr and pdf_file is not None:
+        recovered = ocr_reader.read_page_text(pdf_file, result.page)
+        if recovered:
+            result.page = replace(result.page, texts=[*result.page.texts, *recovered])
+            design.issues.append(
+                Issue(
+                    kind="ocr_page",
+                    severity="info",
+                    page=result.page.number,
+                    detail=f"recovered {len(recovered)} raster texts",
+                )
+            )
+            kind = "vector"
     if kind != "vector":
         design.issues.append(Issue(kind=f"{kind}_page", page=result.page.number))
         return

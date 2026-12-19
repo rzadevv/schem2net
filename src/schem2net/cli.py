@@ -64,6 +64,13 @@ LibraryOption = Annotated[
 StrictOption = Annotated[
     bool, typer.Option(help="Fail, writing nothing, when any page could not be read.")
 ]
+OcrOption = Annotated[
+    bool,
+    typer.Option(
+        "--ocr",
+        help="Use system tesseract to recover text on raster and outlined-font pages.",
+    ),
+]
 
 
 @app.command()
@@ -73,11 +80,12 @@ def extract(
     region: RegionOption = None,
     library_dir: LibraryOption = None,
     strict: StrictOption = False,
+    ocr: OcrOption = False,
 ) -> None:
     """Extract a netlist from a schematic PDF and write it as JSON."""
     output = output or file.with_name(stem(file) + ".ir.json")
     protect_source(file, output)
-    design = pipeline.extract(file, region=_region(region), library_dir=library_dir)
+    design = pipeline.extract(file, region=_region(region), library_dir=library_dir, ocr=ocr)
     _refuse(design, strict)
     design.save(output)
     typer.echo(f"{output}: {len(design.components)} components, {len(design.nets)} nets")
@@ -91,11 +99,12 @@ def export(
     region: RegionOption = None,
     library_dir: LibraryOption = None,
     strict: StrictOption = False,
+    ocr: OcrOption = False,
 ) -> None:
     """Write a KiCad netlist."""
     output = output or file.with_name(stem(file) + ".net")
     protect_source(file, output)
-    design = _load(file, _region(region), library_dir)
+    design = _load(file, _region(region), library_dir, ocr=ocr)
     _refuse(design, strict)
     text = exporters.kicad_netlist(design)
     write_text(output, text)
@@ -104,10 +113,13 @@ def export(
 
 
 def _load(
-    file: Path, region: pipeline.Region | None = None, library_dir: Path | None = None
+    file: Path,
+    region: pipeline.Region | None = None,
+    library_dir: Path | None = None,
+    ocr: bool = False,
 ) -> Design:
     if file.suffix.lower() == ".pdf":
-        return pipeline.extract(file, region=region, library_dir=library_dir)
+        return pipeline.extract(file, region=region, library_dir=library_dir, ocr=ocr)
     if region is not None:
         raise typer.BadParameter(
             "Cropping requires a PDF input; crop the PDF before saving JSON.",
