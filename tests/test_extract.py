@@ -3388,3 +3388,55 @@ def test_spaced_common_refdes():
     assert is_common_ref("TP 19")
     assert is_common_ref("SW 1A")
     assert not is_common_ref("FOO 19")
+
+
+def test_seq_coherent_distinguishes_sequential_from_shuffled():
+    from schem2net.pipeline import _seq_coherent
+
+    seq_shapes = [
+        Shape(i, [(i * 1.0, 0.0), (i * 1.0 + 0.5, 0.5)], 0.2, (i * 1.0, 0.0, i * 1.0 + 0.5, 0.5), i)
+        for i in range(25)
+    ]
+    assert _seq_coherent(Scene(page=1, shapes=seq_shapes), 200.0, 200.0)
+
+    scattered = [
+        Shape(
+            i,
+            [((i * 37) % 25 * 12.0, 0.0), ((i * 37) % 25 * 12.0 + 0.5, 0.5)],
+            0.2,
+            ((i * 37) % 25 * 12.0, 0.0, (i * 37) % 25 * 12.0 + 0.5, 0.5),
+            i,
+        )
+        for i in range(25)
+    ]
+    assert not _seq_coherent(Scene(page=1, shapes=scattered), 0.0, 0.0)
+
+
+def test_wide_ground_bar_symbol_is_recognized():
+    b = SceneBuilder()
+    # 10 mm wide shrinking-bar ground sign (exceeds POWER_MAX_SIZE=8.0, fits 12.0)
+    b.shape((10, 0), (10, 3))  # stem
+    b.shape((5, 3), (15, 3))  # 10 mm bar
+    b.shape((7, 4), (13, 4))  # 6 mm bar
+    b.shape((9, 5), (11, 5))  # 2 mm bar
+    sym = symbols.Symbol([0, 1, 2, 3], (5, 0, 15, 5), [], body=(5, 0, 15, 5))
+    fields.annotate([sym], b.scene, KICAD, None)
+    assert sym.power == "GND"
+
+
+def test_altium_ground_takes_explicit_inline_label():
+    b = SceneBuilder()
+    b.shape((10, 0), (10, 2))
+    b.shape((8, 2), (12, 2))
+    b.shape((9, 3), (11, 3))
+    b.shape((9.5, 4), (10.5, 4))
+    b.scene.wires = [((10, -5), (10, 0))]
+    b.scene.labels = [Label("AGND", "local", (8.0, 5.0, 12.0, 6.5), 0.0, seq=10)]
+    sym = symbols.Symbol(
+        [0, 1, 2, 3],
+        (8, 0, 12, 4),
+        [symbols.Pin(0, ((10, 2), (10, 0)))],
+        body=(8, 0, 12, 4),
+    )
+    fields.annotate([sym], b.scene, ALTIUM, None)
+    assert sym.power == "AGND"

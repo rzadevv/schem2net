@@ -40,6 +40,7 @@ FLAG_CLEAR = 0.5  # mm by which a flag's own name is plainly nearer than any oth
 ORDER_VOTES = 3  # flags that must show which side of its mark a name is drawn
 ORDER_SHARE = 0.8  # of them, the share that must agree
 POWER_MAX_SIZE = 8.0  # mm
+POWER_GROUND_MAX_SIZE = 12.0  # mm; allows wider shrinking-bar / chassis ground signs
 PIN_NUMBER_GAP = 2.0  # mm between a pin and its number
 MAX_OVERHANG = 1.0  # mm by which a pin number's middle may lie past the pin's end
 MAX_VALUE_WORDS = 4  # a longer text beside a part is a note, not its value
@@ -99,7 +100,9 @@ def annotate(symbols: list[Symbol], scene: Scene, profile: Profile, runs: Runs |
         named = {id(s): s.power for s in symbols if s.power}
         # Bars and other pinless bits of one sign, each beside the next.
         pieces = _pieces([s for s in symbols if not s.pins and (s.power or _could_be_power(s))])
-        for symbol in filter(_could_be_power, symbols):
+        for symbol in symbols:
+            if not _could_be_power(symbol, max_size=POWER_GROUND_MAX_SIZE):
+                continue
             if _pin_is_ground_bar(symbol, scene):
                 symbol.pins = []
             # A part with a real pin is a component, such as a mounting hole.
@@ -113,7 +116,7 @@ def annotate(symbols: list[Symbol], scene: Scene, profile: Profile, runs: Runs |
                 else:
                     symbol.power = _ground_name(symbol, scene, profile)
                     symbol.power_hidden = True
-        if profile.labels_on_wires:
+        if profile.labels_on_wires or profile.power_names_in_labels:
             _name_grounds_from_labels(symbols, scene, profile, pieces)
     # Drawn like a power symbol but joining nothing by name, as PWR_FLAG: named last, so
     # it takes no symbol another name or the usual ground's would.
@@ -357,8 +360,8 @@ def _pieces(symbols: list[Symbol]) -> dict[int, list[int]]:
     }
 
 
-def _could_be_power(symbol: Symbol) -> bool:
-    small = longest_side(symbol.bbox) <= POWER_MAX_SIZE
+def _could_be_power(symbol: Symbol, max_size: float = POWER_MAX_SIZE) -> bool:
+    small = longest_side(symbol.bbox) <= max_size
     return not symbol.power and len(symbol.pins) <= 1 and bool(symbol.body) and small
 
 

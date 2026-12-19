@@ -105,12 +105,60 @@ def _producer(doc) -> str:
     return " / ".join(v for k in ("Creator", "Producer") if (v := doc.metadata.get(k, "").strip()))
 
 
+def _seq_coherent(sc: Scene, width: float, height: float) -> bool:
+    """True when consecutive interior shapes in PDF drawing order sit near each other."""
+    margin = 15.0
+    if width > 2 * margin and height > 2 * margin:
+        interior = [
+            s
+            for s in sc.shapes
+            if s.bbox[0] > margin
+            and s.bbox[2] < width - margin
+            and s.bbox[1] > margin
+            and s.bbox[3] < height - margin
+        ]
+    else:
+        interior = sc.shapes
+    if len(interior) < 20:
+        return True
+    ordered = sorted(interior, key=lambda s: s.seq)
+    near = sum(
+        geometry.bbox_gap(ordered[i].bbox, ordered[i + 1].bbox) <= 5.0
+        for i in range(len(ordered) - 1)
+    )
+    return near / (len(ordered) - 1) >= 0.30
+
+
 def _read(result: PageResult, rules: profile.Profile, pages: int) -> None:
     """The page's scene and symbols."""
     result.scene = scene.build(result.page, rules)
     if rules.labels_show_sheet:
         scene.drop_sheet_references(result.scene, pages)
-    result.symbols = symbols.find(result.scene, rules)
+    found = symbols.find(result.scene, rules)
+    if not _seq_coherent(result.scene, result.page.width, result.page.height):
+        # Non-sequential / re-saved PDF: also try pure spatial geometry and keep the
+        # reading that joins more pins cleanly.
+        spatial_rules = replace(
+            rules,
+            fields_follow_symbol=False,
+            drawn_by_part=False,
+            pins_after_fields=False,
+            labels_follow_flags=False,
+            designator_first=False,
+            value_before_designator=False,
+            names_by_layer=False,
+        )
+        alt = symbols.find(result.scene, spatial_rules)
+
+        def _score(syms):
+            nl = Netlister(not_nets=rules.not_power_nets)
+            nl.add_page(result.scene, syms)
+            res = nl.result()
+            return _reading_score(res.nets, res.components, res.issues)
+
+        if _score(alt) > _score(found):
+            found = alt
+    result.symbols = found
 
 
 def run(
