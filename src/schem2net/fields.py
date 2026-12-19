@@ -1037,13 +1037,27 @@ def _number_pins(symbols: list[Symbol], scene: Scene, profile: Profile, taken: s
         count.setdefault(symbol.ref, []).append(i)
     for mine in count.values():
         read = [i for i in mine if i in named]
-        if len(mine) == 2 and len(read) == 1:
+        if len(read) == 1 and (
+            len(mine) == 2
+            or (
+                len(mine) == 3
+                and pins[read[0]].number
+                and len(pins[read[0]].number) == 1
+                and not pins[read[0]].number.isdigit()
+            )
+        ):
             pins[read[0]].number = pins[read[0]].how = None
             named.discard(read[0])
 
     rest = [k for k in range(len(numbers)) if k not in used]
     used |= {rest[k] for k in _number_rows(symbols, [numbers[k] for k in rest])}
-    _number_inside_connectors(symbols, numbers, used, profile.pin_name_gap)
+    _number_inside_connectors(
+        symbols,
+        numbers,
+        used,
+        profile.pin_name_gap,
+        include_headers=not profile.pin_numbers_have_digits,
+    )
 
     # Small parts often hide pin numbers. Diodes are numbered from one end of
     # the triangle, other parts from the top or bottom, then the left.
@@ -1295,17 +1309,26 @@ def _path_lengths(
 
 
 def _number_inside_connectors(
-    symbols: list[Symbol], numbers: list[Text], used: set[int], name_gap: float
+    symbols: list[Symbol],
+    numbers: list[Text],
+    used: set[int],
+    name_gap: float,
+    include_headers: bool = True,
 ) -> None:
     """Read a complete, unambiguous 1..N inventory printed inside a connector.
 
     Other parts may use numeric signal names. Existing pad readings take priority.
     """
+    prefixes = (
+        {"J", "P", "CN", "CON", "H", "JP", "HDR", "X"}
+        if include_headers
+        else {"J", "P", "CN", "CON"}
+    )
     index = GridIndex(cell=5.0, boxes=(t.bbox for t in numbers))
     for symbol in symbols:
         ref = REFDES.match(symbol.ref or "")
         pins = symbol.pins
-        if not ref or ref.group(1).rstrip("$") not in {"J", "P", "CN", "CON"}:
+        if not ref or ref.group(1).rstrip("$") not in prefixes:
             continue
         if not symbol.body or len(pins) < 2 or any(p.number for p in pins):
             continue

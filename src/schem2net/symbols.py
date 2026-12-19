@@ -102,11 +102,46 @@ def find(scene: Scene, profile: Profile) -> list[Symbol]:
         recover_labels(scene, [grown(s.bbox, TOUCH) for s in symbols])
     if profile.pins_at_body_edge:
         _add_edge_pins(symbols, scene, profile if profile.pinless_at_body_edge else None)
+    _drop_tbar_pins(symbols, scene)
     fields.annotate(symbols, scene, profile, runs)
     symbols = _join_dashed_bodies(symbols, scene, profile)
     kept = [s for s in symbols if s.ref or s.power]
     found = _drawn_over(symbols, scene, lambda: designators.likelihood(scene, kept, runs, profile))
     return [s for s in found if s.ref or s.power]
+
+
+def _drop_tbar_pins(symbols: list[Symbol], scene: Scene) -> None:
+    """Drop unwired opposing collinear pin pairs meeting a perpendicular pin (split T-bars)."""
+    wires = GridIndex(boxes=(geometry.bbox_of(seg) for seg in scene.wires))
+    for symbol in symbols:
+        pins = symbol.pins
+        if len(pins) < 3:
+            continue
+        unwired = {id(p) for p in pins if not _on_wire(p.at, scene.wires, wires)}
+        drop: set[int] = set()
+        for i, a in enumerate(pins):
+            if id(a) not in unwired:
+                continue
+            ua = geometry.unit(*a.line)
+            for b in pins[i + 1 :]:
+                if id(b) not in unwired:
+                    continue
+                if geometry.distance(a.line[0], b.line[0]) > 0.15:
+                    continue
+                ub = geometry.unit(*b.line)
+                if geometry.dot(ua, ub) >= -0.99:
+                    continue
+                if any(
+                    c is not a
+                    and c is not b
+                    and geometry.distance(a.line[0], c.line[0]) <= 0.15
+                    and abs(geometry.dot(ua, geometry.unit(*c.line))) < 0.05
+                    for c in pins
+                ):
+                    drop.add(id(a))
+                    drop.add(id(b))
+        if drop:
+            symbol.pins = [p for p in pins if id(p) not in drop]
 
 
 def _join_dashed_bodies(symbols: list[Symbol], scene: Scene, profile: Profile) -> list[Symbol]:

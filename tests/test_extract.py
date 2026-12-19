@@ -3508,3 +3508,40 @@ def test_sot23_mosfet_package_assigns_jedec_pins():
         "3": (30.0, 22.4),
     }
     assert all(p.how == "package" for p in part.pins)
+
+
+def test_header_prefix_H_reads_1_to_N_inside_outline():
+    b = SceneBuilder()
+    b.shape((0, 0), (10, 0), (10, 12), (0, 12), (0, 0))
+    pins = [symbols.Pin(i, ((0.0, 2.0 + i * 2.54), (-2.54, 2.0 + i * 2.54))) for i in range(4)]
+    sym = symbols.Symbol([0], (-2.54, 0, 10, 12), pins, ref="H1", body=(0, 0, 10, 12))
+    numbers = [
+        Text(i, str(i + 1), (0.8, 1.3 + i * 2.54, 2.0, 2.7 + i * 2.54), 1.4, 0.0, (0, 0, 0))
+        for i in range(4)
+    ]
+    fields._number_inside_connectors([sym], numbers, set(), 2.6)
+    assert [p.number for p in sym.pins] == ["1", "2", "3", "4"]
+    assert all(p.how == "read" for p in sym.pins)
+
+
+def test_split_cathode_bar_tbar_pins_are_dropped():
+    b = SceneBuilder()
+    b.scene.wires = [((10, 0), (10, 2)), ((10, 6), (10, 8))]
+    anode = symbols.Pin(0, ((10, 4), (10, 6)))
+    cathode = symbols.Pin(1, ((10, 4), (10, 2)))
+    bar_l = symbols.Pin(2, ((10, 4), (8.5, 4)))
+    bar_r = symbols.Pin(3, ((10, 4), (11.5, 4)))
+    sym = symbols.Symbol([], (8.5, 2, 11.5, 6), [anode, cathode, bar_l, bar_r], ref="D1")
+    symbols._drop_tbar_pins([sym], b.scene)
+    assert sym.pins == [anode, cathode]
+
+
+def test_lone_single_letter_on_3pin_part_is_cleared():
+    b = SceneBuilder()
+    p1 = symbols.Pin(0, ((10, 2), (10, 0)))
+    p2 = symbols.Pin(1, ((10, 8), (10, 10)))
+    p3 = symbols.Pin(2, ((8, 5), (5, 5)))
+    sym = symbols.Symbol([], (5, 0, 10, 10), [p1, p2, p3], ref="Q1", body=(8, 2, 10, 8))
+    b.scene.pin_numbers = [Text(0, "I", (6.0, 3.6, 6.8, 4.7), 1.1, 0.0, (128, 128, 128))]
+    fields._number_pins([sym], b.scene, profile.load("eagle"), set())
+    assert all(p.how != "read" for p in sym.pins)
