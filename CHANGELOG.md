@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- Allow diagonal/non-axis-aligned pins that attach to a symbol body at their inner
+  end and protrude to a wire at their outer tip with no other symbol contacts at
+  that tip (rejecting arrow legs and off-page chevrons).
+- Fix the `roles.npz` and `designators.npz` training pipeline: include OrCAD (`f`)
+  in `designators.npz`, trace and recover Eagle vector/filled texts in `bench/roles.py`,
+  and preserve `field` (class 4) over `pin_number` (class 3) when a profile's field
+  colours are a subset of its pin-number colours (Eagle). Shipped `.npz` files are
+  unchanged.
+- Support suffix-matched hierarchical sheet symbols (`.SchDoc`, `.esch`) with edge
+  pin detection when a profile has no dedicated `sheet_pin` colour, assigning root
+  and child paths only when sheet pins are present so pinless overview blocks keep
+  flat `span_pages = true` scoping intact.
+- Add an opt-in `--ocr` flag (and `ocr=True` in `pipeline.extract` / `pipeline.run`)
+  backed by system `tesseract` via subprocess, with capped greyscale rendering and
+  tight crops for outlined-font text.
 - Preserve pin names on numbered pins in the IR and emit KiCad `(pinfunction ...)`
   entries when exporting netlists.
 - Drop zero-alpha PDF ink and objects completely outside active PDF clip paths, and

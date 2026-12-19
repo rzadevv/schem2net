@@ -10,7 +10,7 @@ colours and drawing order provide evidence about symbols and connectivity.
 |---|---|---|
 | Read | Walk PDF objects and nested forms; transform paths and text into millimetres. | `pdf`, `primitives` |
 | Identify | Detect EDA conventions from metadata or colour; distinguish schematics from other pages. | `ingest`, `profile` |
-| Normalize | Recover print scale, join split text and lines, read vector glyphs, infer roles in black/custom themes. | `grid`, `strokes`, `fills`, `roles` |
+| Normalize | Recover print scale, join split text and lines, read vector glyphs (and optional OCR), infer roles in black/custom themes. | `grid`, `strokes`, `fills`, `ocr`, `roles` |
 | Build scenes | Separate wires, junctions, symbol graphics, labels, sheet boxes and fields. | `scene` |
 | Reconstruct parts | Find physical pin ends, group body graphics, assign references, values and numbers. | `symbols`, `fields`, `designators` |
 | Resolve identities | Reconcile units and optionally match indexed library pins. | `fields`, `library` |
@@ -50,10 +50,14 @@ Native PDF text is preferred. Eagle exports may encode letters as strokes or
 filled outlines; `strokes` and `fills` group those primitives into glyphs and match
 normalized shapes against bundled tables, splitting neighbouring part values and
 repeated identical supply labels drawn in one stroke run. Stroke matching reuses
-prepared query shapes and compiled pairwise-distance operations. It does not add
-raster OCR.
+prepared query shapes and compiled pairwise-distance operations. When `--ocr` is
+passed and system `tesseract` is installed, `ocr` recovers text from raster pages
+and tight crops of outlined-font clusters, capping render dimensions at 3200 px
+and preserving cluster ink colours.
 
 A symbol's pin joins its body at one end and the electrical network at the other.
+Diagonal pins are accepted when their inner end attaches to body graphics and
+their outer tip meets a wire with no other symbol contacts.
 Touching free ends must not merge two component bodies. Dashed outlines, floating
 body pieces, stacked alternatives and pins continued into wires require separate
 handling. Generator drawing order helps where distance alone is ambiguous.
