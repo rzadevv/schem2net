@@ -471,3 +471,26 @@ def test_multi_unit_role_part_reads_package_from_later_unit(monkeypatch):
         ("2", "package"),
         ("3", "package"),
     ]
+
+
+def test_eagle_text_role_separates_field_from_pin_only_colours():
+    """Eagle's field colours are a subset of pin_number; grey/black stay field (4)."""
+    eagle = profile.load("eagle")
+    field_idx = roles.TEXT_ROLES.index("field")
+    pin_idx = roles.TEXT_ROLES.index("pin_number")
+    for color in ((128, 128, 128), (80, 80, 80), (0, 0, 0)):
+        assert roles.text_role(Text(1, "R1", (0, 0, 2, 1), 1.0, 0.0, color, 1), eagle) == field_idx
+    for color in ((128, 0, 0), (201, 13, 12)):
+        assert roles.text_role(Text(2, "1", (0, 0, 1, 1), 1.0, 0.0, color, 2), eagle) == pin_idx
+    # KiCad/Altium/OrCAD keep existing behaviour
+    kicad = profile.load("kicad")
+    assert roles.text_role(Text(3, "1", (0, 0, 1, 1), 1.0, 0.0, (169, 0, 0), 3), kicad) == pin_idx
+    assert (
+        roles.text_role(Text(4, "R1", (0, 0, 2, 1), 1.0, 0.0, (0, 100, 100), 4), kicad) == field_idx
+    )
+
+
+def test_designators_learning_includes_orcad():
+    from schem2net.bench import learn
+
+    assert "f" in learn.KINDS["designators"].corpora

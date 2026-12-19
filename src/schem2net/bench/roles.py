@@ -12,7 +12,7 @@ from pathlib import Path
 
 import numpy as np
 
-from schem2net import grid, ingest, pdf, profile, roles
+from schem2net import fills, grid, ingest, pdf, profile, roles, scene, strokes
 
 ROUNDS = 150
 DEPTH = 6
@@ -31,6 +31,7 @@ def rows(job: tuple[str, Path]) -> list[Example]:
     except (OSError, ValueError):
         return out
     for page in doc.pages:
+        page = strokes.traced(page)
         if ingest.page_kind(page, text_as_strokes=bool(rules.text_font)) != "vector":
             continue
         if roles.colourless(page):
@@ -41,6 +42,11 @@ def rows(job: tuple[str, Path]) -> list[Example]:
         if path_roles.count(roles.PATH_ROLES.index("wire")) < 5:
             continue  # wires in no colour the profile knows: not an example
         texts = [t for t in page.texts if t.visible]
+        if rules.text_font:
+            unique = scene.unique_paths(page.paths)
+            stroked, used = strokes.read(unique, rules.text_font)
+            filled, _ = fills.read([p for p in unique if p.seq not in used], rules.text_font)
+            texts = texts + stroked + filled
         touching = roles.contacts(paths)
         out.append(
             (

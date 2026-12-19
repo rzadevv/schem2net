@@ -99,7 +99,7 @@ class Kind:
 
 KINDS = {
     "roles": Kind("abcef", _role_rows, _write_roles),
-    "designators": Kind("abcde", _designator_rows, _write_designators),
+    "designators": Kind("abcdef", _designator_rows, _write_designators),
     "groups": Kind("cde", _group_rows, _write_groups, from_source=True),
     "font": Kind("c", _font_rows, _write_font),
 }

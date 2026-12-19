@@ -52,6 +52,15 @@ def path_role(path: Path, profile: Profile) -> int:
 
 
 def text_role(text: Text, profile: Profile) -> int:
+    field_colors = profile.colors.get("field", frozenset())
+    pin_colors = profile.colors.get("pin_number", frozenset())
+    # When a profile's field colours are a subset of its pin_number colours (Eagle),
+    # prefer field so grey/black texts stay class 4 while pin-only colours stay class 3.
+    if field_colors and field_colors <= pin_colors:
+        if profile.is_("field", text.color):
+            return TEXT_ROLES.index("field")
+        if profile.is_("pin_number", text.color):
+            return TEXT_ROLES.index("pin_number")
     return _role(text.color, profile, TEXT_ROLES)
 
 
