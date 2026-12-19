@@ -3289,3 +3289,86 @@ def test_diagonal_chevron_meeting_wire_tip_is_not_a_pin():
     for s in syms:
         for p in s.pins:
             assert geometry.is_axis_aligned(p.line), f"unexpected diagonal pin {p.line}"
+
+
+def test_altium_hierarchical_sheet_scopes_local_labels_and_connects_ports():
+    """An Altium-style .SchDoc sheet box assigns paths, connects ports, and isolates locals."""
+    from schem2net.pipeline import _name_sheets
+
+    navy = (0, 0, 128)
+    maroon = (128, 0, 0)
+    # Parent page: sheet box (20, 20)-(60, 50) with file text Power.SchDoc, name Power,
+    # and a small closed pin outline on the right edge (60, 30)-(63, 32) labelled OUT.
+    parent_page = Page(
+        1,
+        100,
+        100,
+        paths=[
+            Path(1, [[(20, 20), (60, 20), (60, 50), (20, 50), (20, 20)]], 0.2, maroon, None, seq=1),
+            Path(2, [[(57, 30), (60, 30), (60, 32), (57, 32), (57, 30)]], 0.2, maroon, None, seq=2),
+            Path(3, [[(60, 31), (80, 31)]], 0.2, navy, None, seq=3),
+            Path(4, [[(10, 80), (25, 80)]], 0.2, navy, None, seq=4),
+        ],
+        texts=[
+            Text(10, "Power", (20, 16, 30, 19), 1.5, 0.0, navy, 10),
+            Text(11, "Power.SchDoc", (20, 51, 36, 54), 1.5, 0.0, navy, 11),
+            Text(12, "OUT", (52, 30, 59, 32), 1.3, 0.0, navy, 12),
+            Text(13, "SIG", (12, 78, 17, 79.5), 1.3, 0.0, maroon, 13),
+        ],
+    )
+    parent = build_scene(parent_page, ALTIUM)
+    assert len(parent.sheets) == 1
+    assert parent.sheets[0].name == "Power"
+    assert [p.name for p in parent.sheets[0].pins] == ["OUT"]
+
+    child = Scene(
+        page=2,
+        wires=[((10, 10), (30, 10)), ((10, 30), (30, 30))],
+        fields=[Text(20, "Power", (80, 90, 90, 93), 1.5, 0.0, navy, 20)],
+        labels=[
+            Label("OUT", "local", (12, 8, 18, 9.5), 0.0, seq=21),
+            Label("SIG", "local", (12, 28, 18, 29.5), 0.0, seq=22),
+        ],
+    )
+    _name_sheets([parent, child])
+    assert parent.path == "/"
+    assert child.path == "/Power/"
+    kinds = {lb.text: lb.kind for lb in child.labels}
+    assert kinds["OUT"] == "hier"
+    assert kinds["SIG"] == "local"
+
+    parent_sym = [
+        symbols.Symbol([], (79, 30, 81, 32), [symbols.Pin(0, ((82, 31), (80, 31)), "1")], ref="R1"),
+        symbols.Symbol([], (24, 79, 26, 81), [symbols.Pin(1, ((27, 80), (25, 80)), "1")], ref="R2"),
+    ]
+    child_sym = [
+        symbols.Symbol([], (29, 9, 31, 11), [symbols.Pin(2, ((32, 10), (30, 10)), "1")], ref="R3"),
+        symbols.Symbol([], (29, 29, 31, 31), [symbols.Pin(3, ((32, 30), (30, 30)), "1")], ref="R4"),
+    ]
+    nl = Netlister(labels_span_pages=ALTIUM.labels_span_pages)
+    nl.add_page(parent, parent_sym)
+    nl.add_page(child, child_sym)
+    net_sets = [set(n.pins) for n in nl.result().nets]
+    assert {("R1", "1"), ("R3", "1")} in net_sets
+    assert {("R2", "1"), ("R4", "1")} not in net_sets
+
+
+def test_flat_multipage_altium_still_spans_pages():
+    """Without sheet boxes, span_pages=true continues to join matching labels across pages."""
+    p1 = Scene(
+        page=1,
+        wires=[((0, 0), (10, 0))],
+        labels=[Label("CLK", "local", (2, -2, 8, -0.5), 0.0, seq=1)],
+    )
+    p2 = Scene(
+        page=2,
+        wires=[((0, 0), (10, 0))],
+        labels=[Label("CLK", "local", (2, -2, 8, -0.5), 0.0, seq=2)],
+    )
+    s1 = [symbols.Symbol([], (10, -1, 12, 1), [symbols.Pin(0, ((12, 0), (10, 0)), "1")], ref="R1")]
+    s2 = [symbols.Symbol([], (10, -1, 12, 1), [symbols.Pin(1, ((12, 0), (10, 0)), "1")], ref="R2")]
+    nl = Netlister(labels_span_pages=ALTIUM.labels_span_pages)
+    nl.add_page(p1, s1)
+    nl.add_page(p2, s2)
+    net_sets = [set(n.pins) for n in nl.result().nets]
+    assert {("R1", "1"), ("R2", "1")} in net_sets

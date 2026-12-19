@@ -355,7 +355,54 @@ def _read_drawing(result: PageResult, rules: profile.Profile, printed: bool, pag
 def _name_sheets(scenes: list[Scene]) -> None:
     """Name each sheet whose name is not printed after the child page it stands for:
     of the pages one level below its own, the one whose hierarchical labels share most
-    names with its pins."""
+    names with its pins. For non-KiCad hierarchical schematics without printed Sheet:
+    paths, assign root and child paths from sheet names or port-label overlap."""
+    if any(sheet.pins for page in scenes for sheet in page.sheets) and all(
+        page.path is None for page in scenes
+    ):
+        roots = [page for page in scenes if page.sheets]
+        unclaimed = [page for page in scenes if not page.sheets]
+        for root in roots:
+            root.path = "/"
+            for sheet in root.sheets:
+                if not sheet.name:
+                    continue
+                target_key = name_key(sheet.name)
+                pins = {name_key(pin.name) for pin in sheet.pins}
+                # Prefer a child page whose fields/title block name this sheet.
+                by_title = [
+                    page
+                    for page in unclaimed
+                    if any(name_key(t.text) == target_key for t in page.fields)
+                ]
+                if len(by_title) == 1:
+                    child = by_title[0]
+                elif pins:
+                    scored = [
+                        (
+                            len(pins & {name_key(lb.text) for lb in page.labels}),
+                            page,
+                        )
+                        for page in unclaimed
+                    ]
+                    best = max((n for n, _ in scored), default=0)
+                    matches = [p for n, p in scored if n == best]
+                    child = matches[0] if best and len(matches) == 1 else None
+                else:
+                    child = None
+                if child is None:
+                    continue
+                child.path = f"/{target_key}/"
+                unclaimed.remove(child)
+                # Upgrade matching port/local labels on the child page so Netlister
+                # links them to the parent sheet pins while keeping other labels local.
+                if pins:
+                    child.labels = [
+                        replace(lb, kind="hier")
+                        if lb.kind in ("local", "global") and name_key(lb.text) in pins
+                        else lb
+                        for lb in child.labels
+                    ]
     labels = {
         page.path: {name_key(lb.text) for lb in page.labels if lb.kind == "hier"}
         for page in scenes

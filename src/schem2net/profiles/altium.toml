@@ -15,6 +15,9 @@ unnamed_ground = "GND"  # ground ports usually show no name
 [labels]
 span_pages = true  # in a flat design a net label joins its name on every sheet
 
+[sheets]
+file_suffixes = [".schdoc"]
+
 [order]
 fields_follow_symbol = true  # each part's text is drawn right after its graphics
 designator_first = false  # the comment and parameters come before the designator

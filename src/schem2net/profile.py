@@ -93,6 +93,7 @@ class Profile:
     ground_stems: bool = False  # the unnamed ground's sign has a stem that reads as a pin
     sheet_file_prefix: str | None = None
     sheet_path_prefix: str | None = None
+    sheet_file_suffixes: tuple[str, ...] = ()
 
     def is_(self, role: str, color: Color | None) -> bool:
         return color is not None and color in self.colors.get(role, frozenset())
@@ -192,6 +193,7 @@ def parse(name: str, data: dict) -> Profile:
         ground_stems=power.get("ground_stems", False),
         sheet_file_prefix=sheets.get("file_prefix"),
         sheet_path_prefix=sheets.get("path_prefix"),
+        sheet_file_suffixes=tuple(s.lower() for s in _listed(sheets.get("file_suffixes", []))),
     )
     unknown += [f"{k}.{key}" for k, table in tables.items() for key in table.keys() - table.read]
     if unknown:

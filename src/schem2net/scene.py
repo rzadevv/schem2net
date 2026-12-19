@@ -222,6 +222,10 @@ def build(page: Page, profile: Profile) -> Scene:
         elif profile.sheet_file_prefix and text.text.startswith(profile.sheet_file_prefix):
             if profile.is_("hier_label", text.color):
                 sheet_files.append(text)
+        elif profile.sheet_file_suffixes and text.text.strip().lower().endswith(
+            profile.sheet_file_suffixes
+        ):
+            sheet_files.append(text)
         elif profile.is_("field", text.color):
             scene.fields.append(text)
             if profile.is_("pin_number", text.color):  # one colour for both: let either use it
@@ -511,6 +515,10 @@ def _find_sheets(
     Returns the ids of the box outlines, which are not symbol graphics.
     """
     boxes = [(geometry.bbox_of(o), o) for o in outlines]
+    # Profiles without a dedicated sheet_pin outline colour use small closed shapes on the box edge.
+    edge_pins = pin_outlines or [
+        o for b, o in boxes if geometry.longest_side(b) <= 8.0 and (b[2] - b[0]) > 0.3
+    ]
     used = set()
     for file in files:
         fx0, fy0, _, fy1 = file.bbox
@@ -536,18 +544,19 @@ def _find_sheets(
         if not names:
             continue
         sheet = Sheet(names[0].text, box)
-        _take_pins(sheet, [names[0]], scene, pin_outlines, bus_texts)
+        _take_pins(sheet, [names[0]], scene, edge_pins, bus_texts, require_pins=not pin_outlines)
         used.add(id(outline))
     # A sheet whose name and file are not printed is still a box with sheet pins on its
     # edge; which page it stands for is told later, by the names of its pins.
-    for box, outline in boxes:
-        unnamed = Sheet("", box)
-        if id(outline) not in used and _take_pins(unnamed, [], scene, pin_outlines, bus_texts):
-            used.add(id(outline))
+    if pin_outlines:
+        for box, outline in boxes:
+            unnamed = Sheet("", box)
+            if id(outline) not in used and _take_pins(unnamed, [], scene, pin_outlines, bus_texts):
+                used.add(id(outline))
     return used
 
 
-def _take_pins(sheet, taken, scene, pin_outlines, bus_texts) -> bool:
+def _take_pins(sheet, taken, scene, pin_outlines, bus_texts, require_pins: bool = False) -> bool:
     """Give the sheet the pins on its box's edge, each named by the text level with it
     inside the box, and keep it on the page if it has any or was named."""
     box = sheet.bbox
@@ -562,7 +571,7 @@ def _take_pins(sheet, taken, scene, pin_outlines, bus_texts) -> bool:
         if text and geometry.bbox_gap(text.bbox, pin_box) < SHEET_PIN_GAP + text.shrink:
             sheet.pins.append(SheetPin(text.text, at))
             taken.append(text)
-    if not sheet.name and not sheet.pins:
+    if (require_pins and not sheet.pins) or (not sheet.name and not sheet.pins):
         return False
     scene.fields = [t for t in scene.fields if not any(t is u for u in taken)]
     bus_texts[:] = [t for t in bus_texts if not any(t is u for u in taken)]
