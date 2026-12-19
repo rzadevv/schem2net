@@ -3372,3 +3372,13 @@ def test_flat_multipage_altium_still_spans_pages():
     nl.add_page(p2, s2)
     net_sets = [set(n.pins) for n in nl.result().nets]
     assert {("R1", "1"), ("R2", "1")} in net_sets
+
+
+def test_polarized_capacitor_position_is_doubtful():
+    pin = symbols.Pin(0, ((0, 0), (2, 0)), number="1", how="position")
+    plain = symbols.Symbol([], (0, 0, 2, 2), [pin, symbols.Pin(1, ((0, 2), (2, 2)), "2")], ref="C1")
+    plain.value = "100uF"
+    elec = symbols.Symbol([], (0, 0, 2, 2), [pin, symbols.Pin(1, ((0, 2), (2, 2)), "2")], ref="C2")
+    elec.value = "100uF_ELEC"
+    assert not nets._doubtful(pin, plain)
+    assert nets._doubtful(pin, elec)

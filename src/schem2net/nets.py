@@ -20,6 +20,7 @@ from schem2net.symbols import Pin, Symbol
 
 TOL = 0.05  # mm; KiCad places connections exactly
 NO_CONNECT_REACH = 0.3  # mm from a pin's tip to the middle of its no-connect cross, as printed
+POLARISED = re.compile(r"pol|^CP|elec|tant", re.I)
 LABEL_GAP = 1.5  # mm between a local label's baseline and its wire
 LABEL_TIP_GAP = 0.5  # mm from a bare label's baseline corner to a perpendicular pin tip
 
@@ -761,6 +762,8 @@ def _doubtful(pin, symbol) -> bool:
     if pin.how != "position":
         return False
     if len(symbol.pins) > 2:
+        return True
+    if symbol.value and POLARISED.search(symbol.value):
         return True
     match = REFDES.match(symbol.ref or "")
     return not match or match.group(1).rstrip("$") not in TWO_TERMINAL_PREFIXES
