@@ -3440,3 +3440,71 @@ def test_altium_ground_takes_explicit_inline_label():
     )
     fields.annotate([sym], b.scene, ALTIUM, None)
     assert sym.power == "AGND"
+
+
+def test_bga_alphanumeric_row_fills_missing_pin():
+    pins = [
+        symbols.Pin(i, ((0.0, i * 2.54), (2.54, i * 2.54)), number=n, how="read" if n else None)
+        for i, n in enumerate(["A1", "A2", None, "A4", "A5"])
+    ]
+    sym = symbols.Symbol([], (0, 0, 10, 12), pins, body=(2.54, 0, 10, 12))
+    fields._fill_row(pins, sym, [], set())
+    assert pins[2].number == "A3"
+    assert pins[2].how == "row"
+
+
+def test_row_sequence_break_without_replacement_is_left_intact():
+    pins = [
+        symbols.Pin(i, ((0.0, i * 2.54), (2.54, i * 2.54)), number=n, how="read")
+        for i, n in enumerate(["11", "12", "13", "94", "15", "16", "17"])
+    ]
+    sym = symbols.Symbol([], (0, 0, 10, 18), pins, ref="U1", body=(2.54, 0, 10, 18))
+    fields._fill_row(pins, sym, [], set())
+    assert pins[3].number == "94"
+    assert pins[3].how == "read"
+    assert not nets._doubtful(pins[3], sym)
+
+
+def test_sot23_mosfet_package_assigns_jedec_pins():
+    b = SceneBuilder()
+    for points in (
+        [(22.4, 30.0), (24.9, 30.0)],  # gate pin
+        [(30.0, 32.6), (30.0, 30.0)],  # source pin
+        [(30.0, 22.4), (30.0, 24.9)],  # drain pin
+        [(24.9, 30.0), (24.9, 24.9)],  # gate bar
+        [(25.5, 26.8), (25.5, 28.3)],  # channel, in three
+        [(25.5, 28.8), (25.5, 29.4)],
+        [(25.5, 29.4), (25.5, 30.0)],
+        [(25.5, 24.9), (25.5, 25.7)],
+        [(25.5, 25.7), (25.5, 26.4)],
+        [(25.5, 29.4), (27.5, 29.4)],
+        [(27.5, 29.4), (27.5, 27.5)],
+        [(27.5, 27.5), (26.2, 27.5)],
+        [(30.0, 28.2), (30.0, 29.4)],
+        [(30.0, 29.4), (27.5, 29.4)],
+        [(25.5, 25.7), (30.0, 25.7)],
+        [(30.0, 25.7), (30.0, 26.9)],
+        [(30.0, 26.9), (30.8, 26.9)],
+        [(30.0, 26.9), (29.2, 26.9)],
+        [(30.0, 24.9), (30.0, 25.7)],
+        [(30.0, 30.0), (30.0, 29.4)],
+        [(29.2, 28.2), (30.0, 26.9)],
+        [(30.0, 26.9), (30.8, 28.2)],
+        [(30.8, 28.2), (29.2, 28.2)],
+        [(25.5, 27.5), (26.2, 27.2), (26.2, 27.7), (25.5, 27.5)],
+    ):
+        b.shape(*points, width=0.16, color=(201, 13, 12))
+    b.scene.wires += [
+        ((22.4, 30.0), (19.9, 30.0)),
+        ((30.0, 32.6), (30.0, 35.1)),
+        ((30.0, 22.4), (30.0, 19.8)),
+    ]
+    b.field("Q1", 32.6, 25.8)
+    b.field("BSS138", 32.6, 27.5)
+    (part,) = symbols.find(b.scene, profile.load("eagle"))
+    assert {p.number: p.at for p in part.pins} == {
+        "1": (22.4, 30.0),
+        "2": (30.0, 32.6),
+        "3": (30.0, 22.4),
+    }
+    assert all(p.how == "package" for p in part.pins)

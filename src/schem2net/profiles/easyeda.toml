@@ -46,3 +46,19 @@ by_shape = false  # learned text roles do not yet beat EasyEDA's colours; pages 
 
 [parts]
 grouping = "learned"  # groups split where the learned model links none of their shapes
+
+[pins.roles]
+# Standard JEDEC SOT-23 pinouts for transistors whose numbers are hidden.
+BSS138 = { G = "1", S = "2", D = "3" }
+2N7002 = { G = "1", S = "2", D = "3" }
+BSS84 = { G = "1", S = "2", D = "3" }
+AO3400 = { G = "1", S = "2", D = "3" }
+AO3401 = { G = "1", S = "2", D = "3" }
+SI2301 = { G = "1", S = "2", D = "3" }
+SI2302 = { G = "1", S = "2", D = "3" }
+IRLML2502 = { G = "1", S = "2", D = "3" }
+MMBT3904 = { B = "1", E = "2", C = "3" }
+MMBT3906 = { B = "1", E = "2", C = "3" }
+MMBT2222 = { B = "1", E = "2", C = "3" }
+BC847 = { B = "1", E = "2", C = "3" }
+BC857 = { B = "1", E = "2", C = "3" }

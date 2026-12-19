@@ -80,6 +80,7 @@ RATING = re.compile(r"^\d+([./]\d+)?\s*(%|[mkuμµ]?[VW])$|^\d+[./]\d+\s*[muμµ
 PAD_COUNT = re.compile(r"\*\d+$")  # Eagle writes a pin on several pads as "A6*2"
 # Pins labelled by these are known by a name, not by a pad number.
 NAMED = ("name", "role")
+ROW_NUMBER = re.compile(r"^([A-Za-z]*)(\d+)$")
 
 
 def annotate(symbols: list[Symbol], scene: Scene, profile: Profile, runs: Runs | None) -> None:
@@ -138,6 +139,8 @@ def annotate(symbols: list[Symbol], scene: Scene, profile: Profile, runs: Runs |
     )
     _number_pins(symbols, scene, profile, {id(texts.texts[i]) for i in texts.used})
     _assign_values(symbols, texts, runs, profile.pin_name_gap, profile, named_by, values)
+    if profile.pin_roles:
+        _apply_pin_roles(symbols, profile.pin_roles)
 
 
 class _Texts:
@@ -1119,6 +1122,22 @@ def _package(value: str | None, packages: dict[str, dict[str, str]]) -> dict[str
     return next((pads for name, pads in packages.items() if name.casefold() in value), None)
 
 
+def _apply_pin_roles(symbols: list[Symbol], packages: dict[str, dict[str, str]]) -> None:
+    """Map transistor pins labelled by role to pad numbers once values are assigned."""
+    by_ref: dict[str, list[Symbol]] = {}
+    for s in symbols:
+        if s.ref:
+            by_ref.setdefault(s.ref, []).append(s)
+    for parts in by_ref.values():
+        package = next((p for s in parts if (p := _package(s.value, packages))), None)
+        if not package:
+            continue
+        for s in parts:
+            for pin in s.pins:
+                if pin.how == "role" and pin.number in package:
+                    pin.number, pin.how = package[pin.number], "package"
+
+
 def names_apart(symbols: list[Symbol]) -> None:
     """A pin known by the name drawn beside it, or by a transistor's role, shows no pad
     number: the name is kept as its name and its number left unknown, for a netlist
@@ -1388,19 +1407,24 @@ def _row_mark(row: list[Pin], numbers: list[Text], used: set[int]) -> int | None
     return min(marks)[1] if marks else None
 
 
-def _row_fit(row: list[Pin]) -> tuple[int, int, int] | None:
-    """The progression a + k * step most of a row's numbers follow, as (a, step, how
-    many follow it), tried through each pair of numbered pins; None for no pair."""
-    known = [(k, int(p.number)) for k, p in enumerate(row) if p.number and p.number.isdigit()]
+def _row_fit(row: list[Pin]) -> tuple[str, int, int, int] | None:
+    """The progression prefix + (a + k * step) most of a row's numbers follow, as
+    (prefix, a, step, how many follow it), tried through each pair of numbered pins
+    sharing a prefix; None for no pair."""
+    by_prefix: dict[str, list[tuple[int, int]]] = {}
+    for k, pin in enumerate(row):
+        if pin.number and (m := ROW_NUMBER.match(pin.number)):
+            by_prefix.setdefault(m.group(1), []).append((k, int(m.group(2))))
     best = None
-    for (i, x), (j, y) in itertools.combinations(known, 2):
-        step, off = divmod(y - x, j - i)
-        if off or step not in ROW_STEPS:
-            continue
-        a = x - step * i
-        fits = sum(n == a + step * k for k, n in known)
-        if best is None or fits > best[2]:
-            best = (a, step, fits)
+    for prefix, known in by_prefix.items():
+        for (i, x), (j, y) in itertools.combinations(known, 2):
+            step, off = divmod(y - x, j - i)
+            if off or step not in ROW_STEPS:
+                continue
+            a = x - step * i
+            fits = sum(n == a + step * k for k, n in known)
+            if best is None or fits > best[3]:
+                best = (prefix, a, step, fits)
     return best
 
 
@@ -1409,13 +1433,14 @@ def _fill_row(row: list[Pin], symbol: Symbol, numbers: list[Text], used: set[int
     none takes its place in it, and one read otherwise takes it where an unused text of
     that number lies beside it."""
     fit = _row_fit(row)
-    if fit is None or fit[2] < MIN_ROW or fit[2] < ROW_FIT * len(row):
+    if fit is None or fit[3] < MIN_ROW or fit[3] < ROW_FIT * len(row):
         return
-    a, step, _ = fit
+    prefix, a, step, _ = fit
     taken = {p.number for p in symbol.pins if p.number}
     for k, pin in enumerate(row):
-        want = str(a + step * k)
-        if pin.number == want or a + step * k < 1 or want in taken:
+        num = a + step * k
+        want = f"{prefix}{num}"
+        if pin.number == want or num < 1 or want in taken:
             continue
         if pin.number is None:
             pin.number, pin.how = want, "row"
@@ -1448,7 +1473,7 @@ def _rows(pins: list[Pin]) -> list[list[Pin]]:
     for (dx, _, _), row in lines.items():
         row.sort(key=lambda p: p.at[1] if dx else p.at[0])
         steps = [geometry.distance(a.at, b.at) for a, b in itertools.pairwise(row)]
-        if len(row) >= MIN_ROW and max(steps) - min(steps) <= 0.05:
+        if len(row) >= MIN_ROW and max(steps) - min(steps) <= max(0.05, 0.04 * min(steps)):
             rows.append(row)
     return rows
 
