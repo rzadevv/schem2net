@@ -378,6 +378,10 @@ def bench(
         Path | None,
         typer.Option(help="Read each dev design with the models of its fold in this folder."),
     ] = None,
+    learned: Annotated[
+        Path | None,
+        typer.Option(help="Read every design with candidate learned models from this folder."),
+    ] = None,
 ) -> None:
     """Score the extractor against a built corpus."""
     from schem2net.bench import corpus as corpora
@@ -385,8 +389,12 @@ def bench(
     from schem2net.bench import runner
     from schem2net.bench.score import Counts, intervals, score, summary
 
+    if folds and learned:
+        raise typer.BadParameter("pass at most one of --folds or --learned")
     if folds and not (folds / "fold-0").is_dir():
         raise typer.BadParameter(f"{folds} has no fold-0; make the folds with build-models")
+    if learned and not learned.is_dir():
+        raise typer.BadParameter(f"{learned} is not a directory")
     extract = partial(pipeline.extract, embedded=not drawing_only, library_dir=library_dir)
     loaded = corpora.load(corpus, bench_dir)
     results = runner.run(
@@ -397,6 +405,7 @@ def bench(
         workers=workers,
         judge=explained.judge if explain else score,
         folds=folds,
+        learned_dir=learned,
     )
     if not results:
         typer.echo("nothing to score; run build-corpus first", err=True)
@@ -427,6 +436,7 @@ def bench(
             "corpus": corpus,
             "split": split,
             "folds": str(folds) if folds else None,
+            "learned": str(learned) if learned else None,
             "total": summary([counts for _, counts in results]),
             "intervals": intervals([counts for _, counts in results], groups),
             "designs": {name: asdict(counts) for name, counts in results},

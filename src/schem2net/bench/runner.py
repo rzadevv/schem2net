@@ -21,10 +21,12 @@ def run(
     workers: int = 2,
     judge: Callable[[Design, Design], Any] = score,
     folds: Path | None = None,
+    learned_dir: Path | None = None,
 ) -> list[tuple[str, Any]]:
     """Each design's name and what judge makes of its prediction and truth, by default
     its Counts. With `folds`, each dev design is read with the models learned without
-    its fold, from folds/fold-K."""
+    its fold, from folds/fold-K. With `learned_dir`, every design is read with the
+    models in that directory."""
     projects = [p for p in corpus.projects if corpus.in_split(p, split)]
     if sample is not None and sample < len(projects):
         projects = random.Random(0).sample(projects, sample)
@@ -32,7 +34,7 @@ def run(
     projects = sorted(projects, key=lambda p: p.name)
     dirs = [corpus.build_dir(p) for p in projects]
     learned = [
-        folds / f"fold-{corpus.fold(p)}" if folds and corpus.split(p) == "dev" else None
+        folds / f"fold-{corpus.fold(p)}" if folds and corpus.split(p) == "dev" else learned_dir
         for p in projects
     ]
     with ProcessPoolExecutor(max_workers=workers) as pool:  # each holds whole PDFs in memory
