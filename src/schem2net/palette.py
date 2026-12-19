@@ -1,0 +1,250 @@
+"""Unsupervised per-page colour-channel to role mapping for custom/dark themes.
+
+When a schematic PDF uses a non-default colour theme (dark mode, hue-rotated, or
+custom printer palette) so none of its lines match the profile's wire colour,
+collapsing everything to black throws away the colour separation the designer
+already drew. This module clusters the page's actual RGB ink channels and assigns
+them to the profile's canonical colours using purely colour- and draw-order-invariant
+geometric, topological, and text-pattern features.
+"""
+
+import statistics
+from collections import Counter
+from dataclasses import replace
+
+from schem2net import geometry
+from schem2net.primitives import Color, Page, Path, Text
+from schem2net.profile import Profile
+from schem2net.refdes import is_common_ref
+
+WHITE: Color = (255, 255, 255)
+INK_RADIUS = 12  # Chebyshev distance merging nearly identical RGB inks into one channel
+MIN_WIRE_ORTHO = 0.70
+MAX_WIRE_CLOSED = 0.25
+MIN_WIRE_LEN = 1.0  # mm; rejects tiny stroke-font glyph clusters as wires
+LABEL_WIRE_GAP = 2.0  # mm from a text box to the nearest wire segment
+
+
+def _chebyshev(a: Color, b: Color) -> int:
+    return max(abs(x - y) for x, y in zip(a, b, strict=True))
+
+
+def _cluster_inks(counts: Counter[Color]) -> dict[Color, Color]:
+    """Map each RGB ink to its representative cluster centre (greedy by frequency)."""
+    centres: list[Color] = []
+    mapping: dict[Color, Color] = {}
+    for color, _ in counts.most_common():
+        if color == WHITE:
+            continue
+        match = next((c for c in centres if _chebyshev(color, c) <= INK_RADIUS), None)
+        if match is None:
+            centres.append(color)
+            match = color
+        mapping[color] = match
+    return mapping
+
+
+def _path_stats(paths: list[Path]) -> dict[str, float]:
+    n = len(paths)
+    if not n:
+        return {"count": 0.0, "ortho": 0.0, "closed": 1.0, "median_len": 0.0, "junction": 0.0}
+    ortho = 0
+    closed = 0
+    lengths: list[float] = []
+    endpoints: Counter[tuple[float, float]] = Counter()
+    for p in paths:
+        is_closed = bool(p.fill) or p.curved
+        segs = []
+        all_axis = True
+        for sub in p.subpaths:
+            if len(sub) >= 3 and geometry.distance(sub[0], sub[-1]) <= 0.05:
+                is_closed = True
+            for seg in geometry.segments(sub):
+                segs.append(seg)
+                lengths.append(geometry.distance(*seg))
+                if not geometry.is_axis_aligned(seg):
+                    all_axis = False
+                endpoints[(round(seg[0][0], 1), round(seg[0][1], 1))] += 1
+                endpoints[(round(seg[1][0], 1), round(seg[1][1], 1))] += 1
+        if is_closed:
+            closed += 1
+        elif segs and all_axis:
+            ortho += 1
+    deg_multi = sum(1 for c in endpoints.values() if c >= 2)
+    return {
+        "count": float(n),
+        "ortho": ortho / n,
+        "closed": closed / n,
+        "median_len": statistics.median(lengths) if lengths else 0.0,
+        "junction": deg_multi / max(len(endpoints), 1),
+    }
+
+
+def _recolour_texts(
+    texts: list[Text], wire_segs: list[geometry.Segment], rules: Profile
+) -> dict[int, Color]:
+    if not texts:
+        return {}
+    counts = Counter(t.color for t in texts if t.visible)
+    ink_map = _cluster_inks(counts)
+    by_ch: dict[Color, list[Text]] = {}
+    for t in texts:
+        if t.visible and t.color in ink_map:
+            by_ch.setdefault(ink_map[t.color], []).append(t)
+    if not by_ch:
+        return {}
+
+    wire_index = geometry.GridIndex(cell=4.0, boxes=(geometry.bbox_of(w) for w in wire_segs))
+    field_col = min(rules.colors["field"]) if rules.colors.get("field") else None
+    des_col = min(rules.colors["designator"]) if rules.colors.get("designator") else field_col
+    pin_num_col = min(rules.colors["pin_number"]) if rules.colors.get("pin_number") else field_col
+    label_col = min(rules.colors["local_label"]) if rules.colors.get("local_label") else field_col
+
+    stats: dict[Color, dict[str, float]] = {}
+    for ch, group in by_ch.items():
+        n = len(group)
+        ref_hits = sum(1 for t in group if is_common_ref(t.text.strip()))
+        short_num = sum(
+            1
+            for t in group
+            if 0 < len(t.text.strip()) <= 3
+            and t.text.strip().isalnum()
+            and any(c.isdigit() for c in t.text)
+        )
+        near_wire = 0
+        if wire_segs:
+            for t in group:
+                box = geometry.grown(t.bbox, LABEL_WIRE_GAP)
+                if any(
+                    geometry.bbox_gap(t.bbox, geometry.bbox_of(wire_segs[i])) <= LABEL_WIRE_GAP
+                    for i in wire_index.within(box)
+                ):
+                    near_wire += 1
+        stats[ch] = {
+            "ref_rate": ref_hits / n,
+            "short_num_rate": short_num / n,
+            "near_wire_rate": near_wire / n,
+        }
+
+    ch_color: dict[Color, Color | None] = {}
+    best_ref = max(by_ch, key=lambda c: stats[c]["ref_rate"])
+    if stats[best_ref]["ref_rate"] >= 0.15:
+        ch_color[best_ref] = des_col
+    for ch, st in stats.items():
+        if ch in ch_color:
+            continue
+        if (
+            pin_num_col is not None
+            and pin_num_col != field_col
+            and st["short_num_rate"] >= 0.55
+            and st["ref_rate"] < 0.2
+        ):
+            ch_color[ch] = pin_num_col
+        elif (
+            label_col is not None
+            and label_col != field_col
+            and st["near_wire_rate"] >= 0.50
+            and st["ref_rate"] < 0.2
+        ):
+            ch_color[ch] = label_col
+        else:
+            ch_color[ch] = field_col
+
+    out: dict[int, Color] = {}
+    for t in texts:
+        if not t.visible or t.color not in ink_map:
+            continue
+        mapped = ch_color.get(ink_map[t.color])
+        if mapped is not None:
+            out[id(t)] = mapped
+    return out
+
+
+def recolour_by_channels(page: Page, rules: Profile) -> Page | None:
+    """Map a multi-colour custom/dark-theme page back to the profile's canonical colours.
+
+    Returns ``None`` if the page has fewer than two non-white path ink clusters
+    (monochrome pages should use the learned ``roles.recolour`` model instead).
+    """
+    path_counts = Counter(p.stroke or p.fill for p in page.paths if p.stroke or p.fill)
+    ink_map = _cluster_inks(path_counts)
+    by_ch: dict[Color, list[Path]] = {}
+    for p in page.paths:
+        ink = p.stroke or p.fill
+        if ink and ink in ink_map:
+            by_ch.setdefault(ink_map[ink], []).append(p)
+    if len(by_ch) < 2:
+        return None
+
+    stats = {ch: _path_stats(group) for ch, group in by_ch.items()}
+    wire_candidates = [
+        ch
+        for ch, st in stats.items()
+        if st["ortho"] >= MIN_WIRE_ORTHO
+        and st["closed"] <= MAX_WIRE_CLOSED
+        and st["median_len"] >= MIN_WIRE_LEN
+        and st["count"] >= 2
+    ]
+    if not wire_candidates:
+        return None
+
+    # Prefer high orthogonal share, many junctions, and substantial segment count.
+    wire_ch = max(
+        wire_candidates,
+        key=lambda ch: (stats[ch]["ortho"] * (0.5 + stats[ch]["junction"]), stats[ch]["count"]),
+    )
+    wire_col = min(rules.colors["wire"])
+    sym_col = min(rules.colors["symbol"]) if rules.colors.get("symbol") else None
+    pin_col = min(rules.colors["pin"]) if rules.colors.get("pin") else sym_col
+
+    wire_segs = [
+        seg
+        for p in by_ch[wire_ch]
+        if not p.fill
+        for sub in p.subpaths
+        for seg in geometry.segments(sub)
+    ]
+    wire_index = geometry.GridIndex(cell=4.0, boxes=(geometry.bbox_of(w) for w in wire_segs))
+
+    ch_color: dict[Color, Color | None] = {wire_ch: wire_col}
+    for ch, st in stats.items():
+        if ch == wire_ch:
+            continue
+        if (
+            pin_col is not None
+            and pin_col != sym_col
+            and st["ortho"] >= 0.8
+            and st["closed"] <= 0.1
+            and st["median_len"] <= 6.0
+        ):
+            touches = 0
+            checked = 0
+            for p in by_ch[ch][:60]:
+                if p.subpaths and len(p.subpaths[0]) == 2:
+                    checked += 1
+                    if any(
+                        any(
+                            geometry.distance_to_segment(end, wire_segs[k]) <= 0.25
+                            for k in wire_index.near(end, 0.25)
+                        )
+                        for end in (p.subpaths[0][0], p.subpaths[0][-1])
+                    ):
+                        touches += 1
+            if checked and touches / checked >= 0.4:
+                ch_color[ch] = pin_col
+                continue
+        ch_color[ch] = sym_col
+
+    new_paths = []
+    for p in page.paths:
+        ink = p.stroke or p.fill
+        mapped = ch_color.get(ink_map[ink]) if ink and ink in ink_map else None
+        if mapped is None:
+            new_paths.append(p)
+        else:
+            new_paths.append(
+                replace(p, stroke=mapped if p.stroke else None, fill=mapped if p.fill else None)
+            )
+    text_colours = _recolour_texts(page.texts, wire_segs, rules)
+    new_texts = [replace(t, color=text_colours.get(id(t), t.color)) for t in page.texts]
+    return replace(page, paths=new_paths, texts=new_texts)

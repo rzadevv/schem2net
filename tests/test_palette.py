@@ -1,0 +1,89 @@
+"""Unit tests for Phase 2 scale-first polyline grid recovery and palette channel mapping."""
+
+import pytest
+
+from schem2net import grid, ingest, palette, profile
+from schem2net.primitives import Page, Path, Text
+
+KICAD = profile.load("kicad")
+ALTIUM = profile.load("altium")
+
+
+def test_grid_scale_detects_scaled_factor_from_polyline_wires():
+    """Multi-vertex orthogonal wire polylines at 0.37x scale recover factor ~0.37."""
+    step = 1.27 * 0.37
+    paths = [
+        Path(
+            i,
+            [
+                [
+                    (i * step, 0.0),
+                    (i * step, step * (i % 6 + 1)),
+                    (i * step + 2 * step, step * (i % 6 + 1)),
+                ]
+            ],
+            0.1,
+            (0, 150, 0),
+            None,
+            seq=i,
+        )
+        for i in range(1, 20)
+    ]
+    page = Page(1, 100, 80, paths=paths)
+    factor = grid.scale(page, KICAD, exported=False)
+    assert factor == pytest.approx(0.37, abs=0.05)
+
+
+def test_has_wires_counts_polyline_wires():
+    paths = [
+        Path(i, [[(0, i), (10, i), (10, i + 5)]], 0.15, (0, 150, 0), None, seq=i) for i in range(32)
+    ]
+    texts = [Text(i, f"T{i}", (0, i, 2, i + 1), 1.0, 0.0, (0, 0, 0), 100 + i) for i in range(55)]
+    page = Page(1, 100, 100, paths=paths, texts=texts)
+    assert ingest.has_wires(page, KICAD)
+
+
+def test_palette_recolour_returns_none_for_monochrome_page():
+    page = Page(
+        1,
+        50,
+        50,
+        paths=[
+            Path(1, [[(0, 0), (10, 0)]], 0.15, (0, 0, 0), None, seq=1),
+            Path(
+                2, [[(10, -2), (14, -2), (14, 2), (10, 2), (10, -2)]], 0.25, (0, 0, 0), None, seq=2
+            ),
+        ],
+        texts=[Text(1, "R1", (11, -4, 13, -2.5), 1.2, 0.0, (0, 0, 0), 3)],
+    )
+    assert palette.recolour_by_channels(page, KICAD) is None
+
+
+def test_palette_recolour_maps_dark_theme_kicad_channels():
+    wire_rgb = (255, 105, 255)  # rotated KiCad wire
+    sym_rgb = (255, 255, 123)  # rotated KiCad body
+    ref_rgb = (155, 255, 155)  # rotated KiCad field
+    lbl_rgb = (240, 240, 240)  # rotated KiCad local label
+    page = Page(
+        1,
+        100,
+        80,
+        paths=[
+            Path(1, [[(0, 10), (20, 10)]], 0.15, wire_rgb, None, seq=1),
+            Path(2, [[(10, 10), (10, 25)]], 0.15, wire_rgb, None, seq=2),
+            Path(3, [[(20, 10), (35, 10)]], 0.15, wire_rgb, None, seq=3),
+            Path(4, [[(35, 5), (45, 5), (45, 15), (35, 15), (35, 5)]], 0.25, sym_rgb, None, seq=4),
+            Path(5, [[(50, 5), (60, 5), (60, 15), (50, 15), (50, 5)]], 0.25, sym_rgb, None, seq=5),
+        ],
+        texts=[
+            Text(1, "R1", (36, 1, 40, 4), 1.3, 0.0, ref_rgb, 6),
+            Text(2, "U2", (51, 1, 55, 4), 1.3, 0.0, ref_rgb, 7),
+            Text(3, "CLK_IN", (2, 7.5, 12, 9.5), 1.2, 0.0, lbl_rgb, 8),
+        ],
+    )
+    mapped = palette.recolour_by_channels(page, KICAD)
+    assert mapped is not None
+    assert KICAD.is_("wire", mapped.paths[0].stroke)
+    assert KICAD.is_("symbol", mapped.paths[3].stroke)
+    assert KICAD.is_("field", mapped.texts[0].color)
+    assert KICAD.is_("local_label", mapped.texts[2].color)

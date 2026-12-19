@@ -14,6 +14,7 @@ from schem2net import (
     grid,
     ingest,
     library,
+    palette,
     pdf,
     profile,
     roles,
@@ -324,7 +325,7 @@ def _read_page(
     ocr: bool = False,
 ) -> None:
     """One page's scene and symbols, read with the generator's profile."""
-    if printed:
+    if printed or not _in_colour(result.page, rules, "wire"):
         result.page = ingest.snap_colours(result.page, rules)
     result.page = strokes.traced(result.page)
     if (
@@ -369,8 +370,12 @@ def _read_page(
     # designer's own, wires blue say, or have no wires at all: it is read both as it is
     # and as a page in black, roles from shapes, and the reading that joins more is kept.
     if not _in_colour(result.page, rules, "wire") and roles.learned(rules.name):
+        candidates = [result.page, _in_black(result.page)]
+        mapped = palette.recolour_by_channels(result.page, rules)
+        if mapped is not None:
+            candidates.append(mapped)
         readings = []
-        for page in (result.page, _in_black(result.page)):
+        for page in candidates:
             trial = PageResult(page)
             _read_drawing(trial, rules, printed, pages)
             netlister = Netlister(not_nets=rules.not_power_nets)
@@ -399,7 +404,8 @@ def _read_drawing(result: PageResult, rules: profile.Profile, printed: bool, pag
     if factor != 1.0:  # printed to fit the paper: read it at the size it was drawn
         result.page = grid.rescale(result.page, 1 / factor)
     _read(result, page_rules, pages)
-    if printed and (pitch := grid.pitch_factor(result.symbols)) != 1.0:
+    pitch = grid.pitch_factor(result.symbols)
+    if (printed or factor != 1.0) and pitch != 1.0 or (factor == 1.0 and pitch == 0.5):
         # A wire grid fits at half the true scale too; the pins' pitch tells which.
         result.page = grid.rescale(result.page, 1 / pitch)
         _read(result, page_rules, pages)

@@ -129,7 +129,7 @@ def has_wires(page: Page, rules) -> bool:
     wires = sum(
         1
         for p in page.paths
-        if rules.is_("wire", p.stroke) and not p.fill and len(p.subpaths[0]) == 2
+        if rules.is_("wire", p.stroke) and not p.fill and p.subpaths and len(p.subpaths[0]) >= 2
     )
     return wires >= MIN_WIRES and sum(t.visible for t in page.texts) >= MIN_TEXTS
 
