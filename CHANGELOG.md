@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- Add a pure-NumPy vector-glyph rasterizer and contact-sheet batched `tesseract`
+  OCR reader for outlined-font PDFs (both filled outlines and stroked vector text),
+  with glyph-size-proportional kerning, single-glyph upright preservation, and
+  original ink colour and drawing-order recovery (skipping generators that already
+  have a native stroke-font decoder such as Eagle).
+- Extend row numbering to BGA/alphanumeric progressions (`A1, A2, ..., An`) with
+  relaxed uniform-pitch tolerance, and add standard JEDEC SOT-23 `[pins.roles]`
+  mappings to `kicad`, `eagle`, `easyeda`, and `orcad` profiles (with
+  `_apply_pin_roles` running after `_assign_values`).
+- Add spatial reading fallback with tie-breaking when a PDF's drawing order is
+  non-sequential, and broaden ground-symbol detection and inline ground naming for
+  profiles whose power names use net-label colours.
+- Widen scale-first grid pitch recovery (`0.15..2.5` with polyline wire endpoints)
+  and add unsupervised colour-channel mapping for custom schematic themes.
 - Allow diagonal/non-axis-aligned pins that attach to a symbol body at their inner
   end and protrude to a wire at their outer tip with no other symbol contacts at
   that tip (rejecting arrow legs and off-page chevrons).
@@ -15,8 +29,10 @@
   and child paths only when sheet pins are present so pinless overview blocks keep
   flat `span_pages = true` scoping intact.
 - Add an opt-in `--ocr` flag (and `ocr=True` in `pipeline.extract` / `pipeline.run`)
-  backed by system `tesseract` via subprocess, with capped greyscale rendering and
-  tight crops for outlined-font text.
+  backed by system `tesseract` via subprocess, with capped greyscale rendering for
+  raster pages and contact-sheet OCR for outlined-font text.
+- Add `schem2net bench --learned DIR`, diagnostic breakdowns (`bench/diagnose.py`),
+  and domain-shift stress evaluation (`bench/stress.py`).
 - Preserve pin names on numbered pins in the IR and emit KiCad `(pinfunction ...)`
   entries when exporting netlists.
 - Drop zero-alpha PDF ink and objects completely outside active PDF clip paths, and

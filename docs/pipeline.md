@@ -52,19 +52,26 @@ normalized shapes against bundled tables, splitting neighbouring part values and
 repeated identical supply labels drawn in one stroke run. Stroke matching reuses
 prepared query shapes and compiled pairwise-distance operations. When `--ocr` is
 passed and system `tesseract` is installed, `ocr` recovers text from raster pages
-and tight crops of outlined-font clusters, capping render dimensions at 3200 px
-and preserving cluster ink colours.
+(capped at 3200 px) and from outlined-font PDFs (both filled outlines and stroked
+vector text) by rasterizing glyph clusters directly in pure NumPy, batching them
+onto contact sheets, preserving original ink colours and drawing sequence numbers,
+and skipping generators that already have a native stroke-font decoder (Eagle).
 
 A symbol's pin joins its body at one end and the electrical network at the other.
 Diagonal pins are accepted when their inner end attaches to body graphics and
 their outer tip meets a wire with no other symbol contacts.
 Touching free ends must not merge two component bodies. Dashed outlines, floating
 body pieces, stacked alternatives and pins continued into wires require separate
-handling. Generator drawing order helps where distance alone is ambiguous.
+handling. Generator drawing order helps where distance alone is ambiguous; when a
+PDF's drawing order is non-sequential, a pure-spatial reading is also tried and
+scored against the sequential reading.
 
 `fields` assigns references and values using geometry, order and learned
-designator likelihoods, then numbers terminals from nearby text, repeated rows or
-limited shape/position rules. Printed numbers take precedence over inferred
+designator likelihoods, then numbers terminals from nearby text, repeated rows
+(including BGA/alphanumeric progressions such as `A1, A2, ..., An`) or limited
+shape/position rules. Standard JEDEC SOT-23 transistor pinouts map role-labelled
+pins (`G`/`S`/`D`, `B`/`E`/`C`) to pad numbers once component values are assigned
+(excluding Altium, which frequently names SOT-23 pads directly by role). Printed numbers take precedence over inferred
 names. Complete `1..N` labels inside connector outlines are read when each aligns
 with a unique pin; existing external pad numbers retain priority.
 Functional names such as G/S/D can identify a terminal without establishing

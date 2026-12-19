@@ -56,12 +56,16 @@ before PCB work. Unresolved numbered identities require particular care.
 | OrCAD Capture | Vector PDFs produced through a PDF printer, in colour or black. |
 
 Scanned pages are skipped by default; pass `--ocr` with system `tesseract`
-installed to attempt text recovery on raster and outlined-font pages. Zero-alpha
-ink and objects outside active PDF clip paths are ignored; diagonal pins
-protruding from a body to a wire are supported; numbered pins keep recovered pin
-names (`pinfunction`) in JSON and KiCad netlist exports. Custom fonts, hidden pins, nonstandard pad numbering,
-fragmented symbols and references confused with values remain difficult. Unknown
-export styles may be read using a guessed profile and flagged for review.
+installed to recover text on raster pages and outlined-font (filled or stroked)
+vector text via batched contact-sheet OCR. Zero-alpha ink and objects outside
+active PDF clip paths are ignored; diagonal pins protruding from a body to a
+wire are supported; numbered pins keep recovered pin names (`pinfunction`) in
+JSON and KiCad netlist exports. Custom themes, non-sequential drawing order,
+BGA row progressions, and standard JEDEC SOT-23 transistor pinouts (outside
+Altium, which often names pads `G`/`S`/`D`) are handled automatically. Custom
+fonts, hidden pins, nonstandard pad numbering, fragmented symbols and references
+confused with values remain difficult. Unknown export styles may be read using
+a guessed profile and flagged for review.
 
 Net confidence is an evidence weight, not a probability of correctness. A
 high-confidence net may still have a wrong pad; inspect pin-level issues too.

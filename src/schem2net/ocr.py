@@ -40,7 +40,7 @@ SHEET_MAX_H = 2800  # px max contact-sheet height
 SHEET_GAP_PX = 40  # px spacing between tiles on a contact sheet
 MAX_TILE_DIM = 1600  # px hard cap on a single rasterized cluster tile
 CROP_PAD_MM = 0.8  # mm padding around each OCR crop
-MAX_CLUSTERS = 800  # safeguard against pathological pages with thousands of dots
+MAX_CLUSTERS = 3000  # safeguard against pathological pages with thousands of dots
 BLACK: Color = (0, 0, 0)
 
 
@@ -103,12 +103,22 @@ def _cluster_group(
             if j <= i:
                 continue
             ox0, oy0, ox1, oy1 = boxes[j]
+            w1, h1 = x1 - x0, y1 - y0
+            w2, h2 = ox1 - ox0, oy1 - oy0
             y_overlap = min(y1, oy1) - max(y0, oy0)
             x_gap = max(x0 - ox1, ox0 - x1, 0.0)
             x_overlap = min(x1, ox1) - max(x0, ox0)
             y_gap = max(y0 - oy1, oy0 - y1, 0.0)
-            horiz = y_overlap >= -gap_y and x_gap <= gap_x
-            vert = x_overlap >= -gap_y and y_gap <= gap_x
+            if stroked:
+                horiz = y_overlap >= -gap_y and x_gap <= gap_x
+                vert = x_overlap >= -gap_y and y_gap <= 0.65
+            else:
+                horiz = y_overlap >= -min(gap_y, 0.35 * min(h1, h2)) and x_gap <= min(
+                    gap_x, 0.85 * max(h1, h2)
+                )
+                vert = x_overlap >= -min(gap_y, 0.35 * min(w1, w2)) and y_gap <= min(
+                    gap_x, 0.55 * max(w1, w2)
+                )
             if horiz or vert:
                 uf.union(i, j)
     out: list[_Cluster] = []
@@ -121,7 +131,12 @@ def _cluster_group(
             merged = geometry.union_bbox(merged, p.bbox)
         w = merged[2] - merged[0]
         h = merged[3] - merged[1]
-        angle = 90.0 if h > 1.8 * w else 0.0
+        is_vert = h > 1.8 * w and (stroked or len(group_paths) >= 2)
+        if is_vert and len(group_paths) >= 2:
+            cxs = [0.5 * (p.bbox[0] + p.bbox[2]) for p in group_paths]
+            cys = [0.5 * (p.bbox[1] + p.bbox[3]) for p in group_paths]
+            is_vert = (max(cys) - min(cys)) > (max(cxs) - min(cxs))
+        angle = 90.0 if is_vert else 0.0
         out.append(
             _Cluster(bbox=merged, color=color, angle=angle, paths=group_paths, stroked=stroked)
         )

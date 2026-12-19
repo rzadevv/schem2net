@@ -242,3 +242,44 @@ def test_read_outlined_recovers_stroked_text_and_consumes_paths():
     assert any("R12" in t.text for t in texts)
     assert all(t.color == teal and t.seq == 10 for t in texts)
     assert consumed == {1, 2, 3, 4, 5}
+
+
+def test_single_tall_filled_glyph_is_not_rotated():
+    navy = (0, 0, 128)
+    one = Path(
+        1,
+        [[(10.0, 10.0), (10.7, 10.0), (10.7, 12.3), (10.0, 12.3), (10.0, 10.0)]],
+        0.0,
+        None,
+        navy,
+        seq=1,
+    )
+    clusters = ocr.outlined_clusters(Page(1, 50, 50, paths=[one]))
+    assert len(clusters) == 1
+    assert clusters[0][2] == 0.0
+
+
+def test_stacked_horizontal_pin_numbers_stay_separate_clusters():
+    black = (0, 0, 0)
+    paths = [
+        Path(
+            i + 1,
+            [
+                [
+                    (10.0, 10.0 + i * 2.54),
+                    (10.8, 10.0 + i * 2.54),
+                    (10.8, 11.4 + i * 2.54),
+                    (10.0, 11.4 + i * 2.54),
+                    (10.0, 10.0 + i * 2.54),
+                ]
+            ],
+            0.0,
+            None,
+            black,
+            seq=i + 1,
+        )
+        for i in range(4)
+    ]
+    clusters = ocr.outlined_clusters(Page(1, 50, 50, paths=paths))
+    assert len(clusters) == 4
+    assert all(angle == 0.0 for _, _, angle in clusters)

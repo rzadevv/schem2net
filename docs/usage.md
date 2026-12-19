@@ -33,8 +33,10 @@ constructor applies the same checks. A region always reads the drawing rather
 than a carried netlist. Cropping requires a PDF input; crop the PDF before saving
 JSON. Empty or malformed `--region` values are refused with exit code 2.
 `--no-pdf` omits background page images from the HTML report. `--ocr` runs system
-`tesseract` on raster pages and tight crops of outlined-font text clusters when
-available (emitting an `ocr_unavailable` warning if `tesseract` is missing).
+`tesseract` on raster pages and on batched contact sheets of rasterized
+outlined-font (filled or stroked) glyph clusters when available (emitting an
+`ocr_unavailable` warning if `tesseract` is missing). Generators with their own
+native stroke-font decoder (Eagle) keep using that decoder instead of OCR.
 
 JSON uses schema `schem2net/ir@0.1`: source information, components, pins, nets,
 connection evidence and issues. A pin with an unread number keeps a placeholder
