@@ -137,6 +137,7 @@ def _extract_stressed(
     *,
     embedded: bool,
     learned_dir: Path | None,
+    ocr: bool = False,
 ) -> pipeline.Design:
     profile.use_learned(learned_dir)
     if mode == "S3_outlined":
@@ -144,7 +145,7 @@ def _extract_stressed(
             outlined = Path(tmp) / "outlined.pdf"
             if not _outline_pdf(pdf_file, outlined):
                 raise RuntimeError("ghostscript unavailable or failed to outline PDF")
-            return pipeline.extract(outlined, embedded=embedded)
+            return pipeline.extract(outlined, embedded=embedded, ocr=ocr)
     orig_read = pdf.read
 
     def patched_read(file, *, page_seconds=pdf.PAGE_SECONDS) -> Document:
@@ -153,7 +154,7 @@ def _extract_stressed(
 
     pdf.read = patched_read
     try:
-        return pipeline.extract(pdf_file, embedded=embedded)
+        return pipeline.extract(pdf_file, embedded=embedded, ocr=ocr)
     finally:
         pdf.read = orig_read
 
@@ -167,6 +168,7 @@ def run_stress(
     learned_dir: Path | None = None,
     extractor: Callable | None = None,
     seed: int = 0,
+    ocr: bool = False,
     on_row: Callable[[str, str, Counts, int], None] | None = None,
 ) -> list[tuple[str, str, Counts, int]]:
     """Run selected stress modes on a fixed dev sample of each corpus."""
@@ -190,6 +192,7 @@ def run_stress(
                         mode,
                         embedded=embedded,
                         learned_dir=learned_dir,
+                        ocr=ocr,
                     )
                 except RuntimeError:
                     skipped += 1
@@ -208,6 +211,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--modes", nargs="+", default=list(MODES))
     parser.add_argument("--sample", type=int, default=3)
     parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--ocr", action="store_true")
     parser.add_argument("--learned", type=Path, default=None)
     parser.add_argument("--bench-dir", type=Path, default=Path("bench"))
     args = parser.parse_args(argv)
@@ -231,6 +235,7 @@ def main(argv: list[str] | None = None) -> int:
         sample=args.sample,
         learned_dir=args.learned,
         seed=args.seed,
+        ocr=args.ocr,
         on_row=_show,
     )
     return 0

@@ -8,6 +8,8 @@ REFDES = re.compile(r"^([A-Za-z][A-Za-z_+\-$]*?)(\d+)([A-Z]|G\$?\d+|\.[1-9])?$")
 # OrCAD numbers the units of a part split over many sheets after a dash: "U4-18". Only
 # after a usual prefix, as a library name such as XR22417-48 has the same form.
 NUMBERED_UNIT = re.compile(r"^([A-Z]{1,3})(\d+)(-\d{1,2})$")
+# Some exporters insert a space between prefix and number ("TP 19", "SW 1").
+SPACED_REF = re.compile(r"^([A-Z]{1,3})\s+(\d+)([A-Z])?$")
 COMMON_PREFIXES = {
     "A", "BT", "C", "CN", "CON", "D", "DS", "F", "FB", "FD", "FID", "H", "IC", "J", "JP", "K",
     "L", "LCD", "LED", "LS", "M", "MH", "P", "Q", "R", "RN", "RV", "S", "SW", "T", "TH", "TP",
@@ -27,7 +29,13 @@ def split_ref(text: str) -> re.Match | None:
     numbered = NUMBERED_UNIT.match(text)
     if numbered and numbered.group(1) in COMMON_PREFIXES:
         return numbered
-    return REFDES.match(text)
+    match = REFDES.match(text)
+    if match:
+        return match
+    spaced = SPACED_REF.match(text.strip())
+    if spaced and spaced.group(1) in COMMON_PREFIXES:
+        return spaced
+    return None
 
 
 # A part value such as 100nF, 4.7uH, 10k or 0R, which is never a net name.

@@ -3382,3 +3382,9 @@ def test_polarized_capacitor_position_is_doubtful():
     elec.value = "100uF_ELEC"
     assert not nets._doubtful(pin, plain)
     assert nets._doubtful(pin, elec)
+
+
+def test_spaced_common_refdes():
+    assert is_common_ref("TP 19")
+    assert is_common_ref("SW 1A")
+    assert not is_common_ref("FOO 19")

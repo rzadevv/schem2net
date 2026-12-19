@@ -331,7 +331,6 @@ def _read_page(
     if (
         ocr
         and pdf_file is not None
-        and not rules.text_font
         and len(result.page.paths) >= 20
         and sum(t.visible for t in result.page.texts) < 20
     ):
@@ -362,7 +361,8 @@ def _read_page(
                     detail=f"recovered {len(recovered)} raster texts",
                 )
             )
-            kind = "vector"
+            if len(result.page.paths) >= 20:
+                kind = "vector"
     if kind != "vector":
         design.issues.append(Issue(kind=f"{kind}_page", page=result.page.number))
         return

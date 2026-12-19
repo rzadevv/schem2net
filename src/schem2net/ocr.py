@@ -21,10 +21,11 @@ from schem2net.primitives import BBox, Color, Page, Text
 MAX_RENDER_PX = 3200  # hard cap on longest rendered side in pixels
 TARGET_DPI = 250.0  # nominal render density before capping at MAX_RENDER_PX
 OUTLINE_MAX_SIDE = 6.0  # mm; filled glyph outlines taller/wider than this are graphics
-CLUSTER_GAP_X = 2.0  # mm; horizontal gap joining glyphs into one word/line crop
-CLUSTER_GAP_Y = 0.8  # mm; vertical tolerance joining glyphs on one baseline
+DOT_MAX_SIDE = 0.35  # mm; filled dots smaller than this are junction/pin marks, not glyphs
+CLUSTER_GAP_X = 1.8  # mm; horizontal gap joining glyphs into one word/line crop
+CLUSTER_GAP_Y = 0.6  # mm; vertical tolerance joining glyphs on one baseline
 CROP_PAD_MM = 0.8  # mm padding around each OCR crop
-MAX_CLUSTERS = 250  # safeguard against pathological pages with thousands of dots
+MAX_CLUSTERS = 800  # safeguard against pathological pages with thousands of dots
 BLACK: Color = (0, 0, 0)
 
 
@@ -33,15 +34,21 @@ def available() -> bool:
     return shutil.which("tesseract") is not None
 
 
-def outlined_clusters(page: Page) -> list[tuple[BBox, Color]]:
-    """Group small filled non-wire paths into line/word bounding-box clusters."""
+def outlined_clusters(page: Page) -> list[tuple[BBox, Color, float]]:
+    """Group small filled non-wire paths into horizontal or vertical word/line clusters.
+
+    Returns ``(bbox, color, angle)`` tuples where ``angle`` is ``90.0`` for tall
+    vertical text runs and ``0.0`` otherwise.
+    """
     glyphs: list[tuple[BBox, Color]] = []
     for path in page.paths:
         if not path.fill:
             continue
         x0, y0, x1, y1 = path.bbox
         w, h = x1 - x0, y1 - y0
-        if w <= 0.05 or h <= 0.05 or w > OUTLINE_MAX_SIDE or h > OUTLINE_MAX_SIDE:
+        if (w < DOT_MAX_SIDE and h < DOT_MAX_SIDE) or w > OUTLINE_MAX_SIDE or h > OUTLINE_MAX_SIDE:
+            continue
+        if w <= 0.05 or h <= 0.05:
             continue
         glyphs.append((path.bbox, path.fill))
     if not glyphs:
@@ -51,24 +58,35 @@ def outlined_clusters(page: Page) -> list[tuple[BBox, Color]]:
     for box, color in glyphs:
         by_color.setdefault(color, []).append(box)
 
-    clusters: list[tuple[BBox, Color]] = []
+    clusters: list[tuple[BBox, Color, float]] = []
     for color, boxes in by_color.items():
-        boxes.sort(key=lambda b: (round(b[1], 1), b[0]))
-        merged: list[BBox] = []
-        for box in boxes:
+        uf = geometry.UnionFind()
+        for i in range(len(boxes)):
+            uf.find(i)
+        index = geometry.GridIndex(cell=4.0, boxes=boxes)
+        pad = max(CLUSTER_GAP_X, CLUSTER_GAP_Y)
+        for i, box in enumerate(boxes):
             x0, y0, x1, y1 = box
-            for i in range(len(merged) - 1, -1, -1):
-                mx0, my0, mx1, my1 = merged[i]
-                y_overlap = min(y1, my1) - max(y0, my0)
-                if y_overlap < -CLUSTER_GAP_Y:
+            for j in index.within(geometry.grown(box, pad)):
+                if j <= i:
                     continue
-                x_gap = max(x0 - mx1, mx0 - x1, 0.0)
-                if x_gap <= CLUSTER_GAP_X:
-                    merged[i] = geometry.union_bbox(merged[i], box)
-                    break
-            else:
-                merged.append(box)
-        clusters.extend((box, color) for box in merged)
+                ox0, oy0, ox1, oy1 = boxes[j]
+                y_overlap = min(y1, oy1) - max(y0, oy0)
+                x_gap = max(x0 - ox1, ox0 - x1, 0.0)
+                x_overlap = min(x1, ox1) - max(x0, ox0)
+                y_gap = max(y0 - oy1, oy0 - y1, 0.0)
+                horiz = y_overlap >= -CLUSTER_GAP_Y and x_gap <= CLUSTER_GAP_X
+                vert = x_overlap >= -CLUSTER_GAP_Y and y_gap <= CLUSTER_GAP_X
+                if horiz or vert:
+                    uf.union(i, j)
+        for group in uf.groups().values():
+            merged = boxes[group[0]]
+            for idx in group[1:]:
+                merged = geometry.union_bbox(merged, boxes[idx])
+            w = merged[2] - merged[0]
+            h = merged[3] - merged[1]
+            angle = 90.0 if h > 1.8 * w else 0.0
+            clusters.append((merged, color, angle))
     return clusters[:MAX_CLUSTERS]
 
 
@@ -81,6 +99,7 @@ def parse_tsv(
     next_id: int,
     next_seq: int,
     min_conf: float = 40.0,
+    angle: float = 0.0,
 ) -> list[Text]:
     """Parse ``tesseract`` TSV output into ``Text`` primitives in page mm coordinates."""
     if px_per_mm <= 0:
@@ -129,7 +148,7 @@ def parse_tsv(
                 text=word,
                 bbox=(x0, y0, x1, y1),
                 size=size,
-                angle=0.0,
+                angle=angle,
                 color=color,
                 seq=next_seq + len(out),
                 visible=True,
@@ -217,7 +236,7 @@ def read_outlined_texts(pdf_file: Path, page: Page, *, min_conf: float = 40.0) -
     img_h, img_w = grey.shape
     next_id, next_seq = _next_ids(page)
     out: list[Text] = []
-    for box, color in clusters:
+    for box, color, angle in clusters:
         px0 = max(0, int((box[0] - CROP_PAD_MM) * px_per_mm))
         py0 = max(0, int((box[1] - CROP_PAD_MM) * px_per_mm))
         px1 = min(img_w, int(np.ceil((box[2] + CROP_PAD_MM) * px_per_mm)))
@@ -225,6 +244,8 @@ def read_outlined_texts(pdf_file: Path, page: Page, *, min_conf: float = 40.0) -
         if px1 - px0 < 4 or py1 - py0 < 4:
             continue
         crop = grey[py0:py1, px0:px1]
+        if angle == 90.0:
+            crop = np.ascontiguousarray(np.rot90(crop, k=-1))
         tsv = _run_tesseract(crop, psm=7)
         found = parse_tsv(
             tsv,
@@ -234,6 +255,29 @@ def read_outlined_texts(pdf_file: Path, page: Page, *, min_conf: float = 40.0) -
             next_id=next_id + len(out),
             next_seq=next_seq + len(out),
             min_conf=min_conf,
+            angle=angle,
         )
+        if angle == 90.0 and found:
+            ox, oy = px0 / px_per_mm, py0 / px_per_mm
+            crop_h_mm = (py1 - py0) / px_per_mm
+            mapped = []
+            for t in found:
+                # Undo 90-degree clockwise rotation inside the crop box.
+                rx0, ry0, rx1, ry1 = t.bbox[0] - ox, t.bbox[1] - oy, t.bbox[2] - ox, t.bbox[3] - oy
+                bx0, bx1 = ox + ry0, ox + ry1
+                by0, by1 = oy + (crop_h_mm - rx1), oy + (crop_h_mm - rx0)
+                mapped.append(
+                    Text(
+                        id=t.id,
+                        text=t.text,
+                        bbox=(bx0, by0, bx1, by1),
+                        size=t.size,
+                        angle=90.0,
+                        color=t.color,
+                        seq=t.seq,
+                        visible=True,
+                    )
+                )
+            found = mapped
         out.extend(found)
     return out

@@ -35,13 +35,14 @@ def test_parse_tsv_converts_pixels_to_mm_and_filters_confidence():
     assert t.bbox == pytest.approx((6.0, 12.0, 9.0, 13.5))
 
 
-def test_outlined_clusters_groups_small_filled_glyphs_by_color():
+def test_outlined_clusters_groups_horizontal_vertical_and_ignores_dots():
     navy = (0, 0, 128)
     page = Page(
         1,
         100,
         100,
         paths=[
+            # Horizontal word glyphs
             Path(1, [[(10, 10), (11, 10), (11, 12), (10, 12), (10, 10)]], 0, None, navy, seq=1),
             Path(
                 2,
@@ -51,15 +52,51 @@ def test_outlined_clusters_groups_small_filled_glyphs_by_color():
                 navy,
                 seq=2,
             ),
+            # Vertical word glyphs
+            Path(
+                3,
+                [[(30, 10), (31, 10), (31, 11.2), (30, 11.2), (30, 10)]],
+                0,
+                None,
+                navy,
+                seq=3,
+            ),
+            Path(
+                4,
+                [[(30, 11.6), (31, 11.6), (31, 12.8), (30, 12.8), (30, 11.6)]],
+                0,
+                None,
+                navy,
+                seq=4,
+            ),
+            Path(
+                5,
+                [[(30, 13.2), (31, 13.2), (31, 14.4), (30, 14.4), (30, 13.2)]],
+                0,
+                None,
+                navy,
+                seq=5,
+            ),
+            # Tiny junction dot: must be ignored.
+            Path(
+                6,
+                [[(20, 20), (20.2, 20), (20.2, 20.2), (20, 20.2), (20, 20)]],
+                0,
+                None,
+                navy,
+                seq=6,
+            ),
             # Too large: graphic fill, not a glyph.
-            Path(3, [[(50, 50), (70, 50), (70, 70), (50, 70), (50, 50)]], 0, None, navy, seq=3),
+            Path(7, [[(50, 50), (70, 50), (70, 70), (50, 70), (50, 50)]], 0, None, navy, seq=7),
         ],
     )
     clusters = ocr.outlined_clusters(page)
-    assert len(clusters) == 1
-    box, color = clusters[0]
-    assert color == navy
-    assert box == pytest.approx((10.0, 10.0, 12.4, 12.0))
+    assert len(clusters) == 2
+    by_angle = {angle: (box, color) for box, color, angle in clusters}
+    assert 0.0 in by_angle and 90.0 in by_angle
+    assert by_angle[0.0][1] == navy
+    assert by_angle[0.0][0] == pytest.approx((10.0, 10.0, 12.4, 12.0))
+    assert by_angle[90.0][0] == pytest.approx((30.0, 10.0, 31.0, 14.4))
 
 
 def test_missing_tesseract_returns_empty_and_warns(monkeypatch, tmp_path):
