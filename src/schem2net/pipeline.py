@@ -379,12 +379,36 @@ def _read_page(
     if (
         ocr
         and pdf_file is not None
+        and not rules.text_font
         and len(result.page.paths) >= 20
         and sum(t.visible for t in result.page.texts) < 20
     ):
-        recovered = ocr_reader.read_outlined_texts(pdf_file, result.page)
+        text_colors = set().union(
+            *(
+                rules.colors.get(k, ())
+                for k in (
+                    "field",
+                    "pin_number",
+                    "local_label",
+                    "global_label",
+                    "hier_label",
+                    "note",
+                )
+            )
+        )
+        skip_colors = frozenset(
+            (rules.colors.get("wire", frozenset()) | rules.colors.get("bus", frozenset()))
+            - text_colors
+        )
+        symbol_colors = frozenset(rules.colors.get("symbol", frozenset()))
+        recovered, consumed = ocr_reader.read_outlined(
+            result.page, skip_colors=skip_colors, symbol_colors=symbol_colors
+        )
         if recovered:
-            result.page = replace(result.page, texts=[*result.page.texts, *recovered])
+            kept_paths = [p for p in result.page.paths if p.id not in consumed]
+            result.page = replace(
+                result.page, paths=kept_paths, texts=[*result.page.texts, *recovered]
+            )
             design.issues.append(
                 Issue(
                     kind="ocr_page",

@@ -152,3 +152,93 @@ def test_read_page_text_runs_end_to_end_on_synthetic_pdf(tmp_path):
 
     texts = ocr.read_page_text(pdf_file, Page(1, 88.2, 63.5))
     assert any("R10" in t.text for t in texts)
+
+
+def test_stroked_glyph_clusters_ignore_wire_touching_and_rects():
+    teal = (0, 100, 100)
+    page = Page(
+        1,
+        100,
+        100,
+        paths=[
+            # Long wire ending at (50, 50)
+            Path(1, [[(30, 50), (50, 50)]], 0.15, (0, 150, 0), None, seq=1),
+            # Small stroked segment touching wire endpoint (50, 50) -> ignored
+            Path(2, [[(50, 50), (51, 51), (52, 50)]], 0.15, teal, None, seq=2),
+            # Small closed axis-aligned rectangle -> ignored
+            Path(3, [[(70, 70), (72, 70), (72, 72), (70, 72), (70, 70)]], 0.15, teal, None, seq=3),
+            # Stroked multi-segment glyph ("R" + "1") far from wires -> kept & clustered
+            Path(4, [[(10, 10), (10, 12), (11, 12), (11, 11), (10, 11)]], 0.15, teal, None, seq=4),
+            Path(5, [[(10.5, 11), (11.1, 12)]], 0.15, teal, None, seq=5),
+            Path(6, [[(11.6, 10), (11.6, 12)]], 0.15, teal, None, seq=6),
+        ],
+    )
+    clusters = ocr._glyph_clusters(page, skip_colors=frozenset({(0, 150, 0)}))
+    assert len(clusters) == 1
+    assert clusters[0].stroked
+    assert clusters[0].color == teal
+    assert {p.id for p in clusters[0].paths} == {4, 5, 6}
+
+
+def test_rasterize_cluster_draws_filled_hole_and_strokes():
+    navy = (0, 0, 128)
+    hollow = Path(
+        1,
+        [
+            [(10.0, 10.0), (12.0, 10.0), (12.0, 12.0), (10.0, 12.0), (10.0, 10.0)],
+            [(10.6, 10.6), (11.4, 10.6), (11.4, 11.4), (10.6, 11.4), (10.6, 10.6)],
+        ],
+        0.0,
+        None,
+        navy,
+        seq=1,
+    )
+    cluster = ocr._Cluster(bbox=hollow.bbox, color=navy, angle=0.0, paths=[hollow], stroked=False)
+    img, _, _ = ocr._rasterize_cluster(cluster)
+    h, w = img.shape
+    # Center of hollow square stays white (even-odd hole), border is dark.
+    assert img[h // 2, w // 2] == 255
+    assert img[h // 2, ocr.TILE_PAD_PX + 2] == 0
+
+    stroke = Path(2, [[(10.0, 10.0), (12.0, 12.0)]], 0.2, navy, None, seq=2)
+    s_cluster = ocr._Cluster(bbox=stroke.bbox, color=navy, angle=0.0, paths=[stroke], stroked=True)
+    s_img, _, _ = ocr._rasterize_cluster(s_cluster)
+    assert (s_img == 0).sum() > 20
+
+
+@pytest.mark.skipif(not ocr.available(), reason="tesseract not installed")
+def test_read_outlined_recovers_stroked_text_and_consumes_paths():
+    teal = (0, 100, 100)
+    # Vector stroke paths spelling "R12" in mm (2.0 mm tall).
+    strokes = [
+        # R
+        [
+            (10.0, 12.0),
+            (10.0, 10.0),
+            (10.9, 10.0),
+            (11.2, 10.3),
+            (11.2, 10.7),
+            (10.9, 11.0),
+            (10.0, 11.0),
+        ],
+        [(10.6, 11.0), (11.2, 12.0)],
+        # 1
+        [(11.9, 10.4), (12.3, 10.0), (12.3, 12.0)],
+        [(11.9, 12.0), (12.7, 12.0)],
+        # 2
+        [
+            (13.3, 10.4),
+            (13.6, 10.0),
+            (14.2, 10.0),
+            (14.5, 10.4),
+            (14.5, 10.8),
+            (13.3, 12.0),
+            (14.5, 12.0),
+        ],
+    ]
+    paths = [Path(i + 1, [pts], 0.18, teal, None, seq=10 + i) for i, pts in enumerate(strokes)]
+    page = Page(1, 50, 50, paths=paths)
+    texts, consumed = ocr.read_outlined(page)
+    assert any("R12" in t.text for t in texts)
+    assert all(t.color == teal and t.seq == 10 for t in texts)
+    assert consumed == {1, 2, 3, 4, 5}
