@@ -283,3 +283,20 @@ def test_stacked_horizontal_pin_numbers_stay_separate_clusters():
     clusters = ocr.outlined_clusters(Page(1, 50, 50, paths=paths))
     assert len(clusters) == 4
     assert all(angle == 0.0 for _, _, angle in clusters)
+
+
+def test_pack_strips_places_one_tile_per_row():
+    import numpy as np
+
+    navy = (0, 0, 128)
+    p = Path(1, [[(0.0, 0.0), (1.0, 1.0)]], 0.0, None, navy, seq=1)
+    c = ocr._Cluster(bbox=p.bbox, color=navy, angle=0.0, paths=[p], stroked=False)
+    tall = np.full((1200, 60), 255, dtype=np.uint8)
+    tiles = [(tall, c, 20.0, 14) for _ in range(3)]
+    strips = ocr._pack_strips(tiles)
+    # 2 tiles fit in SHEET_MAX_H (2800); the 3rd spills into a second strip.
+    assert len(strips) == 2
+    _, placed0 = strips[0]
+    assert len(placed0) == 2
+    assert placed0[0][3] < placed0[1][1]  # non-overlapping vertical rows
+    assert len(strips[1][1]) == 1

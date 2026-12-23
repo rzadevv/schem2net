@@ -38,6 +38,8 @@ TILE_PAD_PX = 14  # px white margin around each rasterized glyph cluster
 SHEET_MAX_W = 2040  # px max contact-sheet width
 SHEET_MAX_H = 2800  # px max contact-sheet height
 SHEET_GAP_PX = 40  # px spacing between tiles on a contact sheet
+STRIP_GAP_PX = 20  # px vertical spacing between tiles on a second-pass strip
+MAX_RETRY_CLUSTERS = 200  # cap on unmatched clusters retried with --psm 6
 MAX_TILE_DIM = 1600  # px hard cap on a single rasterized cluster tile
 CROP_PAD_MM = 0.8  # mm padding around each OCR crop
 MAX_CLUSTERS = 3000  # safeguard against pathological pages with thousands of dots
@@ -494,6 +496,117 @@ def _pack_sheets(
     return sheets
 
 
+def _pack_strips(
+    tiles: list[tuple[np.ndarray, _Cluster, float, int]],
+) -> list[tuple[np.ndarray, list[tuple[int, int, int, int, _Cluster, float, int, float]]]]:
+    """Pack one tile per vertical row into strips bounded by ``SHEET_MAX_H``."""
+    strips: list[
+        tuple[np.ndarray, list[tuple[int, int, int, int, _Cluster, float, int, float]]]
+    ] = []
+    cur: list[tuple[np.ndarray, _Cluster, float, int]] = []
+    cur_h = STRIP_GAP_PX
+    cur_w = STRIP_GAP_PX * 2
+
+    def flush() -> None:
+        if not cur:
+            return
+        strip = np.full((cur_h, cur_w), 255, dtype=np.uint8)
+        placed = []
+        y = STRIP_GAP_PX
+        for tile, cluster, scale, pad in cur:
+            th, tw = tile.shape
+            x = STRIP_GAP_PX
+            strip[y : y + th, x : x + tw] = tile
+            orig_h_mm = (tw / scale) if cluster.angle == 90.0 else (th / scale)
+            placed.append((x, y, x + tw, y + th, cluster, scale, pad, orig_h_mm))
+            y += th + STRIP_GAP_PX
+        strips.append((strip, placed))
+        cur.clear()
+
+    for tile, cluster, scale, pad in tiles:
+        th, tw = tile.shape
+        if cur and cur_h + th + STRIP_GAP_PX > SHEET_MAX_H:
+            flush()
+            cur_h = STRIP_GAP_PX
+            cur_w = STRIP_GAP_PX * 2
+        cur.append((tile, cluster, scale, pad))
+        cur_h += th + STRIP_GAP_PX
+        cur_w = max(cur_w, tw + STRIP_GAP_PX * 2)
+
+    flush()
+    return strips
+
+
+def _decode_sheet(
+    sheet: np.ndarray,
+    placed: list[tuple[int, int, int, int, _Cluster, float, int, float]],
+    *,
+    psm: int,
+    min_conf: float,
+    symbol_colors: frozenset[Color],
+    next_id: int,
+) -> tuple[list[Text], set[int]]:
+    """Run ``tesseract`` on one sheet/strip and map recovered words back to page mm."""
+    tsv = _run_tesseract(sheet, psm=psm)
+    words = _parse_tsv_words(tsv, min_conf)
+    if not words:
+        return [], set()
+    matched: dict[int, list[tuple[str, BBox, float]]] = {}
+    for word, left, top, width, height in words:
+        cx = left + width * 0.5
+        cy = top + height * 0.5
+        for idx, (tx0, ty0, tx1, ty1, cluster, scale, pad, orig_h_mm) in enumerate(placed):
+            if tx0 <= cx <= tx1 and ty0 <= cy <= ty1:
+                rx0 = (left - tx0) / scale
+                ry0 = (top - ty0) / scale
+                rx1 = rx0 + width / scale
+                ry1 = ry0 + height / scale
+                pad_mm = pad / scale
+                ox, oy = cluster.bbox[0], cluster.bbox[1]
+                if cluster.angle == 90.0:
+                    bx0 = ox + ry0 - pad_mm
+                    bx1 = ox + ry1 - pad_mm
+                    by0 = oy + (orig_h_mm - rx1) - pad_mm
+                    by1 = oy + (orig_h_mm - rx0) - pad_mm
+                else:
+                    bx0 = ox + rx0 - pad_mm
+                    by0 = oy + ry0 - pad_mm
+                    bx1 = ox + rx1 - pad_mm
+                    by1 = oy + ry1 - pad_mm
+                size = max(height / scale, 0.5)
+                matched.setdefault(idx, []).append((word, (bx0, by0, bx1, by1), size))
+                break
+
+    out: list[Text] = []
+    consumed: set[int] = set()
+    for idx, entries in matched.items():
+        cluster = placed[idx][4]
+        if not any(any(ch.isalnum() for ch in w) for w, _, _ in entries):
+            continue
+        if (
+            cluster.stroked
+            and cluster.color in symbol_colors
+            and not any(len(w) >= 2 or w.isdigit() for w, _, _ in entries)
+        ):
+            continue
+        seq = min(p.seq for p in cluster.paths)
+        for word, bbox, size in entries:
+            out.append(
+                Text(
+                    id=next_id + len(out),
+                    text=word,
+                    bbox=bbox,
+                    size=size,
+                    angle=cluster.angle,
+                    color=cluster.color,
+                    seq=seq,
+                    visible=True,
+                )
+            )
+        consumed.update(p.id for p in cluster.paths)
+    return out, consumed
+
+
 def read_outlined(
     page: Page,
     *,
@@ -501,10 +614,11 @@ def read_outlined(
     skip_colors: frozenset[Color] = frozenset(),
     symbol_colors: frozenset[Color] = frozenset(),
 ) -> tuple[list[Text], set[int]]:
-    """OCR filled and stroked vector-glyph clusters via contact-sheet batching.
+    """OCR filled and stroked vector-glyph clusters via two-pass contact-sheet batching.
 
-    Returns ``(texts, consumed_path_ids)`` where ``consumed_path_ids`` holds the
-    IDs of vector paths belonging to clusters from which text was recovered.
+    Pass 1 packs tiles onto 2D contact sheets (``--psm 11``). Pass 2 retries unmatched
+    clusters one tile per row on single-column strips (``--psm 6``) to recover short
+    or single-glyph labels without cross-tile merges. Returns ``(texts, consumed_path_ids)``.
     """
     if not available():
         return [], set()
@@ -515,69 +629,38 @@ def read_outlined(
     tiles = [(*_rasterize_cluster(c), c) for c in clusters]
     # Reorder tuple to (img, cluster, scale, pad).
     packed_tiles = [(img, c, scale, pad) for img, scale, pad, c in tiles]
-    sheets = _pack_sheets(packed_tiles)
 
     next_id, _ = _next_ids(page)
     out: list[Text] = []
     consumed: set[int] = set()
 
-    for sheet, placed in sheets:
-        tsv = _run_tesseract(sheet, psm=11)
-        words = _parse_tsv_words(tsv, min_conf)
-        if not words:
-            continue
-        matched: dict[int, list[tuple[str, BBox, float]]] = {}
-        for word, left, top, width, height in words:
-            cx = left + width * 0.5
-            cy = top + height * 0.5
-            for idx, (tx0, ty0, tx1, ty1, cluster, scale, pad, orig_h_mm) in enumerate(placed):
-                if tx0 <= cx <= tx1 and ty0 <= cy <= ty1:
-                    rx0 = (left - tx0) / scale
-                    ry0 = (top - ty0) / scale
-                    rx1 = rx0 + width / scale
-                    ry1 = ry0 + height / scale
-                    pad_mm = pad / scale
-                    ox, oy = cluster.bbox[0], cluster.bbox[1]
-                    if cluster.angle == 90.0:
-                        # Undo 90-degree clockwise rotation inside the padded tile.
-                        bx0 = ox + ry0 - pad_mm
-                        bx1 = ox + ry1 - pad_mm
-                        by0 = oy + (orig_h_mm - rx1) - pad_mm
-                        by1 = oy + (orig_h_mm - rx0) - pad_mm
-                    else:
-                        bx0 = ox + rx0 - pad_mm
-                        by0 = oy + ry0 - pad_mm
-                        bx1 = ox + rx1 - pad_mm
-                        by1 = oy + ry1 - pad_mm
-                    size = max(height / scale, 0.5)
-                    matched.setdefault(idx, []).append((word, (bx0, by0, bx1, by1), size))
-                    break
+    for sheet, placed in _pack_sheets(packed_tiles):
+        found, used = _decode_sheet(
+            sheet,
+            placed,
+            psm=11,
+            min_conf=min_conf,
+            symbol_colors=symbol_colors,
+            next_id=next_id + len(out),
+        )
+        out.extend(found)
+        consumed.update(used)
 
-        for idx, entries in matched.items():
-            cluster = placed[idx][4]
-            if not any(any(ch.isalnum() for ch in w) for w, _, _ in entries):
-                continue
-            if (
-                cluster.stroked
-                and cluster.color in symbol_colors
-                and not any(len(w) >= 2 or w.isdigit() for w, _, _ in entries)
-            ):
-                continue
-            seq = min(p.seq for p in cluster.paths)
-            for word, bbox, size in entries:
-                out.append(
-                    Text(
-                        id=next_id + len(out),
-                        text=word,
-                        bbox=bbox,
-                        size=size,
-                        angle=cluster.angle,
-                        color=cluster.color,
-                        seq=seq,
-                        visible=True,
-                    )
-                )
-            consumed.update(p.id for p in cluster.paths)
+    unmatched = [t for t in packed_tiles if not any(p.id in consumed for p in t[1].paths)][
+        :MAX_RETRY_CLUSTERS
+    ]
+    if unmatched:
+        for strip, placed in _pack_strips(unmatched):
+            found, used = _decode_sheet(
+                strip,
+                placed,
+                psm=6,
+                min_conf=min_conf,
+                symbol_colors=symbol_colors,
+                next_id=next_id + len(out),
+            )
+            out.extend(found)
+            consumed.update(used)
 
     return out, consumed
 
