@@ -41,7 +41,9 @@ plate, section border or diode lead can look like a wire but has a different rol
 OrCAD. Profiles describe colours, order, label scope, scaling and pin placement;
 unknown keys fail validation. Where designers recolour nets and bodies (Altium, EasyEDA),
 the page's own colours are learned from the lines that meet pins. Export/print styles
-may lose colour or generator metadata, so `roles` uses learned path/text features to
+may lose colour or generator metadata. A greyscale print still tells the generator's
+colours apart, each by the grey it prints as, and they are worked out from that; for one
+in black alone `roles` uses learned path/text features to
 infer those roles. Unknown
 profiles are tried as alternatives and the selected guess is reported. This is a
 heuristic choice, not an accuracy certificate.

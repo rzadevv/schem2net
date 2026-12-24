@@ -87,3 +87,24 @@ def test_palette_recolour_maps_dark_theme_kicad_channels():
     assert KICAD.is_("symbol", mapped.paths[3].stroke)
     assert KICAD.is_("field", mapped.texts[0].color)
     assert KICAD.is_("local_label", mapped.texts[2].color)
+
+
+def test_a_greyscale_print_gets_its_generators_colours_back():
+    """Altium's navy wires print as 14, its blue bodies as 28, its maroon labels as 38."""
+
+    def page(wire, body, label):
+        paths = [
+            Path(1, [[(0, 0), (10, 0)]], 0.2, wire, None, seq=1),
+            Path(2, [[(10, 0), (12, 0)]], 0.2, (0, 0, 0), None, seq=2),
+            Path(3, [[(12, -2), (16, -2), (16, 2), (12, 2)]], 0.2, body, None, seq=3),
+        ]
+        return Page(1, 50, 50, paths=paths, texts=[Text(1, "SDA", (2, -2, 5, 0), 1.2, 0, label, 4)])
+
+    colours = ((0, 0, 128), (0, 0, 255), (128, 0, 0))
+    greys = ((14, 14, 14), (28, 28, 28), (38, 38, 38))
+    back = palette.ungreyed(page(*greys), ALTIUM)
+    assert [p.stroke for p in back.paths] == [colours[0], (0, 0, 0), colours[1]]
+    assert back.texts[0].color == colours[2]
+    # Greys of other colours, and a page all in one ink, say nothing.
+    assert palette.ungreyed(page((90, 90, 90), (30, 30, 30), (140, 140, 140)), ALTIUM) is None
+    assert palette.ungreyed(page((14, 14, 14), (14, 14, 14), (14, 14, 14)), ALTIUM) is None

@@ -2529,6 +2529,76 @@ def test_a_part_named_by_function_takes_the_word_likelier_to_name_it():
     assert connector.ref == "HDMI-SWM-19"
 
 
+@pytest.mark.parametrize(
+    ("generator", "color", "named"),
+    [
+        ("altium", (0, 0, 128), "HV+_CON"),
+        ("easyeda", (0, 0, 128), "HV+_CON"),
+        ("easyeda", (255, 0, 0), None),  # names have a colour of their own there
+    ],
+)
+def test_a_part_left_without_a_name_takes_the_word_beside_it(generator, color, named):
+    """However little the model thinks of it, where nothing else names the part."""
+    pins = [symbols.Pin(k, ((10, 10 + k), (8, 10 + k)), str(k + 1)) for k in range(4)]
+    part = symbols.Symbol([], (8, 9.5, 14, 14), pins, body=(10, 9.5, 14, 14))
+    name = Text(0, "HV+_CON", (10, 7.8, 16, 9.1), 1.3, 0.0, color, 1)
+    rules, likely = profile.load(generator), {id(name): 0.0002}
+    fields._assign_refs([part], fields._Texts([name]), None, rules, set(), set(), likely)
+    assert part.ref == named
+
+
+@pytest.mark.parametrize(
+    ("word", "color", "is_power"),
+    [
+        ("SW1SEL", (0, 0, 128), False),  # a one-pin part's name, in the designators' navy
+        ("SW1SEL", (255, 0, 0), True),
+        ("A15", (255, 0, 0), True),
+        *((word, (0, 0, 128), True) for word in ("GND", "AGND", "3V3", "+5V", "VBAT", "VCC")),
+        *((word, (0, 0, 128), True) for word in ("AVDD", "VIN1", "+3.3VA", "+BATT", "P3V3", "V33")),
+        ("TUNE_POT", (0, 0, 128), False),
+        ("VD1", (0, 0, 128), False),
+    ],
+)
+def test_a_name_in_the_designators_colour_is_a_power_signs_only_if_a_supplys(word, color, is_power):
+    text = Text(0, word, (0, 0, 8, 1.3), 1.3, 0.0, color, 1)
+    assert fields._is_power_name(text, profile.load("easyeda")) == is_power
+
+
+@pytest.mark.parametrize(
+    ("words", "odds"),
+    [
+        (["MT41K256M16"], 1e-6),  # a part number, by the model
+        (["ESMIT-4180/C", "ESMIT-4180/C"], 0.001),  # two parts' value, so neither's name
+    ],
+)
+def test_a_part_without_a_name_does_not_take_a_part_number(words, odds):
+    pins = [symbols.Pin(k, ((10, 10 + k), (8, 10 + k)), str(k + 1)) for k in range(4)]
+    part = symbols.Symbol([], (8, 9.5, 14, 14), pins, body=(10, 9.5, 14, 14))
+    texts = [
+        Text(k, w, (10, 7.8 + 80 * k, 16, 9.1 + 80 * k), 1.3, 0.0, (0, 0, 128), k)
+        for k, w in enumerate(words)
+    ]
+    likely = dict.fromkeys(map(id, texts), odds)
+    rules = profile.load("altium")
+    fields._assign_refs([part], fields._Texts(texts), None, rules, set(), set(), likely)
+    assert part.ref is None
+
+
+def test_a_word_that_is_the_parts_value_too_does_not_name_it():
+    """A module's caption repeats its value, HC-06, inside its outline: it is U6."""
+    pins = [symbols.Pin(k, ((10 + k, 14), (10 + k, 18)), str(k + 1)) for k in range(4)]
+    part = symbols.Symbol([], (8, 9.5, 16, 18), pins, body=(8, 9.5, 16, 14))
+    navy = (0, 0, 128)
+    value = Text(0, "HC-06", (9, 7.4, 15, 8.7), 1.3, 0.0, navy, 1)
+    name = Text(1, "U6", (9, 5.2, 12, 6.5), 1.3, 0.0, navy, 2)
+    caption = Text(2, "HC-06", (9, 10, 15, 11.3), 1.3, 0.0, navy, 9)
+    texts = [value, name, caption]
+    likely = {id(value): 0.02, id(name): 1.0, id(caption): 0.82}
+    rules = profile.load("easyeda")
+    fields._assign_refs([part], fields._Texts(texts), None, rules, {id(value)}, set(), likely)
+    assert part.ref == "U6"
+
+
 def test_rows_of_anchored_labels_closer_than_a_name_is_high_each_keep_their_own():
     """GND's text lies nearer the dot above it than its own, as the rows sit close: the
     dots and names are paired as a whole, so 3V3 is not left without its dot."""

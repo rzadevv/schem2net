@@ -65,6 +65,7 @@ UNUSUAL_FORM_COST = 1.0  # mm; a name of no usual form gives way at the same dis
 WORD_FLOOR = 0.1  # the model's belief below which a word of no usual form names no part
 AMONG_VALUES_COST = 2.5  # mm; "A20" drawn among values is likely one too
 FUNCTION_NAME_GAP = 5.0  # mm from a part to a name such as I2C or PWR
+FUNCTION_ODDS = -4  # order of magnitude of the model's odds; less likely words are part numbers
 LAYER_NEIGHBOURS = 6  # texts drawn either side of a name, among which other names are
 UNPAIRED_COST = 3 * REF_SEARCH + 1
 PIECE_GAP = 1.27  # mm between pieces of one drawn symbol; parts sit a grid step apart
@@ -83,6 +84,10 @@ MEET = 0.15  # mm between lines that meet in a symbol's drawing
 # A tolerance, voltage, power or current rating; "1A" may name a pad, "1.5A" does not.
 RATING = re.compile(r"^\d+([./]\d+)?\s*(%|[mkuμµ]?[VW])$|^\d+[./]\d+\s*[muμµ]?A$")
 SUPPLY = re.compile(r"^[+-]\d+([.,]\d+)?V\d*$|^V(CC|DD|EE|SS)\w*$")  # a supply's usual names
+# Names only a supply has, however long: 3V3, AVDD, +BATT, VIN1. VD1 and VT1 are parts.
+SUPPLY_LIKE = re.compile(
+    r"^[+-]|[+-]$|^\d|GND|V(CC|DD|EE|SS|BAT|BUS|IN|OUT)|\dV\d*$|^V(?![A-Z]{1,2}\d+$)"
+)
 BARE_VOLTAGE = re.compile(r"^[+-]\d+([.,]\d+)?$")  # +5, -12
 PAD_COUNT = re.compile(r"\*\d+$")  # Eagle writes a pin on several pads as "A6*2"
 # Pins labelled by these are known by a name, not by a pad number.
@@ -431,16 +436,15 @@ def _could_be_power(symbol: Symbol, max_size: float = POWER_MAX_SIZE) -> bool:
 
 def _is_power_name(text: Text, profile: Profile) -> bool:
     # A designator nearby means a one-pin part, such as a test point. Where designators
-    # have a colour of their own, a name in another colour, such as A15, is not one.
-    other_colour = (
-        bool(profile.colors.get("designator"))
-        and text.color is not None
-        and not profile.is_("designator", text.color)
-    )
+    # have a colour of their own, a name in another colour, such as A15, is not one, and
+    # one in theirs, such as SW1SEL, is, unless only a supply is called that.
+    names_a_part = is_common_ref(text.text)
+    if profile.colors.get("designator") and text.color is not None:
+        names_a_part = profile.is_("designator", text.color) and not SUPPLY_LIKE.search(text.text)
     return (
         _is_net_name(text.text)
         and text.text not in profile.not_power_nets
-        and (other_colour or not is_common_ref(text.text))
+        and not names_a_part
         and not is_part_value(text.text)
     )
 
@@ -731,6 +735,8 @@ def _assign_refs(
     designator, where a model was learned for the generator."""
     parts = [s for s in symbols if s.pins and not s.power]
     times = Counter(t.text for t in texts.texts)
+    # A word that is some part's value is a value wherever it stands, as in a caption.
+    value_words = {t.text for t in texts.texts if id(t) in values and not is_common_ref(t.text)}
     first_reach = profile.designator_first and runs
     candidates = []
 
@@ -813,7 +819,7 @@ def _assign_refs(
                 cost += INSIDE_BODY_COST
             if profile.names_by_layer and times[text.text] >= REPEATED:
                 cost += UNLIKELY_COST
-            if id(text) in values:
+            if id(text) in values or text.text in value_words:
                 cost += VALUE_FIRST_COST
             drawn_before = (ordered or {}).get(id(symbol))
             if drawn_before and drawn_before is not text and is_common_ref(drawn_before.text):
@@ -910,6 +916,7 @@ def _assign_refs(
             del used[old]
             texts.used.discard(old)
             used[ti] = si
+    if likely or profile.names_by_layer:
         unnamed = [p for k, p in enumerate(parts) if k not in taken]
         _name_by_function(unnamed, texts, profile, among_values, likely or {})
     return {id(parts[si]): ti for ti, si in used.items()}
@@ -923,27 +930,36 @@ def _name_by_function(
     likely: dict[int, float],
     previous_odds: dict[int, int] | None = None,
 ) -> dict[int, int]:
-    """Eagle takes any name for a part, and designers name jumpers and connectors by
+    """Editors take any name for a part, and designers name jumpers and connectors by
     what they do: I2C, PWR, LCD_CON. A part left without a designator takes an unused
     word beside it that is not one of its pin names, a value, a number or a note: the
     one the designator model finds likeliest by an order of magnitude, as HDMI is against
-    its connector's part number HDMI-SWM-19, and the nearest of those alike."""
+    its connector's part number HDMI-SWM-19, and the nearest of those alike. A word that
+    stands elsewhere too is a value."""
+    times = Counter(t.text for t in texts.texts)
     options = []
     for si, symbol in enumerate(parts):
         if len(symbol.pins) < 2:
             continue
-        for gap, ti in texts.near(symbol.body or symbol.bbox, FUNCTION_NAME_GAP):
+        near = list(texts.near(symbol.body or symbol.bbox, 2 * FUNCTION_NAME_GAP))
+        here = Counter(texts.texts[ti].text for _, ti in near)
+        for gap, ti in near:
             text = texts.texts[ti]
             word = text.text
             if (
-                not _name_like(word)
+                gap > FUNCTION_NAME_GAP
+                or here[word] < times[word]
+                or not _name_like(word)
                 or word[:1].isdigit()
+                or (profile.colors.get("designator") and not profile.is_("designator", text.color))
                 or id(text) in among_values
                 or _within_outline(symbol, text)
                 or is_pin_name(symbol, text, profile.pin_name_gap)
             ):
                 continue
             odds = round(math.log10(likely.get(id(text), 0.0) + 1e-12))
+            if likely and odds < FUNCTION_ODDS:
+                continue
             if previous_odds is not None and odds <= previous_odds[id(symbol)]:
                 continue
             options.append((-odds, gap, si, ti))

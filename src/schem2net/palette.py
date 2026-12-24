@@ -23,6 +23,36 @@ MIN_WIRE_ORTHO = 0.70
 MAX_WIRE_CLOSED = 0.25
 MIN_WIRE_LEN = 1.0  # mm; rejects tiny stroke-font glyph clusters as wires
 LABEL_WIRE_GAP = 2.0  # mm from a text box to the nearest wire segment
+LUMA = (0.30, 0.59, 0.11)  # weights of red, green and blue in the grey a colour prints as
+
+
+def ungreyed(page: Page, profile: Profile) -> Page | None:
+    """A page printed in greyscale, in its generator's colours again: each prints as a grey
+    of its own, Altium's navy as 14 and its maroon as 38. None unless the greys of the wires
+    and of another role are there."""
+    greys = {
+        c: sum(w * v for w, v in zip(LUMA, c, strict=True))
+        for colours in profile.colors.values()
+        for c in colours
+        if len(set(c)) > 1
+    }
+    inks = {ink for p in page.paths for ink in (p.stroke, p.fill) if ink and len(set(ink)) == 1}
+    back = {}
+    for ink in inks | {t.color for t in page.texts if t.color and len(set(t.color)) == 1}:
+        off, colour = min((abs(grey - ink[0]), c) for c, grey in greys.items())
+        if off <= 1:  # rounding
+            back[ink] = colour
+    drawn = {back[ink] for ink in inks if ink in back}
+    if len(drawn) < 2 or not any(profile.is_("wire", c) for c in drawn):
+        return None
+    return replace(
+        page,
+        paths=[
+            replace(p, stroke=back.get(p.stroke, p.stroke), fill=back.get(p.fill, p.fill))
+            for p in page.paths
+        ],
+        texts=[replace(t, color=back.get(t.color, t.color)) for t in page.texts],
+    )
 
 
 def _chebyshev(a: Color, b: Color) -> int:

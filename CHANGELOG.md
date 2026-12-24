@@ -6,6 +6,15 @@
   drawn. Names that touch or overlap are read apart (`LED11` and `LED12`, not
   `LED1?ED12`), letters over 3 mm keep their long strokes (`GND` on enlarged sheets),
   and letters keep their case.
+- Name a part left without a designator by the word beside it (`HV+_CON`, `ANT`) in every
+  generator's drawings, not only Eagle's.
+- Read EasyEDA parts drawn wholly in a colour their library gave them.
+- Read greyscale prints in the colours they were drawn in: each generator's colours print as
+  greys of their own, so the greys tell them apart.
+- Read Altium sheets whose designators are black like their pin texts, as Texas Instruments
+  draws them.
+- Keep a one-pin part named in the designators' colour (EasyEDA, OrCAD) from being taken for a
+  power sign, unless its name is a supply's.
 - Read more of the drawing habits found in schematics published outside the tuned
   corpora:
   - Eagle: hatched areas are filled outlines; a word drawn among net names is a net

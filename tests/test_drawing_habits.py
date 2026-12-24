@@ -263,6 +263,58 @@ def test_easyeda_nets_and_bodies_may_have_colours_of_their_own():
     assert maroon in {s.color for s in built.shapes}
 
 
+def test_parts_all_in_a_colour_of_their_own_are_parts():
+    """Capacitors in a shade their library gave them: their leads go on from wires' open
+    ends. Lines that cross a wire, or meet two joined ones, are a designer's notes, and
+    a stem on one side only is a flag's, as those of Altium's directives."""
+    ink, shade = min(EASYEDA.colors["wire"]), (133, 0, 0)
+    wires, joined, parts, notes, flags = [], [], [], [], []
+    for x in range(20, 80, 20):
+        wires += [_line((x, 5), (x, 10), 0, ink), _line((x, 18), (x, 23), 0, ink)]
+        joined += [_line((x, 23), (x + 9, 23), 0, ink), _line((x, 5), (x + 9, 5), 0, ink)]
+        parts += [_line((x, 10), (x, 13), 0, shade), _line((x, 15), (x, 18), 0, shade)]
+        parts += [_line((x - 2, y), (x + 2, y), 0, shade) for y in (13, 15)]
+        notes += [_line((x, 23), (x, 30), 0, shade), _line((x, 5), (x, 1), 0, shade)]
+        notes.append(_line((x - 5, 7), (x + 5, 7), 0, shade))
+        flags += [_line((x, 5), (x, 4), 0, shade), _line((x, 23), (x + 1, 24), 0, shade)]
+
+    def shapes(*groups):
+        paths = [replace(p, seq=k) for k, p in enumerate(sum(groups, []))]
+        return scenes.build(Page(1, 297, 210, paths=paths, texts=[]), EASYEDA).shapes
+
+    assert [s.color for s in shapes(wires, parts)] == [shade] * 12
+    assert shapes(wires, joined, notes) == []
+    assert shapes(wires, flags) == []
+
+    upper = [_line((x, 20), (x, 80), 0, ink) for x in (20, 90, 160)]
+    lower = [_line((x, 100), (x, 160), 0, ink) for x in (20, 90, 160)]
+
+    def stems(*ends):
+        return [_line((x, y), (x, inner), 0, shade) for x in (20, 90, 160) for y, inner in ends]
+
+    assert shapes(upper, lower, stems((80, 81), (100, 99)))  # the leads of parts between them
+    assert shapes(upper, lower, stems((20, 19), (160, 161))) == []  # flags at the far ends
+    assert shapes(upper, stems((20, 19), (80, 81))) == []  # and at both ends of a wire
+    assert shapes(upper, lower, stems((80, 100))) == []  # a net's own colour between two wires
+
+
+def test_designators_in_the_pin_texts_colour_are_known_by_their_number():
+    """Texas Instruments' Altium sheets have both in black. The pads of a ball grid, A4 and
+    C2, stand on their pins' lines."""
+    black, navy, altium = (0, 0, 0), (0, 0, 128), profile.load("altium")
+
+    def fields_of(r1, others, pins=()):
+        words = [("R1", r1), ("C2", others), ("C3", others), ("GPIO4", black)]
+        texts = [_text(w, 20 * k, 20, 5 * k, c) for k, (w, c) in enumerate(words)]
+        paths = [_line((x, 20.2), (x + 5, 20.2), 5 * k + 1, black) for k, x in enumerate(pins)]
+        page = Page(1, 297, 210, paths=paths, texts=texts)
+        return [t.text for t in scenes.build(page, altium).fields]
+
+    assert fields_of(navy, black) == ["R1", "C2", "C3"]
+    assert fields_of(black, navy) == ["C2", "C3"]
+    assert fields_of(navy, black, pins=(20, 40)) == ["R1"]
+
+
 def test_a_value_repeated_over_wires_is_no_net_name():
     """Eagle draws values in a layer of their own: NA on two parts, among other values."""
     values = ["10k", "4.7k", "1uF", "2.2uF", "100n", "22p", "NA"]

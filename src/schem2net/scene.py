@@ -29,11 +29,13 @@ HATCHED = 5  # lines side by side that make an area
 BAR_INK = 3  # colour steps by which a printer may tell the bar's ink from the label's
 BAR_STEPS = 3  # objects drawn after a label among which the bar over it may be
 LABEL_NEIGHBOURS = 4  # texts drawn before and after one that tell whether it is a net name
+MAX_LEAD_GAP = 30.0  # mm between the two leads of a part, across its body
 MIN_COLOUR_HITS = 5  # pin ends a colour must reach to be taken as a wire or body colour
 BUS_WIDTH_RATIO = 1.8  # a wire-coloured line this much thicker than usual is a bus
 SHEET_TEXT_GAP = 2.0  # mm between a sheet box and its name or file text
 SHEET_PIN_GAP = 1.5  # mm between a sheet pin's flag and its name
 FLAG_GAP = 1.0  # mm between a label's flag and its text
+PIN_TEXT_GAP = 0.5  # mm at most between a pin's line and its number
 NO_CONNECT_MAX_SIZE = 3.0  # mm, the length of one stroke of a no-connect cross
 CROSS_EXACT = 0.05  # mm by which the strokes of a cross as drawn may differ
 CROSS_SLACK = 0.1  # of a no-connect stroke's length, by which its two strokes may miss
@@ -234,6 +236,23 @@ def build(page: Page, profile: Profile) -> Scene:
     visible = [t for t in page.texts if t.visible] + drawn
     known = set().union(*profile.colors.values())
     joined = _join_runs(_unique_texts(visible))
+    in_pin_colour = profile.designators_in_pin_colour
+    if profile.designators_in_any_colour:
+        # They have the pin texts' colour where most words like one do, but for those set on
+        # a pin's line: the pads of a ball grid, A4 and C2.
+        lines = [p.bbox for p in paths if profile.is_("pin", p.stroke) and len(p.subpaths[0]) == 2]
+        pins = GridIndex(boxes=lines)
+
+        def on_pin(box: BBox) -> bool:
+            close = pins.within(geometry.grown(box, PIN_TEXT_GAP))
+            return any(geometry.bbox_gap(lines[k], box) <= PIN_TEXT_GAP for k in close)
+
+        alike = Counter(
+            profile.is_("pin_number", t.color) and not profile.is_("field", t.color)
+            for t in joined
+            if is_common_ref(t.text) and not on_pin(t.bbox)
+        )
+        in_pin_colour = alike[True] > alike[False]
     for text in [part for t in joined for part in _two_apart(t, profile)]:
         if profile.sheet_path_prefix and text.text.startswith(profile.sheet_path_prefix):
             scene.path = name_key(text.text.removeprefix(profile.sheet_path_prefix))
@@ -250,7 +269,7 @@ def build(page: Page, profile: Profile) -> Scene:
                 scene.pin_numbers.append(text)
         elif profile.is_("pin_number", text.color):
             scene.pin_numbers.append(text)
-            if profile.designators_in_pin_colour and is_common_ref(text.text):
+            if in_pin_colour and is_common_ref(text.text):
                 scene.fields.append(text)  # a designator in the pin number colour
         elif profile.is_("local_label", text.color):
             label_texts["local"].append(text)
@@ -488,6 +507,29 @@ def _with_body_colours(paths: list[Path], profile: Profile) -> Profile:
                     for seg in geometry.segments(sub)
                 ):
                     hits[other.stroke] += 1
+    # A part all in a colour of its own has its pins in it too: two leads in line that go on
+    # from wires' open ends towards each other. A mark on a wire has a stem on one side only.
+    ends = Counter(
+        (round(x, 1), round(y, 1))
+        for p in paths
+        if profile.is_("wire", p.stroke) and not p.fill
+        for sub in p.subpaths
+        for x, y in (sub[0], sub[-1])
+    )
+    rows = defaultdict(list)
+    for p in candidates:
+        line = p.subpaths[0]
+        if p.fill or p.dashed or len(p.subpaths) > 1 or len(line) != 2:
+            continue
+        tips = [k for k, (x, y) in enumerate(line) if ends[round(x, 1), round(y, 1)] == 1]
+        if len(tips) == 1 and geometry.is_axis_aligned((line[0], line[1])):
+            along = int(not geometry.is_horizontal((line[0], line[1])))
+            tip, inner = line[tips[0]], line[1 - tips[0]]
+            rows[p.stroke, along, round(tip[1 - along], 1)].append((tip[along], inner[along]))
+    for (stroke, _, _), row in rows.items():
+        for (a, a_inner), (b, b_inner) in itertools.pairwise(sorted(row)):
+            facing = a < a_inner < b_inner < b
+            hits[stroke] += 2 * (facing and b_inner - a_inner <= MAX_LEAD_GAP)
     found = {c for c, n in hits.items() if n >= MIN_COLOUR_HITS}
     if not found:
         return profile

@@ -450,6 +450,8 @@ def _read_page(
     if kind != "vector":
         design.issues.append(Issue(kind=f"{kind}_page", page=result.page.number))
         return
+    if roles.colourless(result.page):
+        result.page = palette.ungreyed(result.page, rules) or result.page
     # A drawing with not one line in the generator's wire colour may be in a theme of the
     # designer's own, wires blue say, or have no wires at all: it is read both as it is
     # and as a page in black, roles from shapes, and the reading that joins more is kept.
