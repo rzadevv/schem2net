@@ -1,5 +1,7 @@
 """Stages 3-4: sort a page's primitives into wires, symbol graphics and texts."""
 
+import bisect
+import itertools
 import math
 import re
 from collections import Counter, defaultdict
@@ -15,10 +17,18 @@ from schem2net.refdes import PART_VALUE, is_common_ref
 
 LABEL_OUTLINE_MAX_HEIGHT = 4.0  # mm, across the text direction
 LABEL_RISE = 0.6  # text heights between a label laid on a wire and the wire
-DESCENT = 0.25  # text heights a tail or an underscore reaches below the baseline
+DESCENT = 0.32  # text heights a tail or an underscore reaches below the baseline
 LABEL_UNDER = 0.9  # share of the label's length the wire runs under
 ANCHOR_REACH = 1.5  # mm between a label's anchor dot and its name, or its wire's end
 LABEL_END = 0.5  # mm between a wire's open end and the label set at it
+LABEL_AHEAD = 2.6  # mm, a grid step, between a wire's open end and a name in line with it
+LABEL_TRUE = 0.15  # text heights by which that name's baseline may miss the wire's line
+HATCH_GAP = 0.2  # mm between two lines an area is hatched with, at the most
+HATCH_SHIFT = 0.5  # mm the ends of one may be off those of the next
+HATCHED = 5  # lines side by side that make an area
+BAR_INK = 3  # colour steps by which a printer may tell the bar's ink from the label's
+BAR_STEPS = 3  # objects drawn after a label among which the bar over it may be
+LABEL_NEIGHBOURS = 4  # texts drawn before and after one that tell whether it is a net name
 MIN_COLOUR_HITS = 5  # pin ends a colour must reach to be taken as a wire or body colour
 BUS_WIDTH_RATIO = 1.8  # a wire-coloured line this much thicker than usual is a bus
 SHEET_TEXT_GAP = 2.0  # mm between a sheet box and its name or file text
@@ -54,6 +64,7 @@ class Label:
     angle: float
     outline: list[Point] = field(default_factory=list)
     seq: int = 0  # where its text is in the page's drawing order
+    wire: Segment | None = None  # the one a bare label was found laid on
 
 
 @dataclass(slots=True)
@@ -81,10 +92,12 @@ class Scene:
     shapes: list[Shape] = field(default_factory=list)
     fields: list[Text] = field(default_factory=list)
     pin_numbers: list[Text] = field(default_factory=list)
+    pin_names: list[Text] = field(default_factory=list)  # where drawing order tells them
     labels: list[Label] = field(default_factory=list)
     label_seqs: list[int] = field(default_factory=list)  # where label texts are drawn
     sheets: list[Sheet] = field(default_factory=list)
     no_connects: list[Point] = field(default_factory=list)  # centres of no-connect crosses
+    nameless: list[list[Point]] = field(default_factory=list)  # pin tips of each unnamed part
 
 
 def name_key(text: str) -> str:
@@ -96,6 +109,8 @@ def name_key(text: str) -> str:
     return "".join(text.replace("\x02", "-").split())
 
 
+TWICE = re.compile(r"([A-Z]?GND|V(?:CC|DD|EE|SS)) ?\1")  # two signs, but DATDAT is a word
+LOW_TAILED = re.compile(r"^(?=.*[gpqy])[acegm-su-z]+$")
 SHEET_REFERENCE = re.compile(r"\s*/\s*(\d+)(\.\d+[A-Z])?$")  # "/2" or "/2.3B" after a name
 SHEET_LIST = re.compile(r"\[(\d+(?:\s*,\s*\d+)*)\]")  # "[2,10,11]" written beside a name
 BARE_SHEET_LIST = re.compile(r"\s(\d+(?:\s*,\s*\d+)*)$")  # or after it, "4,6", unbracketed
@@ -129,18 +144,20 @@ def drop_sheet_references(scene: Scene, sheets: int) -> None:
     ]
 
 
-def _designator_apart(text: Text, profile: Profile) -> list[Text]:
-    """A designator and its value set side by side, which a printer wrote as one text,
-    such as "R22 0": where designators have a colour of their own, a text in it that
-    starts with one is split after it, its box shared by the letters of each."""
+def _two_apart(text: Text, profile: Profile) -> list[Text]:
+    """Two texts set side by side that read as one, its box shared by the letters of each:
+    a designator and its value, such as "R22 0", where designators have a colour of their
+    own, or a supply's name twice, such as GNDGND, the names of two signs."""
     first, _, rest = text.text.partition(" ")
-    if not (rest.strip() and profile.is_("designator", text.color) and is_common_ref(first)):
+    if twice := TWICE.fullmatch(text.text):
+        first = rest = twice[1]
+    elif not (rest.strip() and profile.is_("designator", text.color) and is_common_ref(first)):
         return [text]
     if round(text.angle) % 90:
         return [text]
     (ux, uy), _ = geometry.reading_frame(text.angle)
     lo, hi = _along(text.bbox, text.angle)
-    cut = lo + (len(first) + 0.5) / len(text.text) * (hi - lo)
+    cut = lo + (0.5 + (len(first) - len(rest)) / len(text.text) / 2) * (hi - lo)
     x0, y0, x1, y1 = text.bbox
     if ux:  # the reading direction is along x, one way or the other
         a, b = sorted((ux * lo, ux * cut)), sorted((ux * cut, ux * hi))
@@ -155,6 +172,7 @@ def _designator_apart(text: Text, profile: Profile) -> list[Text]:
 
 
 def build(page: Page, profile: Profile) -> Scene:
+    page = replace(page, paths=_hatching_filled(page.paths))
     scene = Scene(page=page.number)
     outlines: dict[str, list[list[Point]]] = {"global": [], "hier": []}
     pin_outlines: list[list[Point]] = []
@@ -216,7 +234,7 @@ def build(page: Page, profile: Profile) -> Scene:
     visible = [t for t in page.texts if t.visible] + drawn
     known = set().union(*profile.colors.values())
     joined = _join_runs(_unique_texts(visible))
-    for text in [part for t in joined for part in _designator_apart(t, profile)]:
+    for text in [part for t in joined for part in _two_apart(t, profile)]:
         if profile.sheet_path_prefix and text.text.startswith(profile.sheet_path_prefix):
             scene.path = name_key(text.text.removeprefix(profile.sheet_path_prefix))
         elif profile.sheet_file_prefix and text.text.startswith(profile.sheet_file_prefix):
@@ -251,6 +269,21 @@ def build(page: Page, profile: Profile) -> Scene:
         elif text.color not in known:
             recoloured.append(text)
 
+    by_seq = {p.seq: p for p in page.paths}
+    if not profile.bars_follow_labels:
+        by_seq = {}
+    label_texts = {kind: [_barred(t, by_seq) for t in texts] for kind, texts in label_texts.items()}
+    bus_texts = [_barred(t, by_seq) for t in bus_texts]
+    if profile.pin_names_first:
+        order = sorted([t.seq for t in visible] + [p.seq for p in page.paths])
+        numbers = {t.seq for t in scene.pin_numbers}
+
+        def names_pin(text: Text) -> bool:
+            after = bisect.bisect_right(order, text.seq)
+            return after < len(order) and order[after] in numbers
+
+        scene.pin_names = [t for t in scene.fields if names_pin(t)]
+        scene.fields = [t for t in scene.fields if not names_pin(t)]
     scene.label_seqs = sorted(t.seq for texts in label_texts.values() for t in texts)
     # Global labels share the symbol colour, so their outlines are found among the shapes.
     outlines["global"] = [s.points for s in scene.shapes if s.closed]
@@ -258,7 +291,7 @@ def build(page: Page, profile: Profile) -> Scene:
     outlines_any = [
         sub for p in paths if p.stroke and not p.fill for sub in p.subpaths if _closed(sub)
     ] + _outlines_from_lines(page.paths)  # before dropping copies: flags share sides
-    used = _find_sheets(scene, sheet_files, pin_outlines, bus_texts, outlines_any)
+    used = _find_sheets(scene, sheet_files, pin_outlines, bus_texts, outlines_any, by_seq)
     if anchors:
         _anchored_labels(scene, anchors, profile)
     wire_index = GridIndex(boxes=(geometry.bbox_of(wire) for wire in scene.wires))
@@ -286,26 +319,51 @@ def build(page: Page, profile: Profile) -> Scene:
                     for seg in geometry.segments(scene.shapes[i].points)
                 )
 
+            found = []
             for text in scene.fields:
-                if id(text) in taken or PART_VALUE.match(text.text) or is_common_ref(text.text):
-                    continue  # a value or designator drawn over a passing wire
+                if id(text) in taken or PART_VALUE.match(text.text):
+                    continue  # a value drawn over a passing wire
+                if profile.is_("designator", text.color):
+                    continue  # a colour kept for designators and values names no net
                 if id(text) in values:
                     continue
                 angle = text.angle
-                if not _on_wire(text, scene.wires, wire_index, meets):
+                wire = _on_wire(text, scene.wires, wire_index, meets)
+                if not wire:
                     # Eagle turns an upright name that would read downwards half a turn,
                     # so it hangs from its wire by its letter tops: read it as stored.
                     # Not a level one: values of the parts below a rail hang under it too.
                     turned = (angle + 180) % 360
-                    if not (
-                        profile.labels_hang
-                        and round(angle) % 180 == 90
-                        and _on_wire(replace(text, angle=turned), scene.wires, wire_index, meets)
-                    ):
-                        continue
-                    angle = turned
-                scene.labels.append(Label(text.text, "local", text.bbox, angle, seq=text.seq))
-                taken.add(id(text))
+                    if profile.labels_hang and round(angle) % 180 == 90:
+                        hung = replace(text, angle=turned)
+                        wire = _on_wire(hung, scene.wires, wire_index, meets)
+                    if wire:
+                        angle = turned
+                sure = wire is not None and not is_common_ref(text.text)
+                on = wire is not None
+                if on and _set_low(replace(text, angle=angle), wire):
+                    sure = on = False  # so may a note beside a wire's end be
+                wire = wire or _ahead(text, scene.wires, wire_index, meets)
+                if wire:
+                    found.append((text, angle, wire, sure, on))
+            # A designator may be drawn over a passing wire, or a value ahead of one; the
+            # name of a net, such as D9, is on two, or drawn among other names on wires.
+            times = Counter(text.text for text, *_ in found)
+            # A step ahead of a wire, DNP may be a note on each of two parts.
+            repeated = {id(t) for t, *_ in found if times[t.text] > 1}
+            sure_ones = {id(t) for t, *_, sure, on in found if sure or (on and id(t) in repeated)}
+            if profile.names_by_layer:
+                texts = {id(t): t for t in scene.fields + scene.pin_numbers}  # many are in both
+                on_wires = {id(t) for t, *_ in found}
+                sure_ones |= _drawn_among(list(texts.values()), on_wires, sure_ones, repeated)
+            known = {t.text for t, *_ in found if id(t) in sure_ones}
+            sure_ones |= {id(t) for t, *_ in found if id(t) in repeated and t.text in known}
+            for text, angle, wire, *_ in found:
+                if id(text) in sure_ones:
+                    scene.labels.append(
+                        Label(text.text, "local", text.bbox, angle, seq=text.seq, wire=wire)
+                    )
+                    taken.add(id(text))
         scene.fields = [t for t in scene.fields if id(t) not in taken]
         scene.pin_numbers = [t for t in scene.pin_numbers if id(t) not in taken]
     global_buses = set()
@@ -356,11 +414,13 @@ def _no_connect_crosses(paths: list[Path]) -> tuple[set[int], list[Point]]:
             exact = abs(abs(dx) - abs(dy)) < CROSS_EXACT
             strokes.append((p, ((x0 + x1) / 2, (y0 + y1) / 2), dx * dy > 0, exact))
     seqs, centres = set(), []
+    middles = GridIndex(cell=2.0, boxes=((*mid, *mid) for _, mid, *_ in strokes))
     for i, (a, mid_a, down_a, exact_a) in enumerate(strokes):
-        for b, mid_b, down_b, exact_b in strokes[i + 1 :]:
-            if down_a == down_b:
+        size = geometry.distance(*a.subpaths[0])
+        for j in sorted(middles.near(mid_a, max(CROSS_EXACT, CROSS_SLACK * size))):
+            b, mid_b, down_b, exact_b = strokes[j]
+            if j <= i or down_a == down_b:
                 continue
-            size = geometry.distance(*a.subpaths[0])
             apart = geometry.distance(mid_a, mid_b)
             unequal = abs(size - geometry.distance(*b.subpaths[0]))
             if exact_a and exact_b and apart < CROSS_EXACT and unequal < CROSS_EXACT:
@@ -372,30 +432,36 @@ def _no_connect_crosses(paths: list[Path]) -> tuple[set[int], list[Point]]:
 
 
 def _with_wire_colour(paths: list[Path], profile: Profile) -> Profile:
-    """Add the page's own wire colour: the colour of the lines that end on pin ends.
+    """Add the page's own wire colours: those of the lines that end on pin ends.
 
-    Some designers change the wire colour, so the default one finds nothing.
+    Some designers change the wire colour, so the default one finds nothing, or give each
+    group of nets a colour of its own. Power signs in such a colour join nothing falsely.
     """
-    pin_ends = GridIndex(cell=1.0)
-    ends = []
-    for p in paths:
-        if profile.is_("pin", p.stroke) and len(p.subpaths[0]) == 2:
-            for end in p.subpaths[0]:
-                pin_ends.add(len(ends), (*end, *end))
-                ends.append(end)
+    on_pin = _pin_ends(paths, profile)
     known = set().union(*profile.colors.values())
     hits = Counter()
     for p in paths:
         if p.fill or not p.stroke or p.stroke in known:
             continue
         for sub in p.subpaths:
-            for end in (sub[0], sub[-1]):
-                if any(geometry.distance(end, ends[k]) < 0.05 for k in pin_ends.near(end, 0.05)):
-                    hits[p.stroke] += 1
-    if not hits or hits.most_common(1)[0][1] < MIN_COLOUR_HITS:
-        return profile
-    colour = hits.most_common(1)[0][0]
-    return replace(profile, colors={**profile.colors, "wire": profile.colors["wire"] | {colour}})
+            if not all(map(geometry.is_axis_aligned, geometry.segments(sub))):
+                continue  # as a resistor's zigzag, which its leads end on too
+            hits[p.stroke] += on_pin(sub[0]) + on_pin(sub[-1])
+    found = {c for c, n in hits.items() if n >= MIN_COLOUR_HITS}
+    return replace(profile, colors={**profile.colors, "wire": profile.colors["wire"] | found})
+
+
+def _pin_ends(paths: list[Path], profile: Profile) -> Callable[[Point], bool]:
+    """Tells whether a point is an end of a line that may be a pin."""
+    pin = "pin" if profile.colors.get("pin") else "symbol"  # the colour pins are drawn in
+    ends = [
+        end
+        for p in paths
+        if profile.is_(pin, p.stroke) and len(p.subpaths[0]) == 2
+        for end in p.subpaths[0]
+    ]
+    index = GridIndex(cell=1.0, boxes=((*end, *end) for end in ends))
+    return lambda at: any(geometry.distance(at, ends[k]) < 0.05 for k in index.near(at, 0.05))
 
 
 def _with_body_colours(paths: list[Path], profile: Profile) -> Profile:
@@ -408,8 +474,9 @@ def _with_body_colours(paths: list[Path], profile: Profile) -> Profile:
     candidates = [p for p in paths if p.stroke and p.stroke not in known]
     outlines = GridIndex(boxes=(p.bbox for p in candidates))
     hits = Counter()
+    pin = "pin" if profile.colors.get("pin") else "symbol"
     for p in paths:
-        if not profile.is_("pin", p.stroke) or len(p.subpaths[0]) != 2:
+        if not profile.is_(pin, p.stroke) or len(p.subpaths[0]) != 2:
             continue
         along = geometry.unit(*p.subpaths[0])
         for end in p.subpaths[0]:
@@ -451,7 +518,8 @@ def _chords(path: Path) -> list[Segment]:
 
 
 def _thick_lines(paths: list[Path], profile: Profile) -> set[int]:
-    """Wire-coloured lines much thicker than the usual wire on the page: buses.
+    """Wire-coloured lines much thicker than the usual wire on the page: buses, but for
+    a supply's, which ends on a pin.
 
     Pages are often scaled to fit the paper, so only relative thickness means anything.
     """
@@ -459,7 +527,9 @@ def _thick_lines(paths: list[Path], profile: Profile) -> set[int]:
     if not wires:
         return set()
     usual = Counter(round(p.width, 3) for p in wires).most_common(1)[0][0]
-    return {p.seq for p in wires if p.width > BUS_WIDTH_RATIO * usual}
+    thick = [p for p in wires if p.width > BUS_WIDTH_RATIO * usual]
+    on_pin = _pin_ends(paths, profile) if thick else None
+    return {p.seq for p in thick if not any(on_pin(end) for s in p.subpaths for end in s)}
 
 
 def _drawn_with_wires(paths: list[Path], texts: list[Text], profile: Profile, kind) -> set[int]:
@@ -509,6 +579,7 @@ def _find_sheets(
     pin_outlines: list[list[Point]],
     bus_texts: list[Text],
     outlines: list[list[Point]],
+    paths: dict[int, Path],
 ) -> set[int]:
     """Find sheet boxes by their file text, and take their names and pins out of the texts.
 
@@ -544,19 +615,23 @@ def _find_sheets(
         if not names:
             continue
         sheet = Sheet(names[0].text, box)
-        _take_pins(sheet, [names[0]], scene, edge_pins, bus_texts, require_pins=not pin_outlines)
+        _take_pins(sheet, [names[0]], scene, edge_pins, bus_texts, paths, not pin_outlines)
         used.add(id(outline))
     # A sheet whose name and file are not printed is still a box with sheet pins on its
     # edge; which page it stands for is told later, by the names of its pins.
     if pin_outlines:
         for box, outline in boxes:
             unnamed = Sheet("", box)
-            if id(outline) not in used and _take_pins(unnamed, [], scene, pin_outlines, bus_texts):
+            if id(outline) not in used and _take_pins(
+                unnamed, [], scene, pin_outlines, bus_texts, paths
+            ):
                 used.add(id(outline))
     return used
 
 
-def _take_pins(sheet, taken, scene, pin_outlines, bus_texts, require_pins: bool = False) -> bool:
+def _take_pins(
+    sheet, taken, scene, pin_outlines, bus_texts, paths, require_pins: bool = False
+) -> bool:
     """Give the sheet the pins on its box's edge, each named by the text level with it
     inside the box, and keep it on the page if it has any or was named."""
     box = sheet.bbox
@@ -569,7 +644,7 @@ def _take_pins(sheet, taken, scene, pin_outlines, bus_texts, require_pins: bool 
         level = [t for t in scene.fields + bus_texts if _level(t.bbox, pin_box, at, box)]
         text = min(level, key=lambda t: geometry.bbox_gap(t.bbox, pin_box), default=None)
         if text and geometry.bbox_gap(text.bbox, pin_box) < SHEET_PIN_GAP + text.shrink:
-            sheet.pins.append(SheetPin(text.text, at))
+            sheet.pins.append(SheetPin(_barred(text, paths).text, at))
             taken.append(text)
     if (require_pins and not sheet.pins) or (not sheet.name and not sheet.pins):
         return False
@@ -701,6 +776,49 @@ def _on_line(text: Text, point: Point) -> bool:
     return lo <= geometry.dot(point, geometry.reading_frame(text.angle)[1]) <= hi
 
 
+def _barred(text: Text, paths: dict[int, Path]) -> Text:
+    """A label as KiCad writes it where one of the `paths`, by drawing order, is a bar over
+    all of it, drawn right after it in its colour: ~{RESET} is another net than RESET."""
+    if text.text.startswith("~{"):
+        return text
+    along, across = geometry.reading_frame(text.angle)
+    lo, hi = _along(text.bbox, text.angle)
+    top = _across(text.bbox, text.angle)[0]
+    for seq in range(text.seq + 1, text.seq + 1 + BAR_STEPS):
+        path = paths.get(seq)
+        if not path or not path.stroke or [len(s) for s in path.subpaths] != [2]:
+            continue
+        if any(abs(p - q) > BAR_INK for p, q in zip(path.stroke, text.color, strict=True)):
+            continue
+        (a, b), (rise, end) = (
+            [geometry.dot(p, axis) for p in path.subpaths[0]] for axis in (along, across)
+        )
+        level = abs(rise - end) < 1e-3 and 0 <= top - rise <= text.size
+        if level and min(hi, max(a, b)) - max(lo, min(a, b)) >= LABEL_UNDER * (hi - lo):
+            return replace(text, text=f"~{{{text.text}}}")
+    return text
+
+
+def _drawn_among(
+    texts: list[Text], on_wires: set[int], names: set[int], repeated: set[int]
+) -> set[int]:
+    """Ids of the texts `on_wires` that are drawn among net names, where a generator draws
+    those together: of the texts drawn just before and after, nearly all are on wires too,
+    and one is a sure name (`names`) or two other words are `repeated`. A row of NC says
+    nothing of itself."""
+    words = {id(t): t.text for t in texts}
+    order = [id(t) for t in sorted(texts, key=lambda t: t.seq)]
+    out = set()
+    for k, key in enumerate(order):
+        around = order[max(0, k - LABEL_NEIGHBOURS) : k] + order[k + 1 : k + 1 + LABEL_NEIGHBOURS]
+        laid = sum(i in on_wires for i in around)
+        others = {words[i] for i in around if i in repeated} - {words[key]}
+        named = not names.isdisjoint(around) or len(others) > 1
+        if key in on_wires and laid >= 1.5 * LABEL_NEIGHBOURS and named:
+            out.add(key)
+    return out
+
+
 def values_run(texts: list[Text], reach: int = 6) -> set[int]:
     """Ids of the texts drawn among part values, where a generator draws its values
     together, as Eagle draws layer by layer: no designator is drawn within `reach`
@@ -769,26 +887,38 @@ def _on_wire(
     index: GridIndex,
     meets: Callable | None = None,
     short: bool = False,
-) -> bool:
-    """True if a wire runs under nearly all of the text, just below its baseline, or
+) -> Segment | None:
+    """The wire that runs under nearly all of the text, just below its baseline, or
     ends where the text starts or stops, as a label set at a wire's open end: an end
-    that `meets` nothing drawn, as a pin's end would."""
+    that `meets` nothing drawn, as a pin's end would. A wire may also run across the text."""
     along, across = geometry.reading_frame(text.angle)
     lo, hi = _along(text.bbox, text.angle)
-    base = _across(text.bbox, text.angle)[1]  # the baseline, on the far side across
+    top, base = _across(text.bbox, text.angle)  # the baseline is on the far side across
     rise = LABEL_RISE * text.size
     # An underscore or a letter's tail reaches below the baseline, past the wire.
     drop = -DESCENT * text.size
-    short_matches = []
+    short_matches, ending, under_it = [], [], []
     for k in index.within(geometry.grown(text.bbox, rise)):
         ends = wires[k]
         if abs(geometry.dot(ends[0], across) - geometry.dot(ends[1], across)) >= 1e-3:
-            continue  # not along the text
+            # Not along the text: its open end may be where the text is anchored, at the
+            # start of its baseline or, turned half a turn to stay readable, at the far top.
+            if meets and any(
+                abs(geometry.dot(e, along) - x) <= LABEL_END
+                and abs(geometry.dot(e, across) - y) <= -drop
+                and not meets(e)
+                and not _joined(e, k, wires, index)
+                for e in ends
+                for x, y in ((lo, base), (hi, top))
+            ):
+                return ends
+            continue
         gap = geometry.dot(ends[0], across) - base
         a, b = (geometry.dot(e, along) for e in ends)
         under = min(hi, max(a, b)) - max(lo, min(a, b))
         if drop <= gap <= rise and under >= LABEL_UNDER * (hi - lo):
-            return True
+            under_it.append((abs(gap), k))
+            continue
         if (
             short
             and drop <= gap <= rise
@@ -801,9 +931,51 @@ def _on_wire(
             e for e in ends if min(abs(geometry.dot(e, along) - v) for v in (lo, hi)) <= LABEL_END
         ]
         open_end = meets is None or not any(meets(e) for e in near)
-        if drop <= gap <= rise and near and under <= LABEL_END and open_end:
-            return True
-    return len(short_matches) == 1
+        if top - base - 0.1 <= gap <= rise and near and under <= LABEL_END and open_end:
+            ending.append((abs(gap + (base - top) / 2), k))
+    if under_it:
+        return wires[min(under_it)[1]]
+    if ending:  # names set low by a row of pins: each on the wire nearest its middle
+        return wires[min(ending)[1]]
+    return wires[short_matches[0]] if len(short_matches) == 1 else None
+
+
+def _set_low(text: Text, wire: Segment) -> bool:
+    """Whether the wire ends beside the text above its baseline, not under it."""
+    across = geometry.reading_frame(text.angle)[1]
+    a, b = (geometry.dot(end, across) for end in wire)
+    base = _across(text.bbox, text.angle)[1]
+    return abs(a - b) < 1e-3 and a - base < -DESCENT * text.size
+
+
+def _joined(end: Point, own: int, wires: list[Segment], index: GridIndex) -> bool:
+    """Whether another wire meets this end of a wire."""
+    return any(
+        j != own and geometry.distance_to_segment(end, wires[j]) <= 0.05
+        for j in index.near(end, 0.05)
+    )
+
+
+def _ahead(text: Text, wires: list[Segment], index: GridIndex, meets: Callable) -> Segment | None:
+    """The one wire whose open end points at the text along its baseline, a grid step
+    before it: where a name is set apart from its wire."""
+    along, across = geometry.reading_frame(text.angle)
+    lo, hi = _along(text.bbox, text.angle)
+    base = _across(text.bbox, text.angle)[1]
+    found = []
+    for k in index.within(geometry.grown(text.bbox, LABEL_AHEAD)):
+        for end, start in (wires[k], wires[k][::-1]):
+            x, before = geometry.dot(end, along), geometry.dot(start, along)
+            gap = lo - x if before < x else x - hi  # it comes from the text's left, or right
+            if (
+                0 < gap <= LABEL_AHEAD
+                and abs(geometry.dot(end, across) - base) <= LABEL_TRUE * text.size
+                and abs(geometry.dot(start, across) - geometry.dot(end, across)) < 1e-3
+                and not meets(end)
+                and not _joined(end, k, wires, index)
+            ):
+                found.append(wires[k])
+    return found[0] if len(found) == 1 else None
 
 
 def _meets_wire(outline: list[Point], wires: list[Segment], index: GridIndex) -> bool:
@@ -895,12 +1067,16 @@ def continues(prev: Text, text: Text) -> bool:
     # number set above the pin, after its name centred on it, shares neither. A dash
     # or a dot alone sits between the two.
     words = all(any(c.isalnum() for c in t.text) for t in (prev, text))
+    # A word of low letters only, one with a tail, as "amp", shares neither with "and".
+    pair = (prev.text.strip(), text.text.strip())
+    if any(LOW_TAILED.match(w) for w in pair) and all(w.isalpha() for w in pair):
+        words = False
     if words and abs(prev.size - text.size) <= 0.05 * prev.size:
         beside &= min(abs(lo_a - lo_b), abs(hi_a - hi_b)) <= 0.25 * prev.size
     # Words split at a space sit closer than a pin's name and number on either side of
     # a body edge; text written a letter at a time may leave a wider gap.
     reach = 0.8 if min(len(prev.text.strip()), len(text.text.strip())) <= 1 else 0.5
-    return -0.5 <= start - end <= reach * prev.size and beside
+    return -0.5 <= start - end <= reach * prev.size + prev.shrink and beside
 
 
 def _whole_value(word: str) -> bool:
@@ -915,6 +1091,63 @@ def _along(box: BBox, angle: float) -> tuple[float, float]:
 
 def _across(box: BBox, angle: float) -> tuple[float, float]:
     return geometry.extent(box, geometry.reading_frame(angle)[1])
+
+
+def _hatching_filled(paths: list[Path]) -> list[Path]:
+    """The paths with each area hatched solid, as Eagle prints fills and logos, made one
+    filled outline: thousands of level lines side by side would each be tried as a pin,
+    and a transistor's arrowhead would be no triangle."""
+    lines = sorted(
+        (p.subpaths[0][0][1], *sorted((p.subpaths[0][0][0], p.subpaths[0][1][0])), k)
+        for k, p in enumerate(paths)
+        if p.stroke
+        and len(p.subpaths) == 1
+        and len(p.subpaths[0]) == 2
+        and abs(p.subpaths[0][0][1] - p.subpaths[0][1][1]) < 1e-3
+    )
+    areas = UnionFind()
+    above: dict[tuple, list] = {}  # the lines passed, by ink and left end
+    for y, x0, x1, k in lines:
+        ink, cell = paths[k].stroke, int(x0 // HATCH_SHIFT)
+        for column in (cell - 1, cell, cell + 1):
+            for y0, a, b, j in reversed(above.get((ink, column), ())):
+                if y - y0 > HATCH_GAP:
+                    break
+                beside = a < x1 and x0 < b and max(abs(a - x0), abs(b - x1)) <= HATCH_SHIFT
+                if y0 < y and beside:
+                    areas.union(k, j)
+        above.setdefault((ink, cell), []).append((y, x0, x1, k))
+    at = {k: (y, x0, x1) for y, x0, x1, k in lines}
+    filled, gone = {}, set()
+    for members in areas.groups().values():
+        rows: dict[float, tuple[float, float]] = {}
+        for y, x0, x1 in (at[k] for k in members):
+            a, b = rows.get(y, (x0, x1))
+            rows[y] = min(a, x0), max(b, x1)
+        if len(rows) < HATCHED:
+            continue
+        ys = sorted(rows)
+        # A row shorter than the step to the next is the point of an arrowhead.
+        for y in (ys[0], ys[-1]):
+            if rows[y][1] - rows[y][0] <= HATCH_GAP:
+                rows[y] = (sum(rows[y]) / 2,) * 2
+        left = _straightened([(rows[y][0], y) for y in ys])
+        right = _straightened([(rows[y][1], y) for y in ys])
+        first = min(members)
+        ink = paths[first].stroke
+        outline = [*left, *reversed(right), left[0]]
+        filled[first] = replace(paths[first], subpaths=[outline], stroke=None, fill=ink)
+        gone |= set(members)
+    return [filled.get(k, p) for k, p in enumerate(paths) if k in filled or k not in gone]
+
+
+def _straightened(side: list[Point]) -> list[Point]:
+    """One side of a hatched area with only its corners: the points where it turns."""
+    out = [side[0]]
+    for point, after in itertools.pairwise(side[1:]):
+        if geometry.distance_to_segment(point, (out[-1], after)) > HATCH_GAP / 2:
+            out.append(point)
+    return [*out, side[-1]]
 
 
 def _path_key(path: Path) -> tuple:
@@ -945,19 +1178,23 @@ def _unique_texts(texts: list[Text]) -> list[Text]:
     return out
 
 
-def recover_labels(scene: Scene, bodies: list[BBox]) -> None:
+def recover_labels(scene: Scene, bodies: list[BBox], profile: Profile) -> None:
     """Recover a repeated net name that overhangs its short wire.
 
-    Ordinary label recognition supplies the name independently. The remaining
-    occurrence must sit outside complete part bounds, along exactly one wire near its start.
+    Ordinary label recognition supplies the name independently: a value such as DNP may
+    repeat too. The occurrence must sit outside complete part bounds, along exactly one
+    wire near its start.
     """
     known = {name_key(label.text) for label in scene.labels if "?" not in label.text}
     index = GridIndex(boxes=(geometry.bbox_of(wire) for wire in scene.wires))
     body_index = GridIndex(boxes=bodies)
-    taken = set()
+    values = values_run(scene.fields) if profile.names_by_layer else set()
+    laid = []
     for text in scene.fields:
         word = text.text.strip()
-        if not word or word[0].isdigit() or is_common_ref(word) or name_key(word) not in known:
+        if not word or word[0].isdigit() or (is_common_ref(word) and name_key(word) not in known):
+            continue
+        if id(text) in values or profile.is_("designator", text.color):
             continue
         x, y = geometry.center(text.bbox)
         if any(
@@ -965,8 +1202,12 @@ def recover_labels(scene: Scene, bodies: list[BBox]) -> None:
             for k in body_index.near((x, y), 0)
         ):
             continue
-        if _on_wire(text, scene.wires, index, short=True):
-            scene.labels.append(Label(text.text, "local", text.bbox, text.angle, seq=text.seq))
-            taken.add(id(text))
+        if wire := _on_wire(text, scene.wires, index, short=True):
+            laid.append((text, wire))
+    laid = [(t, w) for t, w in laid if name_key(t.text) in known]
+    scene.labels += [
+        Label(t.text, "local", t.bbox, t.angle, seq=t.seq, wire=wire) for t, wire in laid
+    ]
+    taken = {id(t) for t, _ in laid}
     scene.fields = [t for t in scene.fields if id(t) not in taken]
     scene.pin_numbers = [t for t in scene.pin_numbers if id(t) not in taken]

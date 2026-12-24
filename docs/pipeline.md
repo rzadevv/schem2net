@@ -39,8 +39,10 @@ plate, section border or diode lead can look like a wire but has a different rol
 
 `profile` loads declarative conventions for KiCad, Altium, Eagle, EasyEDA and
 OrCAD. Profiles describe colours, order, label scope, scaling and pin placement;
-unknown keys fail validation. Export/print styles may lose colour or generator
-metadata, so `roles` uses learned path/text features to infer those roles. Unknown
+unknown keys fail validation. Where designers recolour nets and bodies (Altium, EasyEDA),
+the page's own colours are learned from the lines that meet pins. Export/print styles
+may lose colour or generator metadata, so `roles` uses learned path/text features to
+infer those roles. Unknown
 profiles are tried as alternatives and the selected guess is reported. This is a
 heuristic choice, not an accuracy certificate.
 
@@ -59,7 +61,10 @@ and skipping generators that already have a native stroke-font decoder (Eagle).
 
 A symbol's pin joins its body at one end and the electrical network at the other.
 Diagonal pins are accepted when their inner end attaches to body graphics and
-their outer tip meets a wire with no other symbol contacts.
+their outer tip meets a wire with no other symbol contacts. A lead whose tip sits
+straight on another pin's tip is a pin too, where it goes on from its own part's
+graphics; a tip that a line of the drawing also meets is not. Where a part's pins are
+all drawn inside its box, each from its name to the edge, they connect at the edge.
 Touching free ends must not merge two component bodies. Dashed outlines, floating
 body pieces, stacked alternatives and pins continued into wires require separate
 handling. Generator drawing order helps where distance alone is ambiguous; when a
@@ -74,6 +79,10 @@ pins (`G`/`S`/`D`, `B`/`E`/`C`) to pad numbers once component values are assigne
 (excluding Altium, which frequently names SOT-23 pads directly by role). Printed numbers take precedence over inferred
 names. Complete `1..N` labels inside connector outlines are read when each aligns
 with a unique pin; existing external pad numbers retain priority.
+Where a generator draws layer by layer, as Eagle does, the layer a text is drawn in tells
+its role: a word among values is a value, one among net names on wires is a net name, and
+the word drawn right before or after a part's pin texts names the part. Where each part is
+drawn in turn with its designator, as EasyEDA does, the page shows which comes first.
 Functional names such as G/S/D can identify a terminal without establishing
 a package pad; unresolved numbers stay `?N`. Guessed numbers produce review issues.
 
@@ -102,7 +111,8 @@ the text lies close to them.
 Confidence is derived from the weakest joining evidence and consistency checks.
 It is **not a calibrated probability**. Conflicting power names (including prefixed
 and suffixed rails such as `VCC_3V3` and `VCC_5V`), duplicated pins,
-missing numbers and unconnected pins are separate issues; a high-confidence net
+missing numbers, unconnected pins and parts left out for want of a name are separate
+issues; a high-confidence net
 may still contain a wrong reference or pad. Keep pin-level issues when reviewing
 or transforming the IR.
 
@@ -136,7 +146,8 @@ aliases and allowed passive-end swaps are scoring conventions, not corrections
 to the raw prediction. Power-net exclusions from pair F1, singleton handling and
 review metrics are defined in [benchmark methodology](benchmark.md#metrics).
 
-The [November 5](release-2026-11-05.md) and
-[November 11](independent-evaluation-2026-11-11.md) evaluations are frozen. Future
+The [November 5](release-2026-11-05.md),
+[November 11](independent-evaluation-2026-11-11.md) and
+[December 24](independent-evaluation-2026-12-24.md) evaluations are frozen. Future
 functional changes need development regression checks and a fresh independent
 panel for a new independent-release claim.

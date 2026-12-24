@@ -26,6 +26,8 @@ from schem2net.refdes import PART_VALUE
 TRACE_SLACK = 0.4  # text heights a traced letter may reach past its copy's box
 TRACE_RUN = 1.0  # the same, past either end of the line
 LETTER = 1.2  # text heights; a longer stroke is not part of a letter
+FLAG_POINTS = 7  # most points of a flag's outline, its first one drawn again at the end
+TRACE_SHORT = (0.4, 0.13)  # text heights a copy may fall short of the drawn word, and per letter
 TRACE_SPREAD = 0.6  # share of a text's length its letters' ink spans
 MAX_STROKE = 3.0  # mm; longer lines are not parts of letters
 MIN_WIDTH = 0.05  # mm; hairlines are fills and artwork
@@ -120,16 +122,33 @@ def traced(page: Page) -> Page:
             if (page.paths[k].stroke or page.paths[k].fill) == t.color
             and contains(box, page.paths[k].bbox)
             and longest_side(page.paths[k].bbox) <= LETTER * max(t.size, 0.5)
+            and not _is_flag(page.paths[k])
         ]
         if _spells(t, [page.paths[k].bbox for k in under]):
             letters.update(under)
             shown.add(id(t))
     if not shown:
         return page
+
+    def drawn(t: Text) -> Text:
+        base, each = TRACE_SHORT
+        return replace(t, visible=True, shrink=(base + each * len(t.text.strip())) * t.size)
+
     return replace(
         page,
         paths=[p for k, p in enumerate(page.paths) if k not in letters],
-        texts=[replace(t, visible=True) if id(t) in shown else t for t in page.texts],
+        texts=[drawn(t) if id(t) in shown else t for t in page.texts],
+    )
+
+
+def _is_flag(path: Path) -> bool:
+    """A closed outline of a few corners, as the flag at a label's end is; the closed
+    strokes of letters are round, with many more, and letters drawn as areas are filled."""
+    points = path.subpaths[0]
+    return (
+        not path.fill
+        and 4 <= len(points) <= FLAG_POINTS
+        and geometry.distance(points[0], points[-1]) < PEN_DOWN
     )
 
 

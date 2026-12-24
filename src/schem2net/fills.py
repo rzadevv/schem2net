@@ -63,7 +63,8 @@ def read(paths: list[Path], font: str) -> tuple[list[Text], set[int]]:
         best = None
         for reading in _readings(path):
             read_lines = [
-                (line, [match(shape(g, line), table) for g in line.glyphs]) for line in reading
+                (line, [match(shape(g, line), table) or _plus(g) for g in line.glyphs])
+                for line in reading
             ]
             found = sum(c is not None for _, chars in read_lines for c in chars)
             if best is None or found > best[0]:
@@ -135,6 +136,22 @@ def match(found: Shape, table: "Table") -> str | None:
         if best < MAX_MATCH / 2:
             break
     return char
+
+
+def _plus(glyph: Glyph) -> str | None:
+    """The sign of a supply's name, told by its form: one outline of level and upright
+    edges, as high as it is wide, with twelve corners and none at a corner of its box."""
+    if len(glyph.rings) != 1:
+        return None
+    ring = glyph.rings[0]
+    x0, y0, x1, y1 = glyph.box
+    side = max(x1 - x0, y1 - y0)
+    slack = 0.05 * side
+    corners = [p for p, q in zip(ring, np.roll(ring, -1, axis=0), strict=True) if any(p != q)]
+    edges = [np.abs(q - p) for p, q in zip(corners, corners[1:] + corners[:1], strict=True)]
+    square = abs((x1 - x0) - (y1 - y0)) <= 2 * slack and all(min(e) <= slack / 5 for e in edges)
+    inset = all(min(x - x0, x1 - x) > slack or min(y - y0, y1 - y) > slack for x, y in corners)
+    return "+" if len(corners) == 12 and square and inset else None
 
 
 @dataclass

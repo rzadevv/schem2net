@@ -81,17 +81,20 @@ the `gui` extra; see [Desktop application](docs/usage.md#desktop-application).
 
 ## Evaluation
 
-Two frozen independent evaluations are available:
+Three frozen independent evaluations are available:
 
 | Report | Panel | Reported pin accuracy | Silent error rate |
 |---|---|---:|---:|
+| [24 December, four generators](docs/independent-evaluation-2026-12-24.md) | 63 designs, 61 source groups | 75.15% | 0.56% |
 | [11 November, five generators](docs/independent-evaluation-2026-11-11.md) | 59 designs, 59 source groups | 68.90% | 1.33% |
 | [5 November, mostly KiCad](docs/release-2026-11-05.md) | 63 designs, 40 source groups | 91.02% | 1.10% |
 
 These panels use different designs, extractor commits and protocols; the rows are
 not an improvement trend. The November 5 release criteria were not met. The
 November 11 report shows a small paired gain over its comparator, with substantial
-remaining errors. Both reports include intervals, protocols and limitations.
+remaining errors. The December 24 report shows half the silent errors of its comparator
+and no proven gain in pin accuracy; it also sets three other open programs beside
+schem2net. All reports include intervals, protocols and limitations.
 [Benchmark methodology](docs/benchmark.md) separates independent panels from the
 repeatedly optimized development corpus and previously observed test/holdout data.
 

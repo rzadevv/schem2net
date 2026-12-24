@@ -1,0 +1,154 @@
+{
+ "status": "frozen: candidate, comparators, image and panel pinned; the panel has not been read",
+ "frozen_on": "2026-12-24",
+ "protocol": "docs/evaluation-protocol.md, with the departures below",
+ "departures": [
+  "the panel is corpus I: the owners set aside, by a hash of their names, when corpus W was drawn up from the same candidates (repositories corpus H's registered searches returned and no corpus had used). No search was registered for it apart",
+  "the reader was developed on corpus W, so the two sets share where they were found, not owners or designs",
+  "no OrCAD design is in it: nothing is said of OrCAD",
+  "one library-free reading only",
+  "the comparator is the main branch before this work, 325eda3; the November 5 extractor 5d2417c is read beside it and described, with no test",
+  "other programs read the same PDFs once and are scored by the same scorer; described, with no test"
+ ],
+ "runner": {
+  "commit": "17f192bcea9368075f8b19db5bfd70222106e1a5",
+  "wheel_sha256": "1d00ceed08d86c465632f83c5113f6d486215271723bfc91be89b9f2b11a8ac7",
+  "code_sha256": "8336a6073a37c889162e1b01e0b6feeadd1a0dcbb98b1836da857b4cd9a89532"
+ },
+ "candidate": {
+  "commit": "053b2b3dbcfe0f8e124666edd0abc33d64525de4",
+  "wheel_sha256": "1d00ceed08d86c465632f83c5113f6d486215271723bfc91be89b9f2b11a8ac7",
+  "code_sha256": "8336a6073a37c889162e1b01e0b6feeadd1a0dcbb98b1836da857b4cd9a89532"
+ },
+ "comparator": {
+  "commit": "325eda3567161d39eab39459989f496381f04a25",
+  "wheel_sha256": "285ffefcef994f9dc222097f1a8e919c2a66e30080e83b9aa9d6ed8e4730577c",
+  "code_sha256": "8a98cc2669db74a770746f82476e898642e818e786593a3e0f2945e4a29be14d"
+ },
+ "earlier_extractor": {
+  "commit": "5d2417c3bd93559255ccf40aee803411f841af24",
+  "wheel_sha256": "691529f97575a0b26b78a6feb3821b429015fbd5a0ceb8e19c0f75d9dbb76117",
+  "code_sha256": "acfacb0012b8455f4e9a945c56ab4ab9fcca9289e0cdc35825f84994815cf2a8"
+ },
+ "learned_files": {
+  "candidate": {
+   "roles.npz": "20fb10407b4fb8799fb54b4337ac9429db3ccf911aed3c836e4206f9d9da2e3b",
+   "designators.npz": "194d40d215ae4d4b5663ba1925d6f0737eda1cf03a49679107669edda667ae1d",
+   "groups.npz": "df76d056da2aebf2b2440b392b7d8db1bdc9c94dbe912b995c93594cddbd27be",
+   "eagle_font.json": "077d5e32a5091ab94c4802c06bde316dfa900204724c52d969526e61ee7a7221",
+   "eagle_fills.json": "c10c8a8bf5e73123b6f200d99a2827c517cefa61495efaca8a5e4b772f0b7d6a"
+  },
+  "comparator": {
+   "roles.npz": "20fb10407b4fb8799fb54b4337ac9429db3ccf911aed3c836e4206f9d9da2e3b",
+   "designators.npz": "194d40d215ae4d4b5663ba1925d6f0737eda1cf03a49679107669edda667ae1d",
+   "groups.npz": "df76d056da2aebf2b2440b392b7d8db1bdc9c94dbe912b995c93594cddbd27be",
+   "eagle_font.json": "077d5e32a5091ab94c4802c06bde316dfa900204724c52d969526e61ee7a7221",
+   "eagle_fills.json": "c10c8a8bf5e73123b6f200d99a2827c517cefa61495efaca8a5e4b772f0b7d6a"
+  },
+  "earlier_extractor": {
+   "roles.npz": "20fb10407b4fb8799fb54b4337ac9429db3ccf911aed3c836e4206f9d9da2e3b",
+   "designators.npz": "194d40d215ae4d4b5663ba1925d6f0737eda1cf03a49679107669edda667ae1d",
+   "groups.npz": "df76d056da2aebf2b2440b392b7d8db1bdc9c94dbe912b995c93594cddbd27be",
+   "eagle_font.json": "077d5e32a5091ab94c4802c06bde316dfa900204724c52d969526e61ee7a7221",
+   "eagle_fills.json": "c10c8a8bf5e73123b6f200d99a2827c517cefa61495efaca8a5e4b772f0b7d6a"
+  }
+ },
+ "environment": {
+  "dockerfile": "docker/Dockerfile.eval",
+  "build": "make eval-image EVAL_RUNNER=17f192b EVAL_CANDIDATE=053b2b3 EVAL_COMPARATOR=325eda3 (and 5d2417c)",
+  "images": {
+   "schem2net-eval:17f192b-053b2b3-325eda3": "sha256:c2cd11af1138930c77fca07d1ca7cf1808944f702e5d1c6d8cf359a3b20480e6",
+   "schem2net-eval:17f192b-053b2b3-5d2417c": "sha256:7de22b843b7d53cfbc02a74f3afc0f639aa377e80ecb2d90162357e52e0daf8b"
+  },
+  "requirements_sha256": "a62cd9367da6c2a791e1aceca57ebc6966c19fd9061379d5d0bd4726affd6a62",
+  "python": "3.13.15",
+  "machine": "x86_64",
+  "dependencies": {
+   "numpy": "2.5.3",
+   "pydantic": "2.13.5",
+   "pypdfium2": "5.13.0",
+   "scipy": "1.18.1",
+   "typer": "0.27.2"
+  },
+  "pdfium": "153.0.7999.0",
+  "fonts": {
+   "count": 0,
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "limits": {
+   "workers": 2,
+   "address_space_bytes": 4294967296,
+   "seconds_per_design": 1800,
+   "docker": "--network=none --read-only --cpus 2 --memory 8g"
+  }
+ },
+ "statistics": {
+  "resampling": "source groups",
+  "draws": 2000,
+  "seed": 0,
+  "interval": "95% percentile, paired",
+  "silent_margin": 0.001,
+  "pin_margin": -0.002
+ },
+ "panel": {
+  "corpus": "i",
+  "manifest": "bench/corpus_i.toml",
+  "manifest_sha256": "a4ada146fa9a74a73e1a3b2895ea499a9e3688057c6afc02fe76eb2b7cab2750",
+  "seal": "bench/verified_i.json",
+  "seal_sha256": "6ccc4612d9a3ea6ab5665244781bbc89aabcff91e02ba6f5d30947765867bc34",
+  "designs": 63,
+  "groups": 61,
+  "by_generator": {
+   "eagle": 14,
+   "kicad": 22,
+   "altium": 12,
+   "easyeda": 15
+  },
+  "kept_out": {
+   "apex-rocket-program": [
+    "provenance: the same design as bench/build/w/art-apex (100% of nets)"
+   ],
+   "avionics": [
+    "provenance: the same design as bench/build/w/art-apex (100% of nets)"
+   ],
+   "cmsis-dap": [
+    "provenance: the same design as bench/build/w/x893-dap-usb-fixed (100% of nets)"
+   ],
+   "stm32-cmsisdap-daplink": [
+    "provenance: the same design as bench/build/w/x893-dap-usb-fixed (100% of nets)"
+   ]
+  },
+  "no_schematics": {
+   "names": [
+    "ell-i-eagle-boards",
+    "hamedhch-altium",
+    "pandora-supplementary-material",
+    "ytani-neopixel"
+   ],
+   "told_by": "the pages rendered with PDFium and looked at after the candidate was pushed and before any reading: a sketch, two copper prints and board artwork",
+   "use": "the primary result counts every verified design, these too; the same figures without them are given beside it"
+  }
+ },
+ "other_programs": {
+  "SchematicNetlist": {
+   "source": "https://github.com/sphrd/SchematicNetlist",
+   "commit": "16083934b8eecf345b212d174865a4ceb2b70368",
+   "image_id": "sha256:232250513eac6b0917fe01bf8f3ac330e08e1856669ffa3d1124980bc8077e9b",
+   "adapter_sha256": "e870eb3184e8a3a91673616ff295c92d3bc8884380d3278c410c086382aba0b1"
+  },
+  "net-tracer": {
+   "source": "https://github.com/duntik/net-tracer",
+   "commit": "60aa9f8c69cf4c476ffcd26c56223eeab33ab4b3",
+   "image_id": "sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e",
+   "adapter_sha256": "acb302af4fec29465d148cf16c39b93fc3c35217667321ea4078bc6ed684bd35"
+  },
+  "schematic-pdf-to-json": {
+   "source": "https://github.com/ght123247/schematic-pdf-to-json",
+   "commit": "369ac274468f0b0aeac2e9eb8e39bcb190fda5c2",
+   "image_id": "sha256:3006c313e8a26ca6a99fa5a9a5a7568a81040dd1bea76676e46fb9ec4e175e1f",
+   "adapter_sha256": "6b9cc3a841125d9b7a9b15fbb0c71433e59a51daaffd538e3fe5a5bc6400ba87"
+  },
+  "limits": "no network, one CPU, 2 GB, 180 s per design; a reading that fails scores no pins",
+  "scored_in_their_favour": "a pin given by its name counts as that pad, a pin listed twice counts once, unnumbered ends of a two-ended part are taken as 1 and 2, and text beside a pin that is neither is left out"
+ }
+}

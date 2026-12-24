@@ -16,6 +16,7 @@ SIGNATURES = {
 }
 
 SNAP = 3  # colour steps a printer may shift an ink by
+QUARTZ_SHIFT = 50  # and macOS, converting Eagle's green (0, 128, 0) to (50, 121, 30)
 _LINE_ROLES = ("wire", "bus", "symbol", "pin", "hier_label", "sheet_pin", "note")
 _TEXT_ROLES = (
     "field", "pin_number", "designator", "local_label", "global_label", "hier_label", "bus", "note",
@@ -64,7 +65,34 @@ def guess_by_colour(doc: Document, profiles: dict) -> str | None:
     return found
 
 
-def snap_colours(page: Page, rules) -> Page:
+def unshifted(doc: Document, profiles: dict) -> str | None:
+    """The generator whose colours lie closest to those of a drawing printed on macOS,
+    which converts every ink to another colour space, if they cover most of its ink; its
+    pages' inks are set back."""
+    if "Quartz" not in doc.metadata.get("Producer", ""):
+        return None
+    inks = Counter(
+        p.stroke or p.fill for page in doc.pages for p in page.paths if p.stroke or p.fill
+    )
+    best, found = 0.0, None
+    for name, rules in sorted(profiles.items()):
+        known = set().union(*rules.colors.values())
+        wires = sum(
+            n
+            for ink, n in inks.items()
+            if not _is_grey(ink) and _near(ink, rules.colors["wire"], QUARTZ_SHIFT)
+        )
+        away = {ink: min(_distance(ink, c) for c in known) for ink in inks}
+        fit = sum(n * max(0.0, 1 - away[ink] / QUARTZ_SHIFT) for ink, n in inks.items())
+        share = sum(n for ink, n in inks.items() if away[ink] <= QUARTZ_SHIFT)
+        if wires >= GUESS_WIRES and share > GUESS_SHARE * sum(inks.values()) and fit > best:
+            best, found = fit, name
+    if found:
+        doc.pages = [snap_colours(page, profiles[found], QUARTZ_SHIFT) for page in doc.pages]
+    return found
+
+
+def snap_colours(page: Page, rules, reach: int = SNAP) -> Page:
     """The page with each ink a printer shifted a little set back to the profile's own:
     lines to the colours of drawn roles, text to those of text roles."""
 
@@ -74,9 +102,9 @@ def snap_colours(page: Page, rules) -> Page:
     lines, words = palette(_LINE_ROLES), palette(_TEXT_ROLES)
 
     def snapped(colour, known):
-        if colour is None or colour in known:
+        if colour is None or colour in known or (reach > SNAP and _is_grey(colour)):
             return colour
-        near = [k for k in known if _distance(colour, k) <= SNAP]
+        near = [k for k in known if _distance(colour, k) <= reach]
         return min(near, key=lambda k: _distance(colour, k)) if near else colour
 
     paths = [
@@ -86,8 +114,13 @@ def snap_colours(page: Page, rules) -> Page:
     return replace(page, paths=paths, texts=texts)
 
 
-def _near(colour, colours) -> bool:
-    return any(_distance(colour, c) <= SNAP for c in colours)
+def _is_grey(ink) -> bool:
+    """Close to a grey: a conversion of colours leaves those as they are."""
+    return max(ink) - min(ink) <= QUARTZ_SHIFT
+
+
+def _near(colour, colours, reach: int = SNAP) -> bool:
+    return any(_distance(colour, c) <= reach for c in colours)
 
 
 def _distance(a, b) -> int:

@@ -2,6 +2,35 @@
 
 ## Unreleased
 
+- Read more of the drawing habits found in schematics published outside the tuned
+  corpora:
+  - Eagle: hatched areas are filled outlines; a word drawn among net names is a net
+    name even where it looks like a designator (`D4`); a value is never a net name; the
+    word drawn beside a part's pin texts is its name whatever its form (`ATMEGA32U4`);
+    gates with names of their own (`IC1PORTA`) belong to one part; signs set straight
+    on a pin's tip are joined; colours converted by macOS printing are recognised.
+  - Altium: parts a variant leaves out, drawn dimmed, are read; two power signs side by
+    side stay apart; a thick line that ends on a pin is a wire, not a bus; `T2.1` is a
+    name, not a unit.
+  - EasyEDA: wires and bodies in colours of the designer's own are learned from what
+    meets the pins; a line twice as thick is a bus; a port flag may sit on a pin's tip;
+    the dark theme is recognised; where designators are drawn in turn with their parts,
+    the order names the part, whichever way round the export draws them.
+  - KiCad: a pin's name is written right before its number; a name under a bar is
+    another net than the bare name, and is written as KiCad does (`~{RESET}`); the line
+    through a fuse from tip to tip joins nothing; a name set on a hierarchical port with
+    no wire between joins it.
+  - All: a net name at the open end of a wire or ahead of it, and one at a sheet pin with
+    no wire between, name the net; `+5` and `-12` name a supply; pages at any whole
+    share of their true scale are recognised; two parts set lead to lead with no wire
+    between stay two; a supply's name drawn twice (`GNDGND`) names two signs; pins drawn
+    inside their part's box, each from its name to the edge, are that part's pins.
+- Report a part or sign left out because no name was found for it (`unnamed_part`), with
+  the pins of the nets it touches: such a net is nearly always wrong.
+- Read crowded Eagle sheets faster: shapes are grouped, no-connect crosses matched and
+  hatching found through indexes. The four slowest SparkFun sheets measured take 7 to 12
+  times less processor time; ordinary designs take the same, EasyEDA ones about 4% more.
+
 - Add a pure-NumPy vector-glyph rasterizer and contact-sheet batched `tesseract`
   OCR reader for outlined-font PDFs (both filled outlines and stroked vector text),
   with glyph-size-proportional kerning, single-glyph upright preservation, and

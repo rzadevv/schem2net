@@ -1,0 +1,707 @@
+# Corpus W: designs in the wild, December 2026. Paired by rule, in search order, from the
+# repositories corpus H's registered searches returned but no corpus had used; no owner is
+# in another corpus. For development. Owners whose hash fell under a fixed threshold are in
+# corpus I instead. Nine PDFs that are board layouts or charts, not schematics, are left out.
+# Only references are stored.
+
+tier = "development"
+test_share = 0.0
+holdout_share = 0.0
+
+[[project]]
+name = "brain"  # kicad
+repo = "https://github.com/Wesztman/brain"
+commit = "3f75d35ba578f6a2b63cde2e1681b5bd2f91961b"
+schematic = "main.kicad_sch"
+license = "MIT"
+group = "wesztman"
+
+[[project]]
+name = "spork-8"  # kicad
+repo = "https://github.com/benanderman/spork-8"
+commit = "da2f8d4705991733f61d6b8a7fcc1442f45c24f4"
+schematic = "IO/IO.kicad_sch"
+license = "MIT"
+group = "benanderman"
+
+[[project]]
+name = "usata"  # kicad
+repo = "https://github.com/ashquarky/usata"
+commit = "df6e7780bd847f47c7335938d68d2b9e552f0b78"
+schematic = "usata.kicad_sch"
+license = "CC-BY-SA-4.0"
+group = "ashquarky"
+
+[[project]]
+name = "pipad"  # kicad
+repo = "https://github.com/EvanKrall/pipad"
+commit = "ef2849b8c82098821c89bcc69da461cab9767eac"
+schematic = "pipad.kicad_sch"
+license = "none"
+group = "evankrall"
+
+[[project]]
+name = "frood"  # kicad
+repo = "https://github.com/piit79/Frood"
+commit = "9fd930442f764b02f7c164c80c467a4d7f34c2f3"
+schematic = "Frood.kicad_sch"
+license = "GPL-3.0"
+group = "piit79"
+
+[[project]]
+name = "hscant-hardware"  # kicad
+repo = "https://github.com/cherry-embedded/HSCanT-hardware"
+commit = "dc88454fec757ab163864ca8eac8b31db5b39e87"
+schematic = "HSCanT.kicad_sch"
+license = "Apache-2.0"
+group = "cherry-embedded"
+
+[[project]]
+name = "fuyu"  # kicad
+repo = "https://github.com/zykrah/fuyu"
+commit = "997f0768bff63d0b871483abd2ba60bc07b47d1d"
+schematic = "fuyu.kicad_sch"
+license = "CERN-OHL-S-2.0"
+group = "zykrah"
+
+[[project]]
+name = "udb-c-ezm"  # kicad
+repo = "https://github.com/Unified-Daughterboard/UDB-C-EZM"
+commit = "6b5b4526d165b380966974961fe6a1301c3d57d2"
+schematic = "UDB.kicad_sch"
+license = "MIT"
+group = "unified-daughterboard"
+
+[[project]]
+name = "bldc-controller-hardware"  # kicad
+repo = "https://github.com/BetzDrive/bldc-controller-hardware"
+commit = "1e55d34a7811ee7d13bac56e6f27415bf9b58d08"
+schematic = "BLDC.kicad_sch"
+license = "CERN-OHL-P-2.0"
+group = "betzdrive"
+
+[[project]]
+name = "16nx"  # kicad
+repo = "https://github.com/16n-faderbank/16nx"
+commit = "ca7de2233011407fdd791839d711547bf41d33d3"
+schematic = "16nx.kicad_sch"
+pdf = "16nx.pdf"
+license = "CC-BY-SA-4.0"
+group = "16n-faderbank"
+
+[[project]]
+name = "uhub"  # kicad
+repo = "https://github.com/dotcypress/uhub"
+commit = "cac4cf88db649b9767015de1a64b60b9538b9a34"
+schematic = "uhub.kicad_sch"
+pdf = "docs/uhub.pdf"
+license = "Apache-2.0"
+group = "dotcypress"
+
+[[project]]
+name = "nerdoctaxe-plus"  # kicad
+repo = "https://github.com/Patsch91/NerdOCTAXE-Plus"
+commit = "d6a085e58011460b294a52ba453307ffc6304e06"
+schematic = "Nerd8.kicad_sch"
+license = "CERN-OHL-S-2.0"
+group = "patsch91"
+
+[[project]]
+name = "hashat"  # kicad
+repo = "https://github.com/skot/hashat"
+commit = "353f350c0edb1f4481ba0e09a966f6e0acfbf86f"
+schematic = "Hashat.kicad_sch"
+license = "none"
+group = "skot"
+
+[[project]]
+name = "udb-s"  # kicad
+repo = "https://github.com/Unified-Daughterboard/UDB-S"
+commit = "278cd5cab1120cc2634130fda4c8c02b82570c73"
+schematic = "udb-s.kicad_sch"
+license = "MIT"
+group = "unified-daughterboard"
+
+[[project]]
+name = "scoms-tacnpr"  # kicad
+repo = "https://github.com/partio-scout/scoms-tacnpr"
+commit = "5401ef2aab02e474964d611741e691e0f43c5369"
+schematic = "TACNPR.kicad_sch"
+license = "TAPR-OHL-1.0"
+group = "partio-scout"
+
+[[project]]
+name = "ebus-adapter-hardware"  # kicad
+repo = "https://github.com/esp-ebus/ebus-adapter-hardware"
+commit = "0fab2cf83eeb67e99ef96e7a33b43fbfaf0f110c"
+schematic = "wiring.kicad_sch"
+license = "none"
+group = "esp-ebus"
+
+[[project]]
+name = "zynq-ruler"  # kicad
+repo = "https://github.com/Stanlazy/ZYNQ_Ruler"
+commit = "b17261837aa0ecacf0efad21583d7739eb9ed8cf"
+schematic = "som.kicad_sch"
+license = "LGPL-2.1"
+group = "stanlazy"
+
+[[project]]
+name = "gk"  # kicad
+repo = "https://github.com/jncronin/gk"
+commit = "32c27813fad552df12d9b5ac81d8ac9295b76414"
+schematic = "gk/gk.kicad_sch"
+license = "none"
+group = "jncronin"
+
+[[project]]
+name = "ohmbedded-rp2040-pcb-template"  # kicad
+repo = "https://github.com/hlord2000/Ohmbedded-RP2040-PCB-Template"
+commit = "39e37888d1f57189a24e1febc16bbf3486ba5bf6"
+schematic = "PCB.kicad_sch"
+license = "CERN-OHL-P-2.0"
+group = "hlord2000"
+
+[[project]]
+name = "ti92-redux"  # kicad
+repo = "https://github.com/zortness/ti92-redux"
+commit = "48030c2d394671235afa324bf8e6973716b56b2c"
+schematic = "ti92.kicad_sch"
+license = "MIT"
+group = "zortness"
+
+[[project]]
+name = "picofx"  # kicad
+repo = "https://github.com/dj505/PicoFX"
+commit = "5ca6668be387f89048a0bd17031a14ca6c677c55"
+schematic = "pcb.kicad_sch"
+license = "GPL-3.0"
+group = "dj505"
+
+[[project]]
+name = "fliipper-rgb-hardware"  # kicad
+repo = "https://github.com/hitriy/fliipper-rgb-hardware"
+commit = "db231af6ef46741e56dbe04f1a910a2b4ca77748"
+schematic = "rgb.kicad_sch"
+license = "MIT"
+group = "hitriy"
+
+[[project]]
+name = "bitcart"  # kicad
+repo = "https://github.com/skot/bitcart"
+commit = "4d701021042cae9ca5d9835946be7f1bacc1c060"
+schematic = "bitcart.kicad_sch"
+license = "none"
+group = "skot"
+
+[[project]]
+name = "neuro36"  # kicad
+repo = "https://github.com/erkannt/neuro36"
+commit = "80b40eaf230d4e21fcb9f6c5fe68f4337d79adb6"
+schematic = "rknt36.kicad_sch"
+license = "SHL-2.1"
+group = "erkannt"
+
+[[project]]
+name = "amply"  # kicad
+repo = "https://github.com/T76-org/amply"
+commit = "6ecc38891a1c81a8734e590d0d33cc29ad6e5f26"
+schematic = "Amply.kicad_sch"
+license = "GPL-3.0"
+group = "t76-org"
+
+[[project]]
+name = "wmbus-hardware"  # kicad
+repo = "https://github.com/nobodyguy/wmbus_hardware"
+commit = "6ebf4efc080e51f2762d0670186a64fb7093595e"
+schematic = "wmbus.kicad_sch"
+license = "MIT"
+group = "nobodyguy"
+
+[[project]]
+name = "gpib4pi"  # kicad
+repo = "https://github.com/lightside-instruments/gpib4pi"
+commit = "c0b588a69702c97a7dfb2b3d8b79629ccd794f15"
+schematic = "ice4pi.kicad_sch"
+license = "TAPR-OHL-1.0"
+group = "lightside-instruments"
+
+[[project]]
+name = "tmccncboard"  # kicad
+repo = "https://github.com/racerxdl/tmccncboard"
+commit = "bfbc481b2077be42a9e00b44e84f0297c7b7f1ac"
+schematic = "CNC.kicad_sch"
+license = "CERN-OHL-S-2.0"
+group = "racerxdl"
+
+[[project]]
+name = "pmw3360dm-t2qu"  # kicad
+repo = "https://github.com/rhssk/PMW3360DM-T2QU"
+commit = "f45f6ae7a20e3b945d33aa14ffc96214a974e40f"
+schematic = "board.kicad_sch"
+license = "MIT"
+group = "rhssk"
+
+[[project]]
+name = "partialgauss"  # kicad
+repo = "https://github.com/cr3eperall/partialgauss"
+commit = "22332cc41146e4ef1578647862eb83c12e0bae82"
+schematic = "gauss.kicad_sch"
+license = "none"
+group = "cr3eperall"
+
+[[project]]
+name = "benqs6-ssd"  # kicad
+repo = "https://github.com/zephray/BenqS6-SSD"
+commit = "2b3ebe7c27538f56876ae4dde22c51a7dd0c00b6"
+schematic = "pcb/pcb.kicad_sch"
+license = "MIT"
+group = "zephray"
+
+[[project]]
+name = "emmc-adapter"  # kicad
+repo = "https://github.com/abal1000x/emmc_adapter"
+commit = "6ac531a0dfd50c8e5596fb6794b6801724fb4545"
+schematic = "emmc.kicad_sch"
+license = "none"
+group = "abal1000x"
+
+[[project]]
+name = "external-cc1101-pcb"  # kicad
+repo = "https://github.com/hitriy/external-cc1101-pcb"
+commit = "c935070f44c374410d12e1f6a5e3570c69ebab3b"
+schematic = "cc1101.kicad_sch"
+license = "none"
+group = "hitriy"
+
+[[project]]
+name = "nrf5-eagle-reference-design"  # eagle
+repo = "https://github.com/NordicPlayground/nrf5-eagle-reference-design"
+commit = "108d3e6efebaeefbf49edd159715bfdf56ed6687"
+eagle = "nRF52840_reference/nRF52840_qiaa_var3/nRF52840_qfaa_var3.sch"
+pdf = "nRF52840_reference/nRF52840_qiaa_var3/nRF52840_qfaa_var3_sch.pdf"
+license = "BSD-3-Clause"
+group = "nordicplayground"
+
+[[project]]
+name = "open-hardware"  # eagle
+repo = "https://github.com/xczhanjun/open-hardware"
+commit = "4991d53cb9278adc19a5c80edabf36d93d669bf8"
+eagle = "openpilot/neo/giraffe/honda/nidec/giraffe20.sch"
+pdf = "openpilot/neo/giraffe/honda/nidec/giraffe20.sch.pdf"
+license = "MIT"
+group = "xczhanjun"
+
+[[project]]
+name = "education-tools"  # eagle
+repo = "https://github.com/analogdevicesinc/education_tools"
+commit = "f3c45b78712a8ebfd1c46da9f066ea0b70d53760"
+eagle = "m1k-accessory-boards/m1k-input-divider/m1k-input-divider.sch"
+pdf = "m1k-accessory-boards/m1k-input-divider/m1k-input-divider.pdf"
+license = "CC-BY-SA-4.0"
+group = "analogdevicesinc"
+
+[[project]]
+name = "visualight"  # eagle
+repo = "https://github.com/lpercifield/visualight"
+commit = "30dff767edd5793edc005393b17535ef2ec87130"
+eagle = "Hardware/eagle_release/Bulb_DIY/DIY_037.sch"
+pdf = "Hardware/eagle_release/Bulb_DIY/DIY_037-schematic.pdf"
+license = "none"
+group = "lpercifield"
+
+[[project]]
+name = "breakout-boards"  # eagle
+repo = "https://github.com/ataradov/breakout-boards"
+commit = "042de3fa246cd88b59df2afcf8e573475897ea88"
+eagle = "same70/same70_bb.sch"
+pdf = "same70/same70_bb.pdf"
+license = "none"
+group = "ataradov"
+
+[[project]]
+name = "grove-eagle"  # eagle
+repo = "https://github.com/mcauser/Grove-Eagle"
+commit = "46b3e3d519af4fca5522f46c90efb35b1d381b13"
+eagle = "3-Axis Digital Accelerometer(\u00b116g)/v1.0/Grove - 3-axis digital accelerometer.sch"
+pdf = "3-Axis Digital Accelerometer(\u00b116g)/v1.0/Grove - 3-axis digital accelerometer.pdf"
+license = "none"
+group = "mcauser"
+
+[[project]]
+name = "microphonesoundmodule"  # eagle
+repo = "https://github.com/freetronics/MicrophoneSoundModule"
+commit = "9079b454b75e377a8977f5f20082eebbd46605c8"
+eagle = "MicrophoneSoundModule.sch"
+pdf = "MIC_MicrophoneSoundModule.pdf"
+license = "none"
+group = "freetronics"
+
+[[project]]
+name = "eagle-pcb-workspace"  # eagle
+repo = "https://github.com/iPAS/Eagle-PCB_Workspace"
+commit = "5a78be961f5a9cc5d0f75171c84cd0936bd54773"
+eagle = "projects/Grove_Modules_by_Seeed-Studio/3-Axis Digital Accelerometer(\u00b116g)/v1.0/Grove - 3-axis digital accelerometer.sch"
+pdf = "projects/Grove_Modules_by_Seeed-Studio/3-Axis Digital Accelerometer(\u00b116g)/v1.0/Grove - 3-axis digital accelerometer.pdf"
+license = "none"
+group = "ipas"
+
+[[project]]
+name = "multi-localization-tag"  # eagle
+repo = "https://github.com/WiseLabCMU/multi-localization-tag"
+commit = "5aa1d758171aeb180f1be902df86406c380a6ca4"
+eagle = "Eagle_light_anchor_libraries/nrf5-eagle-reference-design-master/nRF52810_reference/nRF52810_qfaa_dcdc/nRF52810_qfaa_dcdc.sch"
+pdf = "Eagle_light_anchor_libraries/nrf5-eagle-reference-design-master/nRF52810_reference/nRF52810_qfaa_dcdc/nRF52810_qfaa_dcdc_sch.pdf"
+license = "none"
+group = "wiselabcmu"
+
+[[project]]
+name = "boss-sensor-carrier"  # eagle
+repo = "https://github.com/auomoto/BOSS-Sensor-Carrier"
+commit = "284d7c41da2b544748d73616896d154a7ff4027a"
+eagle = "Hardware/Eagle/2020-10-27 AD590 HIH-4031.sch"
+pdf = "Hardware/Eagle/2022-01-19 AD590 HIH-4031.pdf"
+license = "none"
+group = "auomoto"
+
+[[project]]
+name = "megaprocessor"  # eagle
+repo = "https://github.com/csBlueChip/MegaProcessor"
+commit = "22027a6b64796e954e06f331a894a2d3c323eb19"
+eagle = "Schematics/2AND_1/2AND.sch"
+pdf = "Schematics/2AND_2/2AND_2.pdf"
+license = "none"
+group = "csbluechip"
+
+[[project]]
+name = "ngimu-breakout-boards"  # eagle
+repo = "https://github.com/xioTechnologies/NGIMU-Breakout-Boards"
+commit = "020b052b5265b0b92bb2eb147625513ef172ea14"
+eagle = "NGIMU Analogue Breakout.sch"
+pdf = "NGIMU Analogue Breakout Schematic.pdf"
+license = "none"
+group = "xiotechnologies"
+
+[[project]]
+name = "iotkitv3"  # eagle
+repo = "https://github.com/mc-b/IoTKitV3"
+commit = "9d0c402ecdf0f208eb776544062c178f412c8713"
+eagle = "hw/IoTKitV3-F429ZI.sch"
+pdf = "hw/IoTKitV3-F429ZI.pdf"
+license = "Apache-2.0"
+group = "mc-b"
+
+[[project]]
+name = "rfm69hcw-breakout-board"  # eagle
+repo = "https://github.com/MonkHelios/RFM69HCW_breakout_board"
+commit = "285b50b135f68d4c7f833a375184aca5921a19f9"
+eagle = "EAGLE_board_&_schematic/RFM69HCW.sch"
+pdf = "EAGLE_board_&_schematic/RFM69HCW_CKT.pdf"
+license = "none"
+group = "monkhelios"
+
+[[project]]
+name = "phi"  # eagle
+repo = "https://github.com/pulsar-heavy-industries/phi"
+commit = "3785998efb2f92c87617cc8d7b4ec4253ccec5dd"
+eagle = "hyperion/hardware/hyperion-rev2.sch"
+pdf = "hyperion/hardware/hyperion-rev2-sch.pdf"
+license = "MIT"
+group = "pulsar-heavy-industries"
+
+[[project]]
+name = "pet-sk-ieee-edge-connector-adapter"  # eagle
+repo = "https://github.com/RetroNynjah/PET-SK-IEEE-edge-connector-adapter"
+commit = "b23bb11852a3e850587ef952dbf3fe2fbc043f74"
+eagle = "schematics/GPIB2EDGE Rev 1.sch"
+pdf = "schematics/GPIB2EDGE Rev 1.pdf"
+license = "GPL-3.0"
+group = "retronynjah"
+
+[[project]]
+name = "x893-dap-usb-fixed"  # eagle
+repo = "https://github.com/helezh/x893_dap_usb_fixed"
+commit = "0bd7052b0eefc60362a25f5a285f37834f5f21f1"
+eagle = "HW_STM32/CMSIS-DAP-X893/CMSIS-DAP.V1.sch"
+pdf = "HW_STM32/CMSIS-DAP-X893/CMSIS-DAP.V1.pdf"
+license = "none"
+group = "helezh"
+
+[[project]]
+name = "qwiic-rf"  # eagle
+repo = "https://github.com/sparkfunX/Qwiic_RF"
+commit = "e66a03309abd1db2c17c9010cabb2ce80ea42975"
+eagle = "Hardware/Qwiic_LoRa.sch"
+pdf = "Hardware/Qwiic_LoRa.pdf"
+license = "none"
+group = "sparkfunx"
+
+[[project]]
+name = "flc100-shield"  # eagle
+repo = "https://github.com/stevemarple/FLC100_shield"
+commit = "c6c895d283e193772cafa90fceec7c46c92db714"
+eagle = "hardware/remote_v1.1/FLC100_remote_v1.1.sch"
+pdf = "hardware/remote_v1.1/FLC100_remote_v1.1_sch.pdf"
+license = "none"
+group = "stevemarple"
+
+[[project]]
+name = "ev15"  # eagle
+repo = "https://github.com/uazipsev/EV15"
+commit = "39391424cb42ee39bacd893673be4e36b8d30b9f"
+eagle = "Hardware/_Lights Done/Brake Done/Brake_rev01.sch"
+pdf = "Hardware/_Lights Done/Brake Done/Brake_rev01.pdf"
+license = "MIT"
+group = "uazipsev"
+
+[[project]]
+name = "cubesatpcb"  # altium
+repo = "https://github.com/bluesat-archive/CubeSatPCB"
+commit = "9ec17b86eb3d4a2100e00362f9066fd96c9418c0"
+pcb = "CSC v2/Electrical Design Files/SAM3X board/UTAT-data_handling 2014-11-07/UTAT_data handling.PcbDoc"
+pdf = "CSC v2/Electrical Design Files/SAM3X board/UTAT-data_handling 2014-11-07/UTAT_data handling.PDF"
+license = "none"
+group = "bluesat-archive"
+
+[[project]]
+name = "exbell200803"  # altium
+repo = "https://github.com/tung080827/EXBELL200803"
+commit = "4a6197ff57edc25fd5423379c0716d3ac5c326d0"
+pcb = "EXBELL200803.PcbDoc"
+pdf = "EXB200803.pdf"
+license = "none"
+group = "tung080827"
+
+[[project]]
+name = "battman-hardware"  # altium
+repo = "https://github.com/alksdesu/battman-hardware"
+commit = "d2fd631e05f6e6336fb58f9c47ed324c5491af69"
+pcb = "OldVersions/V1/pcb/BMS/BMS.PcbDoc"
+pdf = "OldVersions/V1/pcb/BMS/BMS.pdf"
+license = "LGPL-3.0"
+group = "alksdesu"
+
+[[project]]
+name = "random-circuits"  # altium
+repo = "https://github.com/sfgit/Random_Circuits"
+commit = "400b976951fe99f67a7703ad6e40d3b4faef233d"
+pcb = "Wireless/ESP8266 Breakout/ESP PCB.PcbDoc"
+pdf = "Wireless/ESP8266 Breakout/ESP Programming Prj.PDF"
+license = "MIT"
+group = "sfgit"
+
+[[project]]
+name = "electrical"  # altium
+repo = "https://github.com/UMSAE-Formula-Electric/electrical"
+commit = "5b19386e5becac419f5fa9c153d74a0696417033"
+pcb = "PCB-ACC-HVB/ePBR20_HVB_rev0.PcbDoc"
+pdf = "PCB-ACC-HVB/Schematics/ePBR20_ACC_HVB_rev1.pdf"
+license = "none"
+group = "umsae-formula-electric"
+
+[[project]]
+name = "coband"  # altium
+repo = "https://github.com/mooncos/coband"
+commit = "a81bd4ba756fc121ca7f70a94610f3aee4c12fa3"
+pcb = "PCBROS.PcbDoc"
+pdf = "FEEL2122_SCH_CONFORTO_GOMEZ.pdf"
+license = "none"
+group = "mooncos"
+
+[[project]]
+name = "busanalizerii"  # altium
+repo = "https://github.com/bogdan-tirzioru/BusAnalizerII"
+commit = "1db95e95bfd82ddddc654d32816409f0ce3143b0"
+pcb = "AN/735/discovery-kit/en.mb1280_bdp/MB1280A/MB1280.PcbDoc"
+pdf = "AN/735/discovery-kit/en.MB1280-3V3-C01_Schematic.PDF"
+license = "none"
+group = "bogdan-tirzioru"
+
+[[project]]
+name = "circuitvoyager-pre1"  # altium
+repo = "https://github.com/Jowllel/CircuitVoyager_pre1"
+commit = "4069fedf35dc772b5cad3e24420489d64c685946"
+pcb = "5_Hardware/PCB_EXTENSION_CircuitVoyager_pre1/Main.PcbDoc"
+pdf = "2_Documentation/1_Main/Documentation_CircuitVoyager_Pre1/main.pdf"
+license = "none"
+group = "jowllel"
+
+[[project]]
+name = "drofnats-ee"  # altium
+repo = "https://github.com/stanford-ssi/Drofnats-EE"
+commit = "5ffdefe7e2b61eee4ef86e633aeb769e9cb3b5d9"
+pcb = "Drofnats.PcbDoc"
+pdf = "Drofnats.PDF"
+license = "MIT"
+group = "stanford-ssi"
+
+[[project]]
+name = "base18"  # altium
+repo = "https://github.com/knivd/Base18"
+commit = "4cc0bc046c9603f9fa377ddc1150db0c204e4cee"
+pcb = "cards/sd/electronics/PCB1.PcbDoc"
+pdf = "cards/sd/electronics/Base18 SD Card.pdf"
+license = "none"
+group = "knivd"
+
+[[project]]
+name = "ea075-2023-1"  # altium
+repo = "https://github.com/teaching-FEEC/ea075-2023.1"
+commit = "26420a7af2a14f9b59bd18af68c56602296a420b"
+pcb = "projetos/seismometer_ble/gerber/ble_seismometer.PcbDoc"
+pdf = "projetos/seismometer_ble/pdf/ble_seismometer.pdf"
+license = "none"
+group = "teaching-feec"
+
+[[project]]
+name = "mic-array"  # orcad
+repo = "https://github.com/GreenHandLW/Mic_Array"
+commit = "d03b7b714a6ef005709938630623578364478078"
+pcb = "Hardware/8Mics/allegro/8MICS_V021.brd"
+pdf = "Hardware/8Mics/8mics.pdf"
+license = "none"
+group = "greenhandlw"
+
+[[project]]
+name = "gp40"  # easyeda
+repo = "https://github.com/mekeetsa/gp40"
+commit = "bca8f86b197c0f95340e73a6517ce6f4e84b94e1"
+easyeda = "Pico_USB_HID/SCH_GP40_PICO_USB_HID.json"
+pdf = "Pico_USB_HID/GP40_Pico_USB_HID.pdf"
+license = "none"
+group = "mekeetsa"
+
+[[project]]
+name = "minifoc"  # easyeda
+repo = "https://github.com/ZhuYanzhen1/miniFOC"
+commit = "e15a21c0f2e58a9a8679c1ee42eef79cd3fd10e7"
+easyeda = "circuit/miniFOC/miniFOC_schematic.json"
+pdf = "circuit/miniFOC/miniFOC_schematic.pdf"
+license = "AGPL-3.0"
+group = "zhuyanzhen1"
+
+[[project]]
+name = "talos-tpm-module"  # easyeda
+repo = "https://github.com/3mdeb/talos-tpm-module"
+commit = "630eeb64af0174d84897d48f4ee0e45a9876b96f"
+easyeda = "Revision_1.1/SCH_TPM_Module_TalosII_Rev_1.1_2022-10-21.json"
+pdf = "Revision_1.1/Schematic_TPM_Module_TalosII_Rev_1.1.pdf"
+license = "CERN-OHL-1.2"
+group = "3mdeb"
+
+[[project]]
+name = "highvoltagebms-electricvehicles"  # easyeda
+repo = "https://github.com/Hammad-Safeer42/HighVoltageBMS-ElectricVehicles"
+commit = "8b792bc5a4d7a46845ece3da8ce1affb3b74a01f"
+easyeda = "Slave_board_design/schematics/1-Schematic_adi bms.json"
+pdf = "Slave_board_design/schematics/Schematic_adi-bms_2024-10-06.pdf"
+license = "none"
+group = "hammad-safeer42"
+
+[[project]]
+name = "master-degree"  # easyeda
+repo = "https://github.com/DevxMike/master_degree"
+commit = "df6521443fbe8217cdbd53320ed230fda09f023f"
+easyeda = "robot/HW/HW_1_1_1_0/offline_projects_backup/Robot_schematic/20240308_151228/Robot_schematic.json"
+pdf = "robot/HW/HW_1_1_1_0/Schematic_Robot_schematic_2024-03-05.pdf"
+license = "none"
+group = "devxmike"
+
+[[project]]
+name = "nova"  # easyeda
+repo = "https://github.com/metaspartan/nova"
+commit = "e594b65150cb3e390f0db971ec9d15cbdc04d35b"
+easyeda = "Schematic/SCH_ESP32-C3-DEV_2024-09-22.json"
+pdf = "Schematic/Schematic_ESP32-C3-DEV_2024-09-22.pdf"
+license = "MIT"
+group = "metaspartan"
+
+[[project]]
+name = "kick-snare-synth"  # easyeda
+repo = "https://github.com/nuenen313/kick-snare-synth"
+commit = "b35b4ca56eb28a6aeaf6186966ed886a45e0589f"
+easyeda = "hardware/snare/easyeda_source_files/1-Schematic_openlab_snare.json"
+pdf = "hardware/snare/Schematic_openlab_snare_2025-04-28.pdf"
+license = "none"
+group = "nuenen313"
+
+[[project]]
+name = "custom-esp32-c3-mini-development-board"  # easyeda
+repo = "https://github.com/aayan-garg/Custom-ESP32-C3-Mini-Development-Board-"
+commit = "05a8dade5f5d0dc0f36b1ab965cae69598ed2895"
+easyeda = "Schematic.json"
+pdf = "Schematic.pdf"
+license = "none"
+group = "aayan-garg"
+
+[[project]]
+name = "pi1541device"  # easyeda
+repo = "https://github.com/maarten-pennings/pi1541device"
+commit = "6bc43ba891cd370f949aaf570659f0811ae18a6c"
+easyeda = "pcb/pi1541-schem.json"
+pdf = "pcb/pi1541-schem.pdf"
+license = "none"
+group = "maarten-pennings"
+
+[[project]]
+name = "co2sensor"  # easyeda
+repo = "https://github.com/cuu508/co2sensor"
+commit = "03436a05ff94c0e1272b7afdd28ea46004429e9c"
+easyeda = "docs/pcb/easyeda_schematic.json"
+pdf = "docs/pcb/schematic.pdf"
+license = "none"
+group = "cuu508"
+
+[[project]]
+name = "spiralgen0603"  # easyeda
+repo = "https://github.com/PaeiChe/SpiralGen0603"
+commit = "249fd1ea0f97c2f029b70748a34f55347ddc69be"
+easyeda = "Rev 3 (SMD Arduino)/Spiral Gen 0603 Rev 3_51019e464ba14f089ac77079714945ad/1-Schematic_Spiral Gen 0603 Rev 3.json"
+pdf = "Rev 3 (SMD Arduino)/Schematic_Spiral-Gen-0603-Rev-3_2025-03-09.pdf"
+license = "none"
+group = "paeiche"
+
+[[project]]
+name = "plsi"  # easyeda
+repo = "https://github.com/ElPercha/PLsi"
+commit = "a67eb11dbc35ff25b8119a926fcc7dc54b74bbc4"
+easyeda = "hard/CPU/v0/board/schematic/EasyEDA PLsi_v0 schematic source.json"
+pdf = "hard/CPU/v0/board/schematic/PLsi_v0_Schematic.pdf"
+license = "MIT"
+group = "elpercha"
+
+[[project]]
+name = "esphome-hybrid-inverter-2341"  # easyeda
+repo = "https://github.com/aver-ua/esphome-hybrid-inverter-2341"
+commit = "a6b899a844dfb0a9596d41539b07f589870a56b6"
+easyeda = "pcb/EasyEDA_SCH_ESPHome_Inverter_2341.json"
+pdf = "pcb/EasyEDA_Schematic_ESPHome_Inverter_2341.pdf"
+license = "none"
+group = "aver-ua"
+
+[[project]]
+name = "intelligent-trash-can"  # easyeda
+repo = "https://github.com/Nuozhihui/Intelligent_Trash_Can"
+commit = "f305cdacd45dd9b37f0757101f333b83aea5d3bf"
+easyeda = "1.Hardware/SCH_\u3010\u6bd5\u8bbe\u3011\u667a\u80fd\u8bed\u97f3\u5783\u573e\u6876_2022-04-07.json"
+pdf = "1.Hardware/Schematic_\u3010\u6bd5\u8bbe\u3011\u667a\u80fd\u8bed\u97f3\u5783\u573e\u6876_2022-04-07.pdf"
+license = "GPL-3.0"
+group = "nuozhihui"
+
+[[project]]
+name = "balancewheel"  # easyeda
+repo = "https://github.com/SMDHuman/BalanceWheel"
+commit = "3d481ed93b0d809b898ce4e7858e67714f82132e"
+easyeda = "Circuits/EasyEDA - LOTP Balance Wheel/LOTP Balance Wheel.json"
+pdf = "Circuits/PDF/Schematic_LOTP Balance Wheel_2022-12-11.pdf"
+license = "none"
+group = "smdhuman"
+
+[[project]]
+name = "thetrail-pcbbadge"  # easyeda
+repo = "https://github.com/se1yu/theTrail-PCBBadge"
+commit = "79ee64b7b977fa0c6a0d07681a1230ed0710a35a"
+easyeda = "SCH_pls-work-pls-work-pls-work-pls-work_2024-07-04.json"
+pdf = "Schematic_pls-work-pls-work-pls-work-pls-work_2024-07-04.pdf"
+license = "none"
+group = "se1yu"

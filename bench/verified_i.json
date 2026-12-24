@@ -1,0 +1,4157 @@
+{
+ "settings": {
+  "tier": "independent",
+  "test_share": 0.0,
+  "holdout_share": 1.0,
+  "checks": {
+   "ref_coverage": 0.95,
+   "extra_refs": 0.05,
+   "name_coverage": 0.8,
+   "same_design": 0.9,
+   "word_gap": 0.3,
+   "vector": 50
+  }
+ },
+ "designs": [
+  {
+   "name": "20m-ssb-trx-prototype-oe3sde",
+   "generator": "eagle",
+   "group": "simi1505",
+   "manifest": {
+    "name": "20m-ssb-trx-prototype-oe3sde",
+    "schematic": null,
+    "pdf": "Transmitter/Eagle Files/Crystal Ladder Filter/SSB Transceiver_Crystal Ladder Filter_Circuit.pdf",
+    "pcb": null,
+    "eagle": "Transmitter/Eagle Files/Crystal Ladder Filter/SSB Transceiver_Crystal Ladder Filter.sch",
+    "easyeda": null,
+    "pdf_url": null,
+    "zip_url": null,
+    "sha256": null,
+    "repo": "https://github.com/simi1505/20m-SSB-TRX-Prototype-OE3SDE",
+    "commit": "5668b6d456f04056d04bc9e39bf85a03c2c58532",
+    "license": "none",
+    "group": "simi1505",
+    "image": null,
+    "export": null,
+    "variant_of": null
+   },
+   "tier": "independent",
+   "reasons": [],
+   "notes": [
+    "no licence granted: score locally, never redistribute"
+   ],
+   "files": {
+    "pdf": "f629214e9cd17a07f27aa82eef21fd59dc8aa528090af6ea4cdab6fd8f3bf3de",
+    "truth": "c1498606e23b33b6701967f33108102edc559ccc7d3802e1181ddae2579b35fe",
+    "schematic_file": "git:c513fd53c84f00993a7a9d9f4959e878222d9647",
+    "pdf_file": "git:6de28b11ba019de4b4826d1abeea3635eb9e266a"
+   },
+   "fork_of": null,
+   "closest": {
+    "design": "bench/build/w/zynq-ruler",
+    "shared_nets": 0.0
+   },
+   "license_file": null,
+   "pdf": {
+    "producer": "Microsoft: Print To PDF",
+    "creator": null,
+    "created": "D:20200113092545+01'00'",
+    "pages": 1
+   },
+   "source_version": "9.4.2",
+   "sheets": 1,
+   "last_changed": {
+    "schematic_file": 1752953007,
+    "pdf_file": 1752953007
+   },
+   "text": {
+    "refs": 13,
+    "refs_printed": 1.0,
+    "refs_missing": [],
+    "refs_unprinted": [],
+    "refs_channel": [],
+    "refs_extra": [],
+    "names": 1,
+    "names_printed": 1.0
+   },
+   "evidence": "text",
+   "decision": "verified"
+  },
+  {
+   "name": "5-band-50w-pa-oe3sde",
+   "generator": "eagle",
+   "group": "simi1505",
+   "manifest": {
+    "name": "5-band-50w-pa-oe3sde",
+    "schematic": null,
+    "pdf": "LC Lowpass Filters/Eagle Files/5-Band 50W PA_LC Lowpass Filters_Circuit.pdf",
+    "pcb": null,
+    "eagle": "LC Lowpass Filters/Eagle Files/5-Band 50W PA_LC Lowpass Filters.sch",
+    "easyeda": null,
+    "pdf_url": null,
+    "zip_url": null,
+    "sha256": null,
+    "repo": "https://github.com/simi1505/5-Band-50W-PA-OE3SDE",
+    "commit": "37f44156645e8f5c74e9e9b9e56218d9bbe6d40d",
+    "license": "none",
+    "group": "simi1505",
+    "image": null,
+    "export": null,
+    "variant_of": null
+   },
+   "tier": "independent",
+   "reasons": [],
+   "notes": [
+    "no licence granted: score locally, never redistribute"
+   ],
+   "files": {
+    "pdf": "3235981f3d6ce572e63d254c8c9f0bb60b909ecc50cd5c910028677c54c2fc4e",
+    "truth": "3c3a7d78a121f942fca65ff478726f5ce1069fe68908534bdf82c635a521192c",
+    "schematic_file": "git:1570e220a12b354a525d251af5cb4d72cd2c10c2",
+    "pdf_file": "git:65f0b3f6fb4c14e77ad8680428e44692697a4c81"
+   },
+   "fork_of": null,
+   "closest": {
+    "design": "bench/build/w/zynq-ruler",
+    "shared_nets": 0.0
+   },
+   "license_file": null,
+   "pdf": {
+    "producer": "Microsoft: Print To PDF",
+    "creator": null,
+    "created": "D:20200519193430+02'00'",
+    "pages": 1
+   },
+   "source_version": "9.4.2",
+   "sheets": 1,
+   "last_changed": {
+    "schematic_file": 1752948185,
+    "pdf_file": 1752948185
+   },
+   "text": {
+    "refs": 39,
+    "refs_printed": 1.0,
+    "refs_missing": [],
+    "refs_unprinted": [],
+    "refs_channel": [],
+    "refs_extra": [],
+    "names": 1,
+    "names_printed": 1.0
+   },
+   "evidence": "text",
+   "decision": "verified"
+  },
+  {
+   "name": "a0",
+   "generator": "kicad",
+   "group": "absmach",
+   "manifest": {
+    "name": "a0",
+    "schematic": "a0/a0.kicad_sch",
+    "pdf": "a0/schematic.pdf",
+    "pcb": null,
+    "eagle": null,
+    "easyeda": null,
+    "pdf_url": null,
+    "zip_url": null,
+    "sha256": null,
+    "repo": "https://github.com/absmach/a0",
+    "commit": "7092778716512e1e60a185d6c67d64889ea44450",
+    "license": "Apache-2.0",
+    "group": "absmach",
+    "image": null,
+    "export": null,
+    "variant_of": null
+   },
+   "tier": "independent",
+   "reasons": [],
+   "notes": [
+    "the PDF has no usable text layer"
+   ],
+   "files": {
+    "pdf": "0da97445fd7caa7f4d195a969907fe10aea60a1f8ef2ba34885a61db225db875",
+    "truth": "abdffac997c8fddea8989fe7ae6b3c47eba7ceb9ec9d5fea50ed82b3505f7435",
+    "schematic_file": "git:2cf8447239ef8d4953f78eadd42132697300c33d",
+    "pdf_file": "git:4955a5b4a0f70e7abd5833e9d89946ef41a4d2f9"
+   },
+   "fork_of": null,
+   "closest": {
+    "design": "bench/build/c/sparkfun-sparkfun_photodetector_breakout_max30101_qwiic",
+    "shared_nets": 0.015
+   },
+   "license_file": {
+    "path": "LICENSE",
+    "blob": "git:261eeb9e9f8b2b4b0d119366dda99c6fd7d35c64"
+   },
+   "pdf": {
+    "producer": "cairo 1.18.4 (https://cairographics.org)",
+    "creator": null,
+    "created": "D:20260713152953+03'00",
+    "pages": 4
+   },
+   "source_version": "9.0",
+   "sheets": null,
+   "last_changed": {
+    "schematic_file": 1784037729,
+    "pdf_file": 1784037729
+   },
+   "evidence": "revision only",
+   "decision": "verified"
+  },
+  {
+   "name": "a600kb",
+   "generator": "kicad",
+   "group": "aeberbach",
+   "manifest": {
+    "name": "a600kb",
+    "schematic": "A600KB.kicad_sch",
+    "pdf": null,
+    "pcb": null,
+    "eagle": null,
+    "easyeda": null,
+    "pdf_url": null,
+    "zip_url": null,
+    "sha256": null,
+    "repo": "https://github.com/aeberbach/A600KB",
+    "commit": "5df94b0838770acdf6f5887526c68e4744b5bbee",
+    "license": "CC-BY-NC-SA-4.0",
+    "group": "aeberbach",
+    "image": null,
+    "export": null,
+    "variant_of": null
+   },
+   "tier": "independent",
+   "reasons": [],
+   "notes": [],
+   "files": {
+    "pdf": "7c0dcc72a9d9dc6a558c1d110d73ad3440b83771c90833177e40a7fa9ca479dc",
+    "truth": "2d4b10a043ab5473d165608273731054efe8bd551d64899d30eaa4d84efd6031",
+    "schematic_file": "git:3246612d9bea4e60eb5ab8f363390f03041beee8"
+   },
+   "fork_of": null,
+   "closest": {
+    "design": "bench/build/w/zynq-ruler",
+    "shared_nets": 0.0
+   },
+   "license_file": {
+    "path": "LICENSE.txt",
+    "blob": "git:7cdbe0b482f604a06a0988dad8877ae8d9257f7d"
+   },
+   "pdf": {
+    "producer": "KiCad PDF",
+    "creator": "Eeschema-PDF",
+    "created": "D:2026:12:23:21:46:25",
+    "pages": 1
+   },
+   "source_version": "20211123",
+   "sheets": null,
+   "export": {
+    "image": "schem2net-kicad:10.0.6",
+    "image_id": "sha256:6999f399534abd22d2d3cd196cd2aa07a48e22e73053bde338fd16b835653e74",
+    "options": [
+     "--exclude-pdf-property-popups",
+     "--exclude-pdf-hierarchical-links"
+    ]
+   },
+   "evidence": "export",
+   "decision": "verified"
+  },
+  {
+   "name": "aek",
+   "generator": "kicad",
+   "group": "djvs",
+   "manifest": {
+    "name": "aek",
+    "schematic": "aek.kicad_sch",
+    "pdf": null,
+    "pcb": null,
+    "eagle": null,
+    "easyeda": null,
+    "pdf_url": null,
+    "zip_url": null,
+    "sha256": null,
+    "repo": "https://github.com/djvs/aek",
+    "commit": "fb45f2bbe252697b3a3f6a91ad2ca8d364e040ac",
+    "license": "CC-BY-SA-4.0",
+    "group": "djvs",
+    "image": null,
+    "export": null,
+    "variant_of": null
+   },
+   "tier": "independent",
+   "reasons": [],
+   "notes": [],
+   "files": {
+    "pdf": "8283fb0b00393c2c2e392c98cebd8cfcae8c03a15aa465ce19031864fd859358",
+    "truth": "783be304e0fabe7c0d2b5de5ee77627945050fb2d2107dbfefb9a1353774d015",
+    "schematic_file": "git:d3f51b97d9b4c01695dfe5d65050708ded8998f3"
+   },
+   "fork_of": null,
+   "closest": {
+    "design": "bench/build/w/wsnlab",
+    "shared_nets": 0.006
+   },
+   "license_file": {
+    "path": "LICENSE",
+    "blob": "git:3b7b82d0da2db857eda1a798dbd908ea136f07b5"
+   },
+   "pdf": {
+    "producer": "KiCad PDF",
+    "creator": "Eeschema-PDF",
+    "created": "D:2026:12:23:21:49:51",
+    "pages": 1
+   },
+   "source_version": "20210621",
+   "sheets": null,
+   "export": {
+    "image": "schem2net-kicad:10.0.6",
+    "image_id": "sha256:6999f399534abd22d2d3cd196cd2aa07a48e22e73053bde338fd16b835653e74",
+    "options": [
+     "--exclude-pdf-property-popups",
+     "--exclude-pdf-hierarchical-links"
+    ]
+   },
+   "evidence": "export",
+   "decision": "verified"
+  },
+  {
+   "name": "apex-rocket-program",
+   "generator": "eagle",
+   "group": "ruchit-rt",
+   "manifest": {
+    "name": "apex-rocket-program",
+    "schematic": null,
+    "pdf": "PCB/APEX/v4/hackspace_con.pdf",
+    "pcb": null,
+    "eagle": "PCB/APEX/v4/hackspace_con.sch",
+    "easyeda": null,
+    "pdf_url": null,
+    "zip_url": null,
+    "sha256": null,
+    "repo": "https://github.com/Ruchit-rt/Apex-Rocket-program",
+    "commit": "366fd0d504860b10a475b9a3a6c24c9e2ab8a1e1",
+    "license": "none",
+    "group": "ruchit-rt",
+    "image": null,
+    "export": null,
+    "variant_of": null
+   },
+   "tier": "independent",
+   "reasons": [
+    "provenance: the same design as bench/build/w/art-apex (100% of nets)"
+   ],
+   "notes": [
+    "no licence granted: score locally, never redistribute",
+    "the PDF has no usable text layer"
+   ],
+   "files": {
+    "pdf": "d5de2822a7f02cb71d3f123d1e0fd38b7dcb50348e16f51d0085fc3618bcdff2",
+    "truth": "4366d89e9231557539c22441bed8ed0b0baaafbf5c2c456e5a11e27473aa0f39",
+    "schematic_file": "git:30934773140675d1dee21cf8f3e2242a6f583e30",
+    "pdf_file": "git:07eb12b64f91fd918361c93dc901e0efe76db664"
+   },
+   "fork_of": null,
+   "closest": {
+    "design": "bench/build/w/art-apex",
+    "shared_nets": 1.0
+   },
+   "license_file": null,
+   "pdf": {
+    "producer": "Microsoft: Print To PDF",
+    "creator": null,
+    "created": "D:20210716114544+01'00'",
+    "pages": 1
+   },
+   "source_version": "9.6.2",
+   "sheets": 1,
+   "last_changed": {
+    "schematic_file": 1655638729,
+    "pdf_file": 1655638729
+   },
+   "evidence": "revision only",
+   "decision": "quarantine"
+  },
+  {
+   "name": "avionics",
+   "generator": "eagle",
+   "group": "icl-art",
+   "manifest": {
+    "name": "avionics",
+    "schematic": null,
+    "pdf": "PCB/APEX/v4/hackspace_con.pdf",
+    "pcb": null,
+    "eagle": "PCB/APEX/v4/hackspace_con.sch",
+    "easyeda": null,
+    "pdf_url": null,
+    "zip_url": null,
+    "sha256": null,
+    "repo": "https://github.com/icl-art/avionics",
+    "commit": "c36679ccb254754b210f2b053268981cc843afc2",
+    "license": "none",
+    "group": "icl-art",
+    "image": null,
+    "export": null,
+    "variant_of": null
+   },
+   "tier": "independent",
+   "reasons": [
+    "provenance: the same design as bench/build/w/art-apex (100% of nets)"
+   ],
+   "notes": [
+    "no licence granted: score locally, never redistribute",
+    "the PDF has no usable text layer"
+   ],
+   "files": {
+    "pdf": "d5de2822a7f02cb71d3f123d1e0fd38b7dcb50348e16f51d0085fc3618bcdff2",
+    "truth": "4366d89e9231557539c22441bed8ed0b0baaafbf5c2c456e5a11e27473aa0f39",
+    "schematic_file": "git:30934773140675d1dee21cf8f3e2242a6f583e30",
+    "pdf_file": "git:07eb12b64f91fd918361c93dc901e0efe76db664"
+   },
+   "fork_of": null,
+   "closest": {
+    "design": "bench/build/w/art-apex",
+    "shared_nets": 1.0
+   },
+   "license_file": null,
+   "pdf": {
+    "producer": "Microsoft: Print To PDF",
+    "creator": null,
+    "created": "D:20210716114544+01'00'",
+    "pages": 1
+   },
+   "source_version": "9.6.2",
+   "sheets": 1,
+   "last_changed": {
+    "schematic_file": 1626353969,
+    "pdf_file": 1626440392
+   },
+   "evidence": "revision only",
+   "decision": "quarantine"
+  },
+  {
+   "name": "burrsettles-pedals",
+   "generator": "eagle",
+   "group": "burrsettles",
+   "manifest": {
+    "name": "burrsettles-pedals",
+    "schematic": null,
+    "pdf": "designs/janus_overdrive/janus.pdf",
+    "pcb": null,
+    "eagle": "designs/janus_overdrive/janus.sch",
+    "easyeda": null,
+    "pdf_url": null,
+    "zip_url": null,
+    "sha256": null,
+    "repo": "https://github.com/burrsettles/pedals",
+    "commit": "a4065a454d5cc75511dd40bd51df4940fa92e8ed",
+    "license": "CC-BY-NC-SA-4.0",
+    "group": "burrsettles",
+    "image": null,
+    "export": null,
+    "variant_of": null
+   },
+   "tier": "independent",
+   "reasons": [],
+   "notes": [
+    "the PDF has no usable text layer"
+   ],
+   "files": {
+    "pdf": "153521f45624b343793004fbd52bce16ee46da89547d15343d7adf8691a0e106",
+    "truth": "9b1b2090dff4c902166bb40d1e5f3d137a485d06fd318062a3998bb6835b4f0c",
+    "schematic_file": "git:f716365fbed5e7bf013442d2cae21a1186041869",
+    "pdf_file": "git:c160eca8de918e3f5fea66187f371bc3cf280f90"
+   },
+   "fork_of": null,
+   "closest": {
+    "design": "bench/build/w/zynq-ruler",
+    "shared_nets": 0.0
+   },
+   "license_file": {
+    "path": "LICENSE.md",
+    "blob": "git:43db62b4e36b1b24217dd5e7ab1178a000d73e45"
+   },
+   "pdf": {
+    "producer": "Qt 5.5.1",
+    "creator": "EAGLE Version 7.5.0 Copyright (c) 1988-2015 CadSoft",
+    "created": "D:20161211194210",
+    "pages": 1
+   },
+   "source_version": "7.5.0",
+   "sheets": 1,
+   "last_changed": {
+    "schematic_file": 1496500888,
+    "pdf_file": 1496500888
+   },
+   "evidence": "revision only",
+   "decision": "verified"
+  },
+  {
+   "name": "canhat",
+   "generator": "kicad",
+   "group": "onitake",
+   "manifest": {
+    "name": "canhat",
+    "schematic": "canhat.kicad_sch",
+    "pdf": null,
+    "pcb": null,
+    "eagle": null,
+    "easyeda": null,
+    "pdf_url": null,
+    "zip_url": null,
+    "sha256": null,
+    "repo": "https://github.com/onitake/canhat",
+    "commit": "12a668d64d629c357a5e9a108005e2eec4a14d83",
+    "license": "CERN-OHL-1.2",
+    "group": "onitake",
+    "image": null,
+    "export": null,
+    "variant_of": null
+   },
+   "tier": "independent",
+   "reasons": [],
+   "notes": [],
+   "files": {
+    "pdf": "2b8b7f5f82d981de7e52bf78cccb0a692c9132b331edb11a8d148b35ffc3b937",
+    "truth": "ae9b28c7eec33bb1abf841bbad8f6e96587b07cf0ad41a3dc6682bf780fbe222",
+    "schematic_file": "git:f380caf7fccf687cf46b11d0fc9851b4cf39c19b"
+   },
+   "fork_of": null,
+   "closest": {
+    "design": "bench/build/w/uw-midsun-hardware",
+    "shared_nets": 0.029
+   },
+   "license_file": {
+    "path": "LICENSE",
+    "blob": "git:6e2467a1febf9b22b2820abc1cf3803cb92e88f0"
+   },
+   "pdf": {
+    "producer": "KiCad PDF",
+    "creator": "Eeschema-PDF",
+    "created": "D:2026:12:23:21:52:21",
+    "pages": 1
+   },
+   "source_version": "20211123",
+   "sheets": null,
+   "export": {
+    "image": "schem2net-kicad:10.0.6",
+    "image_id": "sha256:6999f399534abd22d2d3cd196cd2aa07a48e22e73053bde338fd16b835653e74",
+    "options": [
+     "--exclude-pdf-property-popups",
+     "--exclude-pdf-hierarchical-links"
+    ]
+   },
+   "evidence": "export",
+   "decision": "verified"
+  },
+  {
+   "name": "chabots-rcj-ir-2026",
+   "generator": "altium",
+   "group": "chabotsmx",
+   "manifest": {
+    "name": "chabots-rcj-ir-2026",
+    "schematic": null,
+    "pdf": "Electrical/Media/LightArray16SCH.pdf",
+    "pcb": "Electrical/LightArray16/Array.PcbDoc",
+    "eagle": null,
+    "easyeda": null,
+    "pdf_url": null,
+    "zip_url": null,
+    "sha256": null,
+    "repo": "https://github.com/chaBotsMX/chaBots-RCJ-IR-2026",
+    "commit": "508451a17d43a0d54f1feac4701494745df0e0a6",
+    "license": "none",
+    "group": "chabotsmx",
+    "image": null,
+    "export": null,
+    "variant_of": null
+   },
+   "tier": "independent",
+   "reasons": [],
+   "notes": [
+    "no licence granted: score locally, never redistribute",
+    "the PDF carries its netlist: read it drawing-only"
+   ],
+   "files": {
+    "pdf": "6df3bb5d522729fdc7b565b114f74e16dcb08df089bba2bb83247bd4581b35d8",
+    "truth": "51699ed4ef513feb16bded59f847a227856d85a464d6ab99e1af1533f8a94914",
+    "board": "05ebd259148d8a27005b36cff145b11ff2852fda2ceea27af1a6423845b0dcfd",
+    "pdf_file": "git:4333b7fe987f943576d60a8b417812b4d074b62e",
+    "pcb_file": "git:582878d54e44039f901637c3eed57518c4fc48f9"
+   },
+   "fork_of": null,
+   "closest": {
+    "design": "bench/build/w/zynq-ruler",
+    "shared_nets": 0.0
+   },
+   "license_file": null,
+   "pdf": {
+    "producer": "llPDFLib 3.x",
+    "creator": "Altium Designer",
+    "created": "D:20260515000000",
+    "pages": 2
+   },
+   "source_version": null,
+   "sheets": null,
+   "board_agreement": 1.0,
+   "last_changed": {
+    "pdf_file": 1778827368,
+    "pcb_file": 1778822708
+   },
+   "text": {
+    "refs": 16,
+    "refs_printed": 1.0,
+    "refs_missing": [],
+    "refs_unprinted": [],
+    "refs_channel": [],
+    "refs_extra": [],
+    "names": 3,
+    "names_printed": 1.0
+   },
+   "evidence": "carried netlist",
+   "decision": "verified"
+  },
+  {
+   "name": "cmsis-dap",
+   "generator": "eagle",
+   "group": "x893",
+   "manifest": {
+    "name": "cmsis-dap",
+    "schematic": null,
+    "pdf": "HW_STM32/CMSIS-DAP-X893/CMSIS-DAP.V1.pdf",
+    "pcb": null,
+    "eagle": "HW_STM32/CMSIS-DAP-X893/CMSIS-DAP.V1.sch",
+    "easyeda": null,
+    "pdf_url": null,
+    "zip_url": null,
+    "sha256": null,
+    "repo": "https://github.com/x893/CMSIS-DAP",
+    "commit": "5314fda91fc0764869a42c939c682227ec7272b6",
+    "license": "none",
+    "group": "x893",
+    "image": null,
+    "export": null,
+    "variant_of": null
+   },
+   "tier": "independent",
+   "reasons": [
+    "provenance: the same design as bench/build/w/x893-dap-usb-fixed (100% of nets)"
+   ],
+   "notes": [
+    "no licence granted: score locally, never redistribute",
+    "the PDF has no usable text layer"
+   ],
+   "files": {
+    "pdf": "702788ac2c988ec62523be18fb01b7aa5a485921332074e76b4bc9bd0d2fa173",
+    "truth": "95c713adc918cad9bc08ac560c7aef626c8a4fd13e07c6771106d7c5eb1e3ea0",
+    "schematic_file": "git:f6a10d99f1077781459918155344ccbd3c895faa",
+    "pdf_file": "git:5a2b61818c6e0ee2fa11fa81a830e38b88cdd012"
+   },
+   "fork_of": null,
+   "closest": {
+    "design": "bench/build/w/x893-dap-usb-fixed",
+    "shared_nets": 1.0
+   },
+   "license_file": null,
+   "pdf": {
+    "producer": "Qt 4.8.3 (C) 2011 Nokia Corporation and/or its subsidiary(-ies)",
+    "creator": "EAGLE Version 6.4.0 Copyright (c) 1988-2013 CadSoft",
+    "created": "D:20140425061458",
+    "pages": 1
+   },
+   "source_version": "6.4",
+   "sheets": 1,
+   "last_changed": {
+    "schematic_file": 1370452596,
+    "pdf_file": 1398406659
+   },
+   "evidence": "revision only",
+   "decision": "quarantine"
+  },
+  {
+   "name": "cypher-pcb",
+   "generator": "kicad",
+   "group": "westfoxtrot",
+   "manifest": {
+    "name": "cypher-pcb",
+    "schematic": "cypher.kicad_sch",
+    "pdf": null,
+    "pcb": null,
+    "eagle": null,
+    "easyeda": null,
+    "pdf_url": null,
+    "zip_url": null,
+    "sha256": null,
+    "repo": "https://github.com/westfoxtrot/cypher_pcb",
+    "commit": "1de753d6f1fded02ed760952cf3e740d9dde2064",
+    "license": "CC-BY-SA-4.0",
+    "group": "westfoxtrot",
+    "image": null,
+    "export": null,
+    "variant_of": null
+   },
+   "tier": "independent",
+   "reasons": [],
+   "notes": [],
+   "files": {
+    "pdf": "c975c51f36cb2f4b54a87fa2a4c05c87183a41f5d97a20ee8940cfae03f3a620",
+    "truth": "3d4512ca02ef52d97bad888d67a687d095993038672d75782cf9dc3237dad71c",
+    "schematic_file": "git:5ad11a3e09eea1e27681af1ac02c4a0622c32ca2"
+   },
+   "fork_of": null,
+   "closest": {
+    "design": "bench/build/w/highvoltagebms-electricvehicles",
+    "shared_nets": 0.003
+   },
+   "license_file": {
+    "path": "license.md",
+    "blob": "git:3b7b82d0da2db857eda1a798dbd908ea136f07b5"
+   },
+   "pdf": {
+    "producer": "KiCad PDF",
+    "creator": "Eeschema-PDF",
+    "created": "D:2026:12:23:21:46:41",
+    "pages": 2
+   },
+   "source_version": "20211123",
+   "sheets": null,
+   "export": {
+    "image": "schem2net-kicad:10.0.6",
+    "image_id": "sha256:6999f399534abd22d2d3cd196cd2aa07a48e22e73053bde338fd16b835653e74",
+    "options": [
+     "--exclude-pdf-property-popups",
+     "--exclude-pdf-hierarchical-links"
+    ]
+   },
+   "evidence": "export",
+   "decision": "verified"
+  },
+  {
+   "name": "ecg-monitor",
+   "generator": "easyeda",
+   "group": "sunirbanranjit",
+   "manifest": {
+    "name": "ecg-monitor",
+    "schematic": null,
+    "pdf": "Circuit&Design/Schematic_ecg_monitor.pdf",
+    "pcb": null,
+    "eagle": null,
+    "easyeda": "Circuit&Design/sch/Sheet_1.json",
+    "pdf_url": null,
+    "zip_url": null,
+    "sha256": null,
+    "repo": "https://github.com/SunirbanRanjit/ECG-monitor",
+    "commit": "8125517fe5759e8f8c76ea9e0571f4db03ef6baa",
+    "license": "none",
+    "group": "sunirbanranjit",
+    "image": null,
+    "export": null,
+    "variant_of": null
+   },
+   "tier": "independent",
+   "reasons": [],
+   "notes": [
+    "no licence granted: score locally, never redistribute"
+   ],
+   "files": {
+    "pdf": "5860d5490c0fbb5cc739402c7c17b15bb28aeaae59f71e589c8f791c8594b5e7",
+    "truth": "68d30136e02709f4e9267bae111208fa7912602fc773b0f8b76d0211bdc7d3c9",
+    "schematic_file": "git:d5327d1d4e6fd79e24eec597af4af6ed5a920275",
+    "pdf_file": "git:1c83d22e10b9fdf0ab50c42f9e832a4ec8c949fc"
+   },
+   "fork_of": null,
+   "closest": {
+    "design": "bench/build/w/zynq-ruler",
+    "shared_nets": 0.0
+   },
+   "license_file": null,
+   "pdf": {
+    "producer": "jsPDF 0.0.0",
+    "creator": null,
+    "created": "D:20221105152931+05'30'",
+    "pages": 1
+   },
+   "source_version": "6.5.9",
+   "sheets": null,
+   "last_changed": {
+    "schematic_file": 1667642743,
+    "pdf_file": 1667642743
+   },
+   "text": {
+    "refs": 20,
+    "refs_printed": 1.0,
+    "refs_missing": [],
+    "refs_unprinted": [],
+    "refs_channel": [],
+    "refs_extra": [
+     "LCD1602"
+    ],
+    "names": 15,
+    "names_printed": 0.933
+   },
+   "evidence": "text",
+   "decision": "verified"
+  },
+  {
+   "name": "electronica",
+   "generator": "easyeda",
+   "group": "cero97-ctrl",
+   "manifest": {
+    "name": "electronica",
+    "schematic": null,
+    "pdf": "Agente_EDA/Transformador/Schematic_Transformador_2026-06-15.pdf",
+    "pcb": null,
+    "eagle": null,
+    "easyeda": "Agente_EDA/Transformador/SCH_Transformador_2026-06-15.json",
+    "pdf_url": null,
+    "zip_url": null,
+    "sha256": null,
+    "repo": "https://github.com/cero97-ctrl/ELECTRONICA",
+    "commit": "c63ebad942b7fc45fdbdea9b58b36e8af8cdbafd",
+    "license": "none",
+    "group": "cero97-ctrl",
+    "image": null,
+    "export": null,
+    "variant_of": null
+   },
+   "tier": "independent",
+   "reasons": [],
+   "notes": [
+    "no licence granted: score locally, never redistribute"
+   ],
+   "files": {
+    "pdf": "fbcaeab37174a1d6ab1c32d9159c9e73318d41c3afad79630ed93e10e4f680f9",
+    "truth": "252525463c6b6a6a32d6f015f7bc113b37215ffb037571fa115de05bac52fbe2",
+    "schematic_file": "git:3fa97e585fb4534245b9ca537b2e1b18e3df32ee",
+    "pdf_file": "git:f65b121f1d4509aca2bea614363e28c74b1f01ca"
+   },
+   "fork_of": null,
+   "closest": {
+    "design": "bench/build/a/demo-rectifier",
+    "shared_nets": 0.067
+   },
+   "license_file": null,
+   "pdf": {
+    "producer": "jsPDF 0.0.0",
+    "creator": null,
+    "created": "D:20260615092653-04'00'",
+    "pages": 9
+   },
+   "source_version": "6.5.54",
+   "sheets": null,
+   "last_changed": {
+    "schematic_file": 1781560744,
+    "pdf_file": 1781560744
+   },
+   "text": {
+    "refs": 13,
+    "refs_printed": 1.0,
+    "refs_missing": [],
+    "refs_unprinted": [],
+    "refs_channel": [],
+    "refs_extra": [
+     "V2"
+    ],
+    "names": 8,
+    "names_printed": 0.875
+   },
+   "evidence": "text",
+   "decision": "verified"
+  },
+  {
+   "name": "ell-i-eagle-boards",
+   "generator": "eagle",
+   "group": "ell-i",
+   "manifest": {
+    "name": "ell-i-eagle-boards",
+    "schematic": null,
+    "pdf": "Arduelli/arduelli.pdf",
+    "pcb": null,
+    "eagle": "Arduelli/Arduelli.sch",
+    "easyeda": null,
+    "pdf_url": null,
+    "zip_url": null,
+    "sha256": null,
+    "repo": "https://github.com/Ell-i/ELL-i-Eagle-Boards",
+    "commit": "6b854be0d22f092090cbb66e2d5c5c1d1149b1c7",
+    "license": "none",
+    "group": "ell-i",
+    "image": null,
+    "export": null,
+    "variant_of": null
+   },
+   "tier": "independent",
+   "reasons": [],
+   "notes": [
+    "no licence granted: score locally, never redistribute",
+    "the PDF has no usable text layer"
+   ],
+   "files": {
+    "pdf": "e3e722e9d6dd04b14f6247c27b56cbb19f986113bd9fb6cf659b1b0e75718d50",
+    "truth": "2b3c97772a714df9f72a07af035441f48772953766827a81434ecc47b17b8427",
+    "schematic_file": "git:7498646074f6d53eb0f62816947882c9405ef933",
+    "pdf_file": "git:a5a0713da51bef94501d175aa83223739a972f19"
+   },
+   "fork_of": null,
+   "closest": {
+    "design": "bench/build/w/ryseprojects",
+    "shared_nets": 0.004
+   },
+   "license_file": null,
+   "pdf": {
+    "producer": "PDF-XChange 4.0.0.0143 (Windows   (Build 9200))",
+    "creator": null,
+    "created": "D:20140330214630+03'00'",
+    "pages": 1
+   },
+   "source_version": "6.5.0",
+   "sheets": 1,
+   "last_changed": {
+    "schematic_file": 1401350740,
+    "pdf_file": 1401350881
+   },
+   "evidence": "revision only",
+   "decision": "verified"
+  },
+  {
+   "name": "embedded-ai",
+   "generator": "easyeda",
+   "group": "reefwing-software",
+   "manifest": {
+    "name": "embedded-ai",
+    "schematic": null,
+    "pdf": "schematics/ch_10/Schematic_Noise-Suppression.pdf",
+    "pcb": null,
+    "eagle": null,
+    "easyeda": "schematics/ch_10/SCH_Noise-Suppression.json",
+    "pdf_url": null,
+    "zip_url": null,
+    "sha256": null,
+    "repo": "https://github.com/Reefwing-Software/Embedded-AI",
+    "commit": "054b85c7e6f42b97c0278679893f1f83d48121e3",
+    "license": "MIT",
+    "group": "reefwing-software",
+    "image": null,
+    "export": null,
+    "variant_of": null
+   },
+   "tier": "independent",
+   "reasons": [],
+   "notes": [],
+   "files": {
+    "pdf": "ac9a524b2633c52979341d66d7c5c12ec596345adcda2884a0d28a1fe260832a",
+    "truth": "3c4749025275725fcbd0532ca7c20ca17012a38567e34546ee37e857bbeecceb",
+    "schematic_file": "git:2c0f2f582cb121fe5ca9fafaa8f9ecb5cd313ba5",
+    "pdf_file": "git:a874ba5ebaa8492c19022b05b708be94bad072cb"
+   },
+   "fork_of": null,
+   "closest": {
+    "design": "bench/build/w/faculdade",
+    "shared_nets": 0.02
+   },
+   "license_file": {
+    "path": "LICENSE",
+    "blob": "git:a89513f5726b08fd548f8ccf30cf06c638a6f7e3"
+   },
+   "pdf": {
+    "producer": "jsPDF 0.0.0",
+    "creator": null,
+    "created": "D:20251124105302+11'00'",
+    "pages": 1
+   },
+   "source_version": "6.5.46",
+   "sheets": null,
+   "last_changed": {
+    "schematic_file": 1777019435,
+    "pdf_file": 1777019435
+   },
+   "text": {
+    "refs": 13,
+    "refs_printed": 1.0,
+    "refs_missing": [],
+    "refs_unprinted": [],
+    "refs_channel": [],
+    "refs_extra": [],
+    "names": 15,
+    "names_printed": 1.0
+   },
+   "evidence": "text",
+   "decision": "verified"
+  },
+  {
+   "name": "emu-sp1200",
+   "generator": "kicad",
+   "group": "lytrix",
+   "manifest": {
+    "name": "emu-sp1200",
+    "schematic": "sp1200.kicad_sch",
+    "pdf": null,
+    "pcb": null,
+    "eagle": null,
+    "easyeda": null,
+    "pdf_url": null,
+    "zip_url": null,
+    "sha256": null,
+    "repo": "https://github.com/Lytrix/EMU-SP1200",
+    "commit": "ca3ee38a8f771973bbd67f4bb20c57c2d4ce1e1b",
+    "license": "none",
+    "group": "lytrix",
+    "image": null,
+    "export": null,
+    "variant_of": null
+   },
+   "tier": "independent",
+   "reasons": [],
+   "notes": [
+    "no licence granted: score locally, never redistribute"
+   ],
+   "files": {
+    "pdf": "9e8934dc454d1a06b8c8e1567aba0ad971ad73b4ff4febbe88475d035a6b9f40",
+    "truth": "7f4af4ff82be2626de5e8f1d1f1476e98b7e08024f95102907ac7ce890c8eb38",
+    "schematic_file": "git:e9bb357bba6b63e6cd6651ac524504f337111171"
+   },
+   "fork_of": null,
+   "closest": {
+    "design": "bench/build/w/zynq-ruler",
+    "shared_nets": 0.0
+   },
+   "license_file": null,
+   "pdf": {
+    "producer": "KiCad PDF",
+    "creator": "Eeschema-PDF",
+    "created": "D:2026:12:23:21:52:08",
+    "pages": 1
+   },
+   "source_version": "20230121",
+   "sheets": null,
+   "export": {
+    "image": "schem2net-kicad:10.0.6",
+    "image_id": "sha256:6999f399534abd22d2d3cd196cd2aa07a48e22e73053bde338fd16b835653e74",
+    "options": [
+     "--exclude-pdf-property-popups",
+     "--exclude-pdf-hierarchical-links"
+    ]
+   },
+   "evidence": "export",
+   "decision": "verified"
+  },
+  {
+   "name": "entree",
+   "generator": "kicad",
+   "group": "tuna-f1sh",
+   "manifest": {
+    "name": "entree",
+    "schematic": "entree.kicad_sch",
+    "pdf": null,
+    "pcb": null,
+    "eagle": null,
+    "easyeda": null,
+    "pdf_url": null,
+    "zip_url": null,
+    "sha256": null,
+    "repo": "https://github.com/tuna-f1sh/entree",
+    "commit": "c099b2a948180e7aa12c60215674023b9289dd02",
+    "license": "none",
+    "group": "tuna-f1sh",
+    "image": null,
+    "export": null,
+    "variant_of": null
+   },
+   "tier": "independent",
+   "reasons": [],
+   "notes": [
+    "no licence granted: score locally, never redistribute"
+   ],
+   "files": {
+    "pdf": "35937f836d9eae571682cb295b87d960eb29e79a55ff1e2ee9b34f798c0eb8ed",
+    "truth": "2eb19966f083b114596ff0fb2d1f5ec85f50d9fcb55add342927d13cd33f19b0",
+    "schematic_file": "git:a4e416435aa309b340d8d15cbd9b3657d5cd65b0"
+   },
+   "fork_of": null,
+   "closest": {
+    "design": "bench/build/w/utosnet",
+    "shared_nets": 0.015
+   },
+   "license_file": null,
+   "pdf": {
+    "producer": "KiCad PDF",
+    "creator": "Eeschema-PDF",
+    "created": "D:2026:12:23:21:46:24",
+    "pages": 1
+   },
+   "source_version": "10.0",
+   "sheets": null,
+   "export": {
+    "image": "schem2net-kicad:10.0.6",
+    "image_id": "sha256:6999f399534abd22d2d3cd196cd2aa07a48e22e73053bde338fd16b835653e74",
+    "options": [
+     "--exclude-pdf-property-popups",
+     "--exclude-pdf-hierarchical-links"
+    ]
+   },
+   "evidence": "export",
+   "decision": "verified"
+  },
+  {
+   "name": "extension-boards-for-olimex-gatemate",
+   "generator": "kicad",
+   "group": "intergalaktik",
+   "manifest": {
+    "name": "extension-boards-for-olimex-gatemate",
+    "schematic": "dvi/dvi.kicad_sch",
+    "pdf": "dvi/dvi.pdf",
+    "pcb": null,
+    "eagle": null,
+    "easyeda": null,
+    "pdf_url": null,
+    "zip_url": null,
+    "sha256": null,
+    "repo": "https://github.com/intergalaktik/Extension_Boards_for_Olimex_GateMate",
+    "commit": "cef56f49b1de4eddaa7e0ef42b81c6930392f001",
+    "license": "CERN-OHL-S-2.0",
+    "group": "intergalaktik",
+    "image": null,
+    "export": null,
+    "variant_of": null
+   },
+   "tier": "independent",
+   "reasons": [],
+   "notes": [],
+   "files": {
+    "pdf": "84afae80a5c5fa84dfbf6fa12e32b7d1ceefe555cf5f15adf32abc4a83a1a0e0",
+    "truth": "38d3b370f55aa85363d9e398c51e0eb8558e870c052e3f096d34eca558796e12",
+    "schematic_file": "git:fd4eec3706f8e4924546a3f9ccdcfeed50cfeef8",
+    "pdf_file": "git:df97687d1c14e67408f63c70072b4c6822a9317e"
+   },
+   "fork_of": null,
+   "closest": {
+    "design": "bench/build/c/sparkfun-noisy_cricket-1.5w_stereo_amplifier_breakout",
+    "shared_nets": 0.02
+   },
+   "license_file": {
+    "path": "LICENSE.md",
+    "blob": "git:385f0df878fd9aebdd572bbd91b4bec18d3cc0c1"
+   },
+   "pdf": {
+    "producer": "KiCad PDF",
+    "creator": "Eeschema-PDF",
+    "created": "D:20250407103219",
+    "pages": 4
+   },
+   "source_version": "9.0",
+   "sheets": null,
+   "last_changed": {
+    "schematic_file": 1744014819,
+    "pdf_file": 1744014819
+   },
+   "text": {
+    "refs": 62,
+    "refs_printed": 1.0,
+    "refs_missing": [],
+    "refs_unprinted": [],
+    "refs_channel": [],
+    "refs_extra": [],
+    "names": 37,
+    "names_printed": 1.0
+   },
+   "evidence": "text",
+   "decision": "verified"
+  },
+  {
+   "name": "flight-controller",
+   "generator": "altium",
+   "group": "rich143",
+   "manifest": {
+    "name": "flight-controller",
+    "schematic": null,
+    "pdf": "hardware/Flight_Controller - V2/Flight_Controller.pdf",
+    "pcb": "hardware/Flight_Controller - V2/Flight_Controller.PcbDoc",
+    "eagle": null,
+    "easyeda": null,
+    "pdf_url": null,
+    "zip_url": null,
+    "sha256": null,
+    "repo": "https://github.com/Rich143/Flight_Controller",
+    "commit": "475a81dcfc0bc961a5a5655c86b32e0b3d34c6ab",
+    "license": "GPL-3.0",
+    "group": "rich143",
+    "image": null,
+    "export": null,
+    "variant_of": null
+   },
+   "tier": "independent",
+   "reasons": [],
+   "notes": [
+    "the PDF carries its netlist: read it drawing-only"
+   ],
+   "files": {
+    "pdf": "eaaabe39f28490b4bb219e26297b3fea486ea01b2b2ffdc030db6c208e44001d",
+    "truth": "ccc6d4353091c951f07f260367dccd96f1001eb6834951dd4d2562fccd9cb218",
+    "board": "5f436c06657b15792397c72f1a15474fa551f1da8daeb9d559f48f32f072023b",
+    "pdf_file": "git:610f9348d383fe715e825d21462f97f51a9f1b59",
+    "pcb_file": "git:7cf190b7db03021049d145e35ec0f0fba431a693"
+   },
+   "fork_of": null,
+   "closest": {
+    "design": "bench/build/w/zynq-ruler",
+    "shared_nets": 0.0
+   },
+   "license_file": {
+    "path": "LICENSE",
+    "blob": "git:9cecc1d4669ee8af2ca727a5d8cde10cd8b2d7cc"
+   },
+   "pdf": {
+    "producer": "llPDFLib 3.x",
+    "creator": "Altium Designer",
+    "created": "D:20170723000000",
+    "pages": 6
+   },
+   "source_version": null,
+   "sheets": null,
+   "board_agreement": 0.904,
+   "last_changed": {
+    "pdf_file": 1509224160,
+    "pcb_file": 1509224160
+   },
+   "text": {
+    "refs": 48,
+    "refs_printed": 0.958,
+    "refs_missing": [
+     "TPS1",
+     "TPS2"
+    ],
+    "refs_unprinted": [],
+    "refs_channel": [],
+    "refs_extra": [],
+    "names": 25,
+    "names_printed": 0.96
+   },
+   "evidence": "carried netlist",
+   "decision": "verified"
+  },
+  {
+   "name": "fusion",
+   "generator": "kicad",
+   "group": "crides",
+   "manifest": {
+    "name": "fusion",
+    "schematic": "fusion.kicad_sch",
+    "pdf": null,
+    "pcb": null,
+    "eagle": null,
+    "easyeda": null,
+    "pdf_url": null,
+    "zip_url": null,
+    "sha256": null,
+    "repo": "https://github.com/crides/fusion",
+    "commit": "5a0f610ea4e8e990e1745127071f46f41aac6dc6",
+    "license": "none",
+    "group": "crides",
+    "image": null,
+    "export": null,
+    "variant_of": null
+   },
+   "tier": "independent",
+   "reasons": [],
+   "notes": [
+    "no licence granted: score locally, never redistribute"
+   ],
+   "files": {
+    "pdf": "73ba1d7964e3352939667e2bd446b204eafcef4b4b207372a6afd1e1779867b2",
+    "truth": "8f32fb8dc31c2b86bcfba7c3784e82224d22b91ddd99dc38b653aef4da2e1af4",
+    "schematic_file": "git:12e43f83f969223dc75d080f66c0d64c1bb4d3c7"
+   },
+   "fork_of": null,
+   "closest": {
+    "design": "bench/build/c/sparkfun-sparkfun_lte_gnss_breakout_sara-r510m8s",
+    "shared_nets": 0.011
+   },
+   "license_file": null,
+   "pdf": {
+    "producer": "KiCad PDF",
+    "creator": "Eeschema-PDF",
+    "created": "D:2026:12:23:21:46:37",
+    "pages": 4
+   },
+   "source_version": "20211123",
+   "sheets": null,
+   "export": {
+    "image": "schem2net-kicad:10.0.6",
+    "image_id": "sha256:6999f399534abd22d2d3cd196cd2aa07a48e22e73053bde338fd16b835653e74",
+    "options": [
+     "--exclude-pdf-property-popups",
+     "--exclude-pdf-hierarchical-links"
+    ]
+   },
+   "evidence": "export",
+   "decision": "verified"
+  },
+  {
+   "name": "goldobot-elec",
+   "generator": "altium",
+   "group": "goldobot",
+   "manifest": {
+    "name": "goldobot-elec",
+    "schematic": null,
+    "pdf": "2-PROJ/17-Carte_OPB/Project Outputs for Carte_OPB/Carte_OPB.PDF",
+    "pcb": "2-PROJ/17-Carte_OPB/Carte_OPB.PcbDoc",
+    "eagle": null,
+    "easyeda": null,
+    "pdf_url": null,
+    "zip_url": null,
+    "sha256": null,
+    "repo": "https://github.com/goldobot/ELEC",
+    "commit": "0652d958f243d04d0d70a654a23220db204d3dc1",
+    "license": "none",
+    "group": "goldobot",
+    "image": null,
+    "export": null,
+    "variant_of": null
+   },
+   "tier": "independent",
+   "reasons": [],
+   "notes": [
+    "no licence granted: score locally, never redistribute",
+    "the PDF carries its netlist: read it drawing-only"
+   ],
+   "files": {
+    "pdf": "4fed41bd2964d1e04f809f07e8910b91af3de4f30badc55f9352257ab679dd05",
+    "truth": "5aad04a7c8e2071ed47d6467628d9828e59fb1ef346db10a78c0f860e97e101f",
+    "board": "91d2417aca628f18c296c621c0c3f7c48ed326eaa388214516f3ebaabf109083",
+    "pdf_file": "git:f2edab96105c750b2a83c4c06fe7356d96d0d8e1",
+    "pcb_file": "git:c3f91400bf02576728e107e36283cb28e3d4905e"
+   },
+   "fork_of": null,
+   "closest": {
+    "design": "bench/build/w/zynq-ruler",
+    "shared_nets": 0.0
+   },
+   "license_file": null,
+   "pdf": {
+    "producer": "llPDFLib 3.x",
+    "creator": "Altium Designer",
+    "created": "D:20200815000000",
+    "pages": 1
+   },
+   "source_version": null,
+   "sheets": null,
+   "board_agreement": 0.968,
+   "last_changed": {
+    "pdf_file": 1600516527,
+    "pcb_file": 1600512779
+   },
+   "text": {
+    "refs": 11,
+    "refs_printed": 1.0,
+    "refs_missing": [],
+    "refs_unprinted": [],
+    "refs_channel": [],
+    "refs_extra": [],
+    "names": 7,
+    "names_printed": 1.0
+   },
+   "evidence": "carried netlist",
+   "decision": "verified"
+  },
+  {
+   "name": "hamedhch-altium",
+   "generator": "altium",
+   "group": "hamedhch",
+   "manifest": {
+    "name": "hamedhch-altium",
+    "schematic": null,
+    "pdf": "RGB-mic/RGB-mic/1.pdf",
+    "pcb": "RGB-mic/RGB-mic/RGB-mic.PcbDoc",
+    "eagle": null,
+    "easyeda": null,
+    "pdf_url": null,
+    "zip_url": null,
+    "sha256": null,
+    "repo": "https://github.com/hamedhch/altium",
+    "commit": "d7a59ed8fee6e52ab4dfde1a9100c777098f237a",
+    "license": "none",
+    "group": "hamedhch",
+    "image": null,
+    "export": null,
+    "variant_of": null
+   },
+   "tier": "independent",
+   "reasons": [],
+   "notes": [
+    "no licence granted: score locally, never redistribute",
+    "truth from the board, which can drift from the drawing",
+    "the PDF has no usable text layer"
+   ],
+   "files": {
+    "pdf": "fe7f02495283826510015ca1ffb45b30c4dbe28828f6849f8fe78636b646be61",
+    "truth": "57414766974e7f06a18c7589c37a9ebc14de45304d4177798b1d3fa898c09aea",
+    "board": "57414766974e7f06a18c7589c37a9ebc14de45304d4177798b1d3fa898c09aea",
+    "pdf_file": "git:cc42199ec9caf43e4a63dc3bbddaf695b0267875",
+    "pcb_file": "git:397e7981e756c7917cec4b95d90ad7a6a7ef9be9"
+   },
+   "fork_of": null,
+   "closest": {
+    "design": "bench/build/w/zynq-ruler",
+    "shared_nets": 0.0
+   },
+   "license_file": null,
+   "pdf": {
+    "producer": "Microsoft: Print To PDF",
+    "creator": null,
+    "created": "D:20260728131253+03'30'",
+    "pages": 1
+   },
+   "source_version": null,
+   "sheets": null,
+   "last_changed": {
+    "pdf_file": 1785928484,
+    "pcb_file": 1785928484
+   },
+   "evidence": "revision only",
+   "decision": "verified"
+  },
+  {
+   "name": "harite",
+   "generator": "kicad",
+   "group": "dlip",
+   "manifest": {
+    "name": "harite",
+    "schematic": "harite.kicad_sch",
+    "pdf": null,
+    "pcb": null,
+    "eagle": null,
+    "easyeda": null,
+    "pdf_url": null,
+    "zip_url": null,
+    "sha256": null,
+    "repo": "https://github.com/dlip/harite",
+    "commit": "5ce44b0de394616f2af0c2938517834a2fd2e6fb",
+    "license": "GPL-3.0",
+    "group": "dlip",
+    "image": null,
+    "export": null,
+    "variant_of": null
+   },
+   "tier": "independent",
+   "reasons": [],
+   "notes": [],
+   "files": {
+    "pdf": "89a835bc3aa89fa58977a91a0abea0d218e27113cdee02064cd34790b57cc491",
+    "truth": "10768c5851713126d019cbac837a0c77fd3f590b17c76709694ee7082380f324",
+    "schematic_file": "git:a2d48b4dddf07938f140fb3f30ebf3ac50547e13"
+   },
+   "fork_of": null,
+   "closest": {
+    "design": "bench/build/c/sparkfun-sparkfun_qwiic_adxl313",
+    "shared_nets": 0.01
+   },
+   "license_file": {
+    "path": "LICENSE",
+    "blob": "git:f288702d2fa16d3cdf0035b15a9fcbc552cd88e7"
+   },
+   "pdf": {
+    "producer": "KiCad PDF",
+    "creator": "Eeschema-PDF",
+    "created": "D:2026:12:23:21:46:43",
+    "pages": 1
+   },
+   "source_version": "8.99",
+   "sheets": null,
+   "export": {
+    "image": "schem2net-kicad:10.0.6",
+    "image_id": "sha256:6999f399534abd22d2d3cd196cd2aa07a48e22e73053bde338fd16b835653e74",
+    "options": [
+     "--exclude-pdf-property-popups",
+     "--exclude-pdf-hierarchical-links"
+    ]
+   },
+   "evidence": "export",
+   "decision": "verified"
+  },
+  {
+   "name": "hercules-2022",
+   "generator": "eagle",
+   "group": "munakata-epc",
+   "manifest": {
+    "name": "hercules-2022",
+    "schematic": null,
+    "pdf": "KiCad_Project/2022/Library/openmv-boards-master/shields/light/light.pdf",
+    "pcb": null,
+    "eagle": "KiCad_Project/2022/Library/openmv-boards-master/shields/light/light.sch",
+    "easyeda": null,
+    "pdf_url": null,
+    "zip_url": null,
+    "sha256": null,
+    "repo": "https://github.com/MUNAKATA-EPC/Hercules_2022",
+    "commit": "2f78265670f49d9352a6a1ca3ff0cbec0c341684",
+    "license": "MIT",
+    "group": "munakata-epc",
+    "image": null,
+    "export": null,
+    "variant_of": null
+   },
+   "tier": "independent",
+   "reasons": [],
+   "notes": [],
+   "files": {
+    "pdf": "53937bf7ab6d607567145c5d1a00b87decad8873d85400c7ca442f45b5becb32",
+    "truth": "c7a836c6f165f61663752e53c5a772fb7618744dea0dbb6d961567fa5be727a9",
+    "schematic_file": "git:3c7a5413b60d4a0a583f95fb23e247097303e0ac",
+    "pdf_file": "git:149d1552f08fdf514be06cb15bd92bce21bf0446"
+   },
+   "fork_of": null,
+   "closest": {
+    "design": "bench/build/w/zynq-ruler",
+    "shared_nets": 0.0
+   },
+   "license_file": {
+    "path": "LICENSE",
+    "blob": "git:12fde2d215feedb541e618f00ea64baf4736fce0"
+   },
+   "pdf": {
+    "producer": "Qt 5.9.4",
+    "creator": "EAGLE Version 9.4.2 Copyright (c) 1988-2019 Autodesk, Inc.",
+    "created": "D:20191230195546+08'00'",
+    "pages": 1
+   },
+   "source_version": "9.4.2",
+   "sheets": 1,
+   "last_changed": {
+    "schematic_file": 1644078891,
+    "pdf_file": 1644078891
+   },
+   "text": {
+    "refs": 17,
+    "refs_printed": 1.0,
+    "refs_missing": [],
+    "refs_unprinted": [],
+    "refs_channel": [],
+    "refs_extra": [],
+    "names": 6,
+    "names_printed": 1.0
+   },
+   "evidence": "text",
+   "decision": "verified"
+  },
+  {
+   "name": "hw-spimux",
+   "generator": "kicad",
+   "group": "oxidecomputer",
+   "manifest": {
+    "name": "hw-spimux",
+    "schematic": "spimux.kicad_sch",
+    "pdf": null,
+    "pcb": null,
+    "eagle": null,
+    "easyeda": null,
+    "pdf_url": null,
+    "zip_url": null,
+    "sha256": null,
+    "repo": "https://github.com/oxidecomputer/hw-spimux",
+    "commit": "29e59e9c99ced0a5a90a672e08f21081bf6502da",
+    "license": "MPL-2.0",
+    "group": "oxidecomputer",
+    "image": null,
+    "export": null,
+    "variant_of": null
+   },
+   "tier": "independent",
+   "reasons": [],
+   "notes": [],
+   "files": {
+    "pdf": "f37f15e9c85aade7fcda1e9e23df78c43e516b99070922629be17a77eac9c8cf",
+    "truth": "741048651c86d756a3d71ade09ae06d380291fec9f74e2af3848ad07d5109d63",
+    "schematic_file": "git:a21bea4c8c7105b474e823f0f249b9a278ac71bd"
+   },
+   "fork_of": null,
+   "closest": {
+    "design": "bench/build/a/mackerel-08",
+    "shared_nets": 0.008
+   },
+   "license_file": {
+    "path": "LICENSE",
+    "blob": "git:a612ad9813b006ce81d1ee438dd784da99a54007"
+   },
+   "pdf": {
+    "producer": "KiCad PDF",
+    "creator": "Eeschema-PDF",
+    "created": "D:2026:12:23:21:52:13",
+    "pages": 1
+   },
+   "source_version": "20230121",
+   "sheets": null,
+   "export": {
+    "image": "schem2net-kicad:10.0.6",
+    "image_id": "sha256:6999f399534abd22d2d3cd196cd2aa07a48e22e73053bde338fd16b835653e74",
+    "options": [
+     "--exclude-pdf-property-popups",
+     "--exclude-pdf-hierarchical-links"
+    ]
+   },
+   "evidence": "export",
+   "decision": "verified"
+  },
+  {
+   "name": "isensor-expansion-boards",
+   "generator": "eagle",
+   "group": "juchong",
+   "manifest": {
+    "name": "isensor-expansion-boards",
+    "schematic": null,
+    "pdf": "ADXL_ADXRS Breakout Pod/ADXL_ADXRS Breakout Pod RevB_SCH.pdf",
+    "pcb": null,
+    "eagle": "ADXL_ADXRS Breakout Pod/ADXL_ADXRS Breakout Pod RevB.sch",
+    "easyeda": null,
+    "pdf_url": null,
+    "zip_url": null,
+    "sha256": null,
+    "repo": "https://github.com/juchong/iSensor-Expansion-Boards",
+    "commit": "5e670bd7394c405d8b37b538bfe311eb344d2ccb",
+    "license": "MIT",
+    "group": "juchong",
+    "image": null,
+    "export": null,
+    "variant_of": null
+   },
+   "tier": "independent",
+   "reasons": [],
+   "notes": [
+    "the PDF has no usable text layer"
+   ],
+   "files": {
+    "pdf": "3b88ce392b6acdb18944b9cb94912308a2f13c2ce9415841420b5eb0654b2821",
+    "truth": "a0a0cea88636732ce42ae6376e2b6edf3a6ca45e6dbfde1ba920742a48a9347d",
+    "schematic_file": "git:a21209f80874c37970eacb1f9a92a4202bde3082",
+    "pdf_file": "git:4746e662eca9649930ccc6433b520299f9a445e0"
+   },
+   "fork_of": null,
+   "closest": {
+    "design": "bench/build/w/zynq-ruler",
+    "shared_nets": 0.0
+   },
+   "license_file": {
+    "path": "LICENSE",
+    "blob": "git:4af278f8fc632298508edf78ac7f52f8cc8c2f78"
+   },
+   "pdf": {
+    "producer": "Microsoft: Print To PDF",
+    "creator": null,
+    "created": "D:20201120122722-05'00'",
+    "pages": 1
+   },
+   "source_version": "9.6.2",
+   "sheets": 1,
+   "last_changed": {
+    "schematic_file": 1605895995,
+    "pdf_file": 1605895995
+   },
+   "evidence": "revision only",
+   "decision": "verified"
+  },
+  {
+   "name": "kibot-variants-arduprog",
+   "generator": "kicad",
+   "group": "inti-cmnb",
+   "manifest": {
+    "name": "kibot-variants-arduprog",
+    "schematic": "t1.kicad_sch",
+    "pdf": null,
+    "pcb": null,
+    "eagle": null,
+    "easyeda": null,
+    "pdf_url": null,
+    "zip_url": null,
+    "sha256": null,
+    "repo": "https://github.com/INTI-CMNB/kibot_variants_arduprog",
+    "commit": "59db1dba1b13092c11e96553cfb91c10d9a36c92",
+    "license": "MIT",
+    "group": "inti-cmnb",
+    "image": null,
+    "export": null,
+    "variant_of": null
+   },
+   "tier": "independent",
+   "reasons": [],
+   "notes": [],
+   "files": {
+    "pdf": "5a8b1a5cde4661a8471db32aefd6c38893f326bcf8284936a439558efd933e91",
+    "truth": "b9de53281f27e939e225a668d12c55a26ea6b740df681fd6b1cd83f372afdc53",
+    "schematic_file": "git:a28d8d20bbb872bef48825fe727a19aca03e16af"
+   },
+   "fork_of": null,
+   "closest": {
+    "design": "bench/build/b/uwarg-24v-12v-5v-buck-converter",
+    "shared_nets": 0.02
+   },
+   "license_file": {
+    "path": "LICENSE",
+    "blob": "git:2838b2df67d4331273efb0e0fee8da4e94249615"
+   },
+   "pdf": {
+    "producer": "KiCad PDF",
+    "creator": "Eeschema-PDF",
+    "created": "D:2026:12:23:21:52:12",
+    "pages": 1
+   },
+   "source_version": "10.0",
+   "sheets": null,
+   "export": {
+    "image": "schem2net-kicad:10.0.6",
+    "image_id": "sha256:6999f399534abd22d2d3cd196cd2aa07a48e22e73053bde338fd16b835653e74",
+    "options": [
+     "--exclude-pdf-property-popups",
+     "--exclude-pdf-hierarchical-links"
+    ]
+   },
+   "evidence": "export",
+   "decision": "verified"
+  },
+  {
+   "name": "lab-power-supply",
+   "generator": "altium",
+   "group": "jerryok826",
+   "manifest": {
+    "name": "lab-power-supply",
+    "schematic": null,
+    "pdf": "Hardware/Altium/lps_regulator_rev_11/asof.082420/lps_regulator_rev_10.pdf",
+    "pcb": "Hardware/Altium/lps_regulator_rev_11/asof.082420/lps_regulator_rev_10.PcbDoc",
+    "eagle": null,
+    "easyeda": null,
+    "pdf_url": null,
+    "zip_url": null,
+    "sha256": null,
+    "repo": "https://github.com/jerryok826/Lab-Power-Supply",
+    "commit": "93fdbf58a78d30f48451569b95f4a0ab08dfca61",
+    "license": "MIT",
+    "group": "jerryok826",
+    "image": null,
+    "export": null,
+    "variant_of": null
+   },
+   "tier": "independent",
+   "reasons": [],
+   "notes": [
+    "the PDF carries its netlist: read it drawing-only"
+   ],
+   "files": {
+    "pdf": "34f4d66cceb96d5159ca4b76a5de24092cfacee5e6ba5ef58739fe0457791e8b",
+    "truth": "0c32f51a090ea051b48a4af1a9550177ecf4cd56cab951da6e190113838ae5fc",
+    "board": "3052efee195720da75d90e3c4cf37970a0d2e3da3d0022e17e501ce4ea233748",
+    "pdf_file": "git:91a5a6d21ecc4c8bb86d793aeb9517d4988be1e2",
+    "pcb_file": "git:bdc2295af1083af9e3810ba1a71157e9dd2e7e3e"
+   },
+   "fork_of": null,
+   "closest": {
+    "design": "bench/build/w/zynq-ruler",
+    "shared_nets": 0.0
+   },
+   "license_file": {
+    "path": "LICENSE",
+    "blob": "git:d41451020e6c4610e340321a07e512ded9b4137b"
+   },
+   "pdf": {
+    "producer": "llPDFLib 3.x",
+    "creator": "Altium Designer",
+    "created": "D:20200823000000",
+    "pages": 3
+   },
+   "source_version": null,
+   "sheets": null,
+   "board_agreement": 0.976,
+   "last_changed": {
+    "pdf_file": 1709079989,
+    "pcb_file": 1709079989
+   },
+   "text": {
+    "refs": 146,
+    "refs_printed": 0.993,
+    "refs_missing": [
+     "R23"
+    ],
+    "refs_unprinted": [],
+    "refs_channel": [],
+    "refs_extra": [
+     "C0",
+     "D0",
+     "R0",
+     "R0603",
+     "R10603",
+     "R51206",
+     "R60"
+    ],
+    "names": 19,
+    "names_printed": 0.947
+   },
+   "evidence": "carried netlist",
+   "decision": "verified"
+  },
+  {
+   "name": "loud-esp",
+   "generator": "easyeda",
+   "group": "sonocotta",
+   "manifest": {
+    "name": "loud-esp",
+    "schematic": null,
+    "pdf": "hardware/loud-esp-mini/rev-f/loud-esp-mini-rev-f-schematic.pdf",
+    "pcb": null,
+    "eagle": null,
+    "easyeda": "hardware/loud-esp-mini/rev-f/loud-esp-mini-rev-f-schematic.easyeda.json",
+    "pdf_url": null,
+    "zip_url": null,
+    "sha256": null,
+    "repo": "https://github.com/sonocotta/loud-esp",
+    "commit": "158ebdc8a5ac00c7fb194a8f69a83e131143f3e5",
+    "license": "GPL-2.0",
+    "group": "sonocotta",
+    "image": null,
+    "export": null,
+    "variant_of": null
+   },
+   "tier": "independent",
+   "reasons": [],
+   "notes": [
+    "3 parts the source does not print"
+   ],
+   "files": {
+    "pdf": "ad3b7194c0b9d2e2b37409a2e69741b185eeb9304528a4abe404e0dd5b4138e1",
+    "truth": "780bda0016b98a6b97f05c491ba4c8f560e8164ec6a5a5bad43eaa4a01b4186f",
+    "schematic_file": "git:747796b9bad560f3de046d294ba9e14c339b52a1",
+    "pdf_file": "git:15739da44ecab6bc87c0f026ef6e1f6c332cd3dc"
+   },
+   "fork_of": null,
+   "closest": {
+    "design": "bench/build/e/esp32-iot-board-using-easyeda-schematic-esp32-module-2020-08-31-08-59-",
+    "shared_nets": 0.009
+   },
+   "license_file": {
+    "path": "LICENSE",
+    "blob": "git:d159169d1050894d3ea3b98e1c965c4058208fe1"
+   },
+   "pdf": {
+    "producer": "jsPDF 0.0.0",
+    "creator": null,
+    "created": "D:20230628103827+02'00'",
+    "pages": 4
+   },
+   "source_version": "6.5.34",
+   "sheets": null,
+   "last_changed": {
+    "schematic_file": 1757586056,
+    "pdf_file": 1757586056
+   },
+   "text": {
+    "refs": 113,
+    "refs_printed": 0.973,
+    "refs_missing": [],
+    "refs_unprinted": [
+     "EXT_SW_1",
+     "EXT_SW_2",
+     "SJ3"
+    ],
+    "refs_channel": [],
+    "refs_extra": [],
+    "names": 31,
+    "names_printed": 1.0
+   },
+   "evidence": "text",
+   "decision": "verified"
+  },
+  {
+   "name": "lvgl-esp32-satpamtracker",
+   "generator": "eagle",
+   "group": "fahmimsh",
+   "manifest": {
+    "name": "lvgl-esp32-satpamtracker",
+    "schematic": null,
+    "pdf": "Hardware/referensi/Lithium-ion-charger-with-protection---Eagle-files-master/Li-ion charger w protection TP4056.pdf",
+    "pcb": null,
+    "eagle": "Hardware/referensi/Lithium-ion-charger-with-protection---Eagle-files-master/Li-ion charger w protection TP4056.sch",
+    "easyeda": null,
+    "pdf_url": null,
+    "zip_url": null,
+    "sha256": null,
+    "repo": "https://github.com/fahmimsh/LVGL_ESP32_SatpamTracker",
+    "commit": "0a78128b7459541797c2c1301082f7f1244b2ceb",
+    "license": "none",
+    "group": "fahmimsh",
+    "image": null,
+    "export": null,
+    "variant_of": null
+   },
+   "tier": "independent",
+   "reasons": [],
+   "notes": [
+    "no licence granted: score locally, never redistribute",
+    "the PDF has no usable text layer"
+   ],
+   "files": {
+    "pdf": "ec647076decd4151a4213b419b137d0c22acd029ddfc9727ce273244bdcca714",
+    "truth": "d73eb3c569912ae84e46fd58a9fbda8caab08f1b189d347c28e5e0048bdec4dd",
+    "schematic_file": "git:c1e092f86f269d741add466b29bb1b1ed82eeff9",
+    "pdf_file": "git:536d09ff8b68dea8c7c7666beffefab2f7eb602a"
+   },
+   "fork_of": null,
+   "closest": {
+    "design": "bench/build/w/openmv-camera",
+    "shared_nets": 0.042
+   },
+   "license_file": null,
+   "pdf": {
+    "producer": "Qt 5.4.0",
+    "creator": "EAGLE Version 7.3.0 Copyright (c) 1988-2015 CadSoft",
+    "created": "D:20180619072723",
+    "pages": 1
+   },
+   "source_version": "7.3.0",
+   "sheets": 1,
+   "last_changed": {
+    "schematic_file": 1627012554,
+    "pdf_file": 1627012554
+   },
+   "evidence": "revision only",
+   "decision": "verified"
+  },
+  {
+   "name": "mbot-hardware",
+   "generator": "easyeda",
+   "group": "mbot-project",
+   "manifest": {
+    "name": "mbot-hardware",
+    "schematic": null,
+    "pdf": "mbot_line_sensor/MBotLineSensor_Schematic.pdf",
+    "pcb": null,
+    "eagle": null,
+    "easyeda": "mbot_line_sensor/MBotLineSensor_SCH_EasyEDA.json",
+    "pdf_url": null,
+    "zip_url": null,
+    "sha256": null,
+    "repo": "https://github.com/mbot-project/mbot_hardware",
+    "commit": "b305d30ad48c3d5d53c3cb62d2be7552acea72c1",
+    "license": "CC-BY-NC-SA-4.0",
+    "group": "mbot-project",
+    "image": null,
+    "export": null,
+    "variant_of": null
+   },
+   "tier": "independent",
+   "reasons": [],
+   "notes": [],
+   "files": {
+    "pdf": "d80dc9556a8831c6a2cb42b6d00fdc4cd609cf04b998bcb6e41ba2e268bec173",
+    "truth": "3025f187fa6533637fa87212dc1289f9123527c6c73aa93992f32706c6d97b79",
+    "schematic_file": "git:b4c00d84ad4dd357a1a20f7da1fd034fc023dc1c",
+    "pdf_file": "git:17236d7592ec38f1982321afe29d8c493ac58fca"
+   },
+   "fork_of": null,
+   "closest": {
+    "design": "bench/build/e/bluetooth-controlled-toy-car-pcb-schematic-bluetooth-controlled-toy-ca",
+    "shared_nets": 0.013
+   },
+   "license_file": {
+    "path": "LICENSE.md",
+    "blob": "git:9798b406c246d6314456449629115d7cad427ead"
+   },
+   "pdf": {
+    "producer": "jsPDF 0.0.0",
+    "creator": null,
+    "created": "D:20231023104035-04'00'",
+    "pages": 1
+   },
+   "source_version": "6.5.37",
+   "sheets": null,
+   "last_changed": {
+    "schematic_file": 1709758705,
+    "pdf_file": 1709758705
+   },
+   "text": {
+    "refs": 30,
+    "refs_printed": 1.0,
+    "refs_missing": [],
+    "refs_unprinted": [],
+    "refs_channel": [],
+    "refs_extra": [],
+    "names": 4,
+    "names_printed": 1.0
+   },
+   "evidence": "text",
+   "decision": "verified"
+  },
+  {
+   "name": "mission-control",
+   "generator": "kicad",
+   "group": "dcpedit",
+   "manifest": {
+    "name": "mission-control",
+    "schematic": "pcb/pcb.kicad_sch",
+    "pdf": null,
+    "pcb": null,
+    "eagle": null,
+    "easyeda": null,
+    "pdf_url": null,
+    "zip_url": null,
+    "sha256": null,
+    "repo": "https://github.com/dcpedit/mission-control",
+    "commit": "a509fde2f142693ec884b42855e64a6e1695ca24",
+    "license": "CC-BY-4.0",
+    "group": "dcpedit",
+    "image": null,
+    "export": null,
+    "variant_of": null
+   },
+   "tier": "independent",
+   "reasons": [],
+   "notes": [],
+   "files": {
+    "pdf": "87e86df7dea2019868aef5e9a9ff306af66504feb48ecd2bbce9df1c402adf9a",
+    "truth": "e365274ee34e7f262acae838709bb9442f9e5cb66dd7e724816ae4ff2e1f2692",
+    "schematic_file": "git:87e32958083d39936504bdf391490498936ab0f7"
+   },
+   "fork_of": null,
+   "closest": {
+    "design": "bench/build/w/zynq-ruler",
+    "shared_nets": 0.0
+   },
+   "license_file": {
+    "path": "LICENSE",
+    "blob": "git:2f244ac814036ecd9ba9f69782e89ce6b1dca9eb"
+   },
+   "pdf": {
+    "producer": "KiCad PDF",
+    "creator": "Eeschema-PDF",
+    "created": "D:2026:12:23:21:52:28",
+    "pages": 1
+   },
+   "source_version": "20230121",
+   "sheets": null,
+   "export": {
+    "image": "schem2net-kicad:10.0.6",
+    "image_id": "sha256:6999f399534abd22d2d3cd196cd2aa07a48e22e73053bde338fd16b835653e74",
+    "options": [
+     "--exclude-pdf-property-popups",
+     "--exclude-pdf-hierarchical-links"
+    ]
+   },
+   "evidence": "export",
+   "decision": "verified"
+  },
+  {
+   "name": "mixtape2",
+   "generator": "kicad",
+   "group": "jrowny",
+   "manifest": {
+    "name": "mixtape2",
+    "schematic": "tape.kicad_sch",
+    "pdf": null,
+    "pcb": null,
+    "eagle": null,
+    "easyeda": null,
+    "pdf_url": null,
+    "zip_url": null,
+    "sha256": null,
+    "repo": "https://github.com/jrowny/mixtape2",
+    "commit": "fd8e029db6e5140dcaf35d0e87eebbcae71e6546",
+    "license": "MIT",
+    "group": "jrowny",
+    "image": null,
+    "export": null,
+    "variant_of": null
+   },
+   "tier": "independent",
+   "reasons": [],
+   "notes": [],
+   "files": {
+    "pdf": "50deb2778cdc6c9a53bf1169cb38e9313964596a97ce949dce8a59cf0415fd00",
+    "truth": "c3182af2c172d5106d6e9f3ba491f782a3f6ecb4422b773320f6b7945f0b4f70",
+    "schematic_file": "git:b2b10bbeb524de8e2c563f9eeb044baaeebb9de0"
+   },
+   "fork_of": null,
+   "closest": {
+    "design": "bench/build/w/zynq-ruler",
+    "shared_nets": 0.0
+   },
+   "license_file": {
+    "path": "LICENSE",
+    "blob": "git:54c7be8fd1d49a6c449c1874e9c367cdeea86fdb"
+   },
+   "pdf": {
+    "producer": "KiCad PDF",
+    "creator": "Eeschema-PDF",
+    "created": "D:2026:12:23:21:52:17",
+    "pages": 1
+   },
+   "source_version": "10.0",
+   "sheets": null,
+   "export": {
+    "image": "schem2net-kicad:10.0.6",
+    "image_id": "sha256:6999f399534abd22d2d3cd196cd2aa07a48e22e73053bde338fd16b835653e74",
+    "options": [
+     "--exclude-pdf-property-popups",
+     "--exclude-pdf-hierarchical-links"
+    ]
+   },
+   "evidence": "export",
+   "decision": "verified"
+  },
+  {
+   "name": "mumo",
+   "generator": "kicad",
+   "group": "kounocom",
+   "manifest": {
+    "name": "mumo",
+    "schematic": "Mumo.kicad_sch",
+    "pdf": null,
+    "pcb": null,
+    "eagle": null,
+    "easyeda": null,
+    "pdf_url": null,
+    "zip_url": null,
+    "sha256": null,
+    "repo": "https://github.com/kounocom/Mumo",
+    "commit": "5f30a51d18d5e0cb487f1dfc542e0a44f3329e42",
+    "license": "CERN-OHL-S-2.0",
+    "group": "kounocom",
+    "image": null,
+    "export": null,
+    "variant_of": null
+   },
+   "tier": "independent",
+   "reasons": [],
+   "notes": [],
+   "files": {
+    "pdf": "be6fbaf13f55ab5e8bac2a0beeeb791c27c4f87e6a11f676ae5f5c6d9b5a01c8",
+    "truth": "376f9ab77ae67fe3133503d9d7ecd9ff77018ac80f3072a383ab0cc5264c5763",
+    "schematic_file": "git:e7000eb0ab83f8e4baae0f4ec4e8b0be3f5fda41"
+   },
+   "fork_of": null,
+   "closest": {
+    "design": "bench/build/c/sparkfun-pca9306_level_translator_breakout",
+    "shared_nets": 0.033
+   },
+   "license_file": {
+    "path": "LICENSE.md",
+    "blob": "git:0f1092207caa645ff426e0cc40b7eaad69caecb1"
+   },
+   "pdf": {
+    "producer": "KiCad PDF",
+    "creator": "Eeschema-PDF",
+    "created": "D:2026:12:23:21:52:12",
+    "pages": 1
+   },
+   "source_version": "10.0",
+   "sheets": null,
+   "export": {
+    "image": "schem2net-kicad:10.0.6",
+    "image_id": "sha256:6999f399534abd22d2d3cd196cd2aa07a48e22e73053bde338fd16b835653e74",
+    "options": [
+     "--exclude-pdf-property-popups",
+     "--exclude-pdf-hierarchical-links"
+    ]
+   },
+   "evidence": "export",
+   "decision": "verified"
+  },
+  {
+   "name": "nanostat",
+   "generator": "easyeda",
+   "group": "peterjburke",
+   "manifest": {
+    "name": "nanostat",
+    "schematic": null,
+    "pdf": "GerberFiles/Version3dot5dot1/ESP32StatRev3_5_1.pdf",
+    "pcb": null,
+    "eagle": null,
+    "easyeda": "GerberFiles/Version3dot5dot1/1-Schematic_ESP32StatRev3_5_1.json",
+    "pdf_url": null,
+    "zip_url": null,
+    "sha256": null,
+    "repo": "https://github.com/PeterJBurke/Nanostat",
+    "commit": "da3e52d8c82da95579ceaed8b8f02be1973c5ff5",
+    "license": "MIT",
+    "group": "peterjburke",
+    "image": null,
+    "export": null,
+    "variant_of": null
+   },
+   "tier": "independent",
+   "reasons": [],
+   "notes": [],
+   "files": {
+    "pdf": "a338300d02c64b26b7c68aa3fec418b42f5b579c8cbf33a92e511572d91e3ede",
+    "truth": "01e425808690bf330fa045f1f1b03bf411365f0933d998c7421848059f8acb5b",
+    "schematic_file": "git:6e592e4206ce6c597d23c8e69076c857f90e0eac",
+    "pdf_file": "git:781c70de151d72849540cfe0bae32ac99571e772"
+   },
+   "fork_of": null,
+   "closest": {
+    "design": "bench/build/w/zynq-ruler",
+    "shared_nets": 0.0
+   },
+   "license_file": {
+    "path": "LICENSE",
+    "blob": "git:1c9433f13e8adc0a36bce1c6859a0c7aa92d3e32"
+   },
+   "pdf": {
+    "producer": "Skia/PDF m104",
+    "creator": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/104.0.0.0 Safari/537.36",
+    "created": "D:20220825000743+00'00'",
+    "pages": 1
+   },
+   "source_version": "6.5.14",
+   "sheets": null,
+   "last_changed": {
+    "schematic_file": 1661450930,
+    "pdf_file": 1661450930
+   },
+   "text": {
+    "refs": 41,
+    "refs_printed": 1.0,
+    "refs_missing": [],
+    "refs_unprinted": [],
+    "refs_channel": [],
+    "refs_extra": [],
+    "names": 22,
+    "names_printed": 0.955
+   },
+   "evidence": "text",
+   "decision": "verified"
+  },
+  {
+   "name": "openrisc-ch32x033f8p6",
+   "generator": "easyeda",
+   "group": "saandeeparduino",
+   "manifest": {
+    "name": "openrisc-ch32x033f8p6",
+    "schematic": null,
+    "pdf": "Hardware/Schematic_OpenRICE.pdf",
+    "pcb": null,
+    "eagle": null,
+    "easyeda": "Hardware/SCH_OpenRICE.json",
+    "pdf_url": null,
+    "zip_url": null,
+    "sha256": null,
+    "repo": "https://github.com/Saandeeparduino/OpenRISC-CH32X033F8P6-",
+    "commit": "b52459e8eb04e596ac9ec98956819fdd509d5226",
+    "license": "none",
+    "group": "saandeeparduino",
+    "image": null,
+    "export": null,
+    "variant_of": null
+   },
+   "tier": "independent",
+   "reasons": [],
+   "notes": [
+    "no licence granted: score locally, never redistribute"
+   ],
+   "files": {
+    "pdf": "ea9acf4d87e88d083207d8ffedf36d65e5b4f6d389fc0738000f456bd0c2e44f",
+    "truth": "2af0763fd233f64863bbe7c203c8fafd495c53a6afee917371d2706c4958c779",
+    "schematic_file": "git:da1f1fe104775abafa42848626939dfe33cbb4fe",
+    "pdf_file": "git:b3a1c8d11f0ebcb26b50e95cdeabc6621753d551"
+   },
+   "fork_of": null,
+   "closest": {
+    "design": "bench/build/c/sparkfun-74hc4051_8-channel_mux_breakout",
+    "shared_nets": 0.077
+   },
+   "license_file": null,
+   "pdf": {
+    "producer": "jsPDF 0.0.0",
+    "creator": null,
+    "created": "D:20260701090433+05'30'",
+    "pages": 1
+   },
+   "source_version": "6.5.57",
+   "sheets": null,
+   "last_changed": {
+    "schematic_file": 1782877122,
+    "pdf_file": 1782877122
+   },
+   "text": {
+    "refs": 19,
+    "refs_printed": 1.0,
+    "refs_missing": [],
+    "refs_unprinted": [],
+    "refs_channel": [],
+    "refs_extra": [],
+    "names": 6,
+    "names_printed": 1.0
+   },
+   "evidence": "text",
+   "decision": "verified"
+  },
+  {
+   "name": "opn-opll-megamod-v0-4",
+   "generator": "easyeda",
+   "group": "denjhang",
+   "manifest": {
+    "name": "opn-opll-megamod-v0-4",
+    "schematic": null,
+    "pdf": "Schematic_OPN+OPLL MegaMod v0.4_2024-06-23.pdf",
+    "pcb": null,
+    "eagle": null,
+    "easyeda": "SCH_OPN+OPLL MegaMod v0.4_2024-06-23.json",
+    "pdf_url": null,
+    "zip_url": null,
+    "sha256": null,
+    "repo": "https://github.com/denjhang/OPN-OPLL-MegaMod-v0.4",
+    "commit": "a2af999966fd2618201b9101cf080810ca30a28c",
+    "license": "MIT",
+    "group": "denjhang",
+    "image": null,
+    "export": null,
+    "variant_of": null
+   },
+   "tier": "independent",
+   "reasons": [],
+   "notes": [],
+   "files": {
+    "pdf": "29b695a2febaf36722fe520d4536bc7add9f0111f446f48df1bdeb7903ba7bc5",
+    "truth": "f40d54c066d33b3440da675e467a5356dbb6f917a4eda7c0c4b0b79749265568",
+    "schematic_file": "git:277c9de9f4666e09c723773c2a14ce83ba7fde73",
+    "pdf_file": "git:aeb8f1f4d0bc18f42a30945c3df45b9b06a7eb63"
+   },
+   "fork_of": null,
+   "closest": {
+    "design": "bench/build/f/fedevel-cadence-tutorial",
+    "shared_nets": 0.01
+   },
+   "license_file": {
+    "path": "LICENSE",
+    "blob": "git:47b0183ab365ab254392315cbfbc8a8a967e6a71"
+   },
+   "pdf": {
+    "producer": "jsPDF 0.0.0",
+    "creator": null,
+    "created": "D:20240623191858+08'00'",
+    "pages": 6
+   },
+   "source_version": "6.5.37",
+   "sheets": null,
+   "last_changed": {
+    "schematic_file": 1719142023,
+    "pdf_file": 1719142023
+   },
+   "text": {
+    "refs": 113,
+    "refs_printed": 1.0,
+    "refs_missing": [],
+    "refs_unprinted": [],
+    "refs_channel": [],
+    "refs_extra": [
+     "LED0603"
+    ],
+    "names": 45,
+    "names_printed": 0.889
+   },
+   "evidence": "text",
+   "decision": "verified"
+  },
+  {
+   "name": "pandora-supplementary-material",
+   "generator": "altium",
+   "group": "pandora-auth-ros-pkg",
+   "manifest": {
+    "name": "pandora-supplementary-material",
+    "schematic": null,
+    "pdf": "hardware_team/pcb_designs/distribution_board/DB.pdf",
+    "pcb": "hardware_team/pcb_designs/distribution_board/DB.PcbDoc",
+    "eagle": null,
+    "easyeda": null,
+    "pdf_url": null,
+    "zip_url": null,
+    "sha256": null,
+    "repo": "https://github.com/pandora-auth-ros-pkg/pandora_supplementary_material",
+    "commit": "cd402cb8792856c840a4aef06395f9c0507a940c",
+    "license": "none",
+    "group": "pandora-auth-ros-pkg",
+    "image": null,
+    "export": null,
+    "variant_of": null
+   },
+   "tier": "independent",
+   "reasons": [],
+   "notes": [
+    "no licence granted: score locally, never redistribute",
+    "truth from the board, which can drift from the drawing",
+    "the PDF has no usable text layer"
+   ],
+   "files": {
+    "pdf": "117cd22afa37b6767e32b8fba5135bcdcc9acf5223f86cc708e2f844340692f4",
+    "truth": "cb76c874e999f63e4ef6f890d7e14c2864b1f50aa8b7b3bea920d90d052d7ff9",
+    "board": "cb76c874e999f63e4ef6f890d7e14c2864b1f50aa8b7b3bea920d90d052d7ff9",
+    "pdf_file": "git:706dfa32cf18a60e38ea56fb658c7e0a44764275",
+    "pcb_file": "git:9e551b27ecd0c72e74c4c8f6344469481b760063"
+   },
+   "fork_of": null,
+   "closest": {
+    "design": "bench/build/w/zynq-ruler",
+    "shared_nets": 0.0
+   },
+   "license_file": null,
+   "pdf": {
+    "producer": "Acrobat Distiller 10.1.9 (Windows)",
+    "creator": "PScript5.dll Version 5.2.2",
+    "created": "D:20140404092241+03'00'",
+    "pages": 1
+   },
+   "source_version": null,
+   "sheets": null,
+   "last_changed": {
+    "pdf_file": 1415016012,
+    "pcb_file": 1415016012
+   },
+   "evidence": "revision only",
+   "decision": "verified"
+  },
+  {
+   "name": "pivic-hardware",
+   "generator": "easyeda",
+   "group": "sodiumlb",
+   "manifest": {
+    "name": "pivic-hardware",
+    "schematic": null,
+    "pdf": "pcb/Rev_1.2/schematics_pivic-1.2.pdf",
+    "pcb": null,
+    "eagle": null,
+    "easyeda": "pcb/Rev_1.2/SCH_pivic-1.2.json",
+    "pdf_url": null,
+    "zip_url": null,
+    "sha256": null,
+    "repo": "https://github.com/sodiumlb/pivic-hardware",
+    "commit": "568d6383a0ccf39f8a863415aaa503cda7b43795",
+    "license": "BSD-3-Clause",
+    "group": "sodiumlb",
+    "image": null,
+    "export": null,
+    "variant_of": null
+   },
+   "tier": "independent",
+   "reasons": [],
+   "notes": [],
+   "files": {
+    "pdf": "6184d3e431d3b25fd8e766b4d980bea794a5c1b60eb60e922dd2043c975dd4d9",
+    "truth": "640ca0006aa7f6d5ea9491cd2a830f13a822f69d32087a27be6baba580663607",
+    "schematic_file": "git:455c8a55dfaffc1443e4a786a18deb612f0f1289",
+    "pdf_file": "git:c4846a061d129b6dbaf22c882c0f3536717ee03c"
+   },
+   "fork_of": null,
+   "closest": {
+    "design": "bench/build/w/switchpower",
+    "shared_nets": 0.008
+   },
+   "license_file": {
+    "path": "LICENSE",
+    "blob": "git:92e14c9dd330419c8a7d0779d08b3c5d865bfd28"
+   },
+   "pdf": {
+    "producer": "macOS Versjon 14.8.4 (bygg 23J319) Quartz PDFContext",
+    "creator": "Firefox",
+    "created": "D:20260222222539Z00'00'",
+    "pages": 3
+   },
+   "source_version": "6.5.54",
+   "sheets": null,
+   "last_changed": {
+    "schematic_file": 1781282874,
+    "pdf_file": 1781282874
+   },
+   "text": {
+    "refs": 82,
+    "refs_printed": 1.0,
+    "refs_missing": [],
+    "refs_unprinted": [],
+    "refs_channel": [],
+    "refs_extra": [],
+    "names": 87,
+    "names_printed": 1.0
+   },
+   "evidence": "text",
+   "decision": "verified"
+  },
+  {
+   "name": "power-doc",
+   "generator": "easyeda",
+   "group": "rstg00po54",
+   "manifest": {
+    "name": "power-doc",
+    "schematic": null,
+    "pdf": "01-STM32F030\u6570\u5b57\u7535\u6e90BUCK\u5b66\u4e60\u677fpcb+\u539f\u7406\u56fe+\u6e90\u7801/\u7acb\u521bEDA\u6587\u4ef6(\u6539\u8fdb\u7248)/Schematic_STM32F0_BUCK_2021-07-07.pdf",
+    "pcb": null,
+    "eagle": null,
+    "easyeda": "01-STM32F030\u6570\u5b57\u7535\u6e90BUCK\u5b66\u4e60\u677fpcb+\u539f\u7406\u56fe+\u6e90\u7801/\u7acb\u521bEDA\u6587\u4ef6(\u6539\u8fdb\u7248)/STM32F0_BUCK_2021-07-07.json",
+    "pdf_url": null,
+    "zip_url": null,
+    "sha256": null,
+    "repo": "https://github.com/rstg00po54/power-doc",
+    "commit": "b6aa751846776182cc83e102d444b8686f1def75",
+    "license": "none",
+    "group": "rstg00po54",
+    "image": null,
+    "export": null,
+    "variant_of": null
+   },
+   "tier": "independent",
+   "reasons": [],
+   "notes": [
+    "no licence granted: score locally, never redistribute"
+   ],
+   "files": {
+    "pdf": "00fbe7cbaefff47eda3134bbc63c7ab4113f7e9b67ac6a8d0cc568504da0516b",
+    "truth": "14f3c1efc84181afef33c7006b3ffee6c7d64e0812321ebf44c158f629339bb3",
+    "schematic_file": "git:9b4166378fdf3abd530a0cb65ba073bc343d5039",
+    "pdf_file": "git:915d89947a2302d73263065dc46cc999ca804027"
+   },
+   "fork_of": null,
+   "closest": {
+    "design": "bench/build/a/demo-sonde-xilinx",
+    "shared_nets": 0.013
+   },
+   "license_file": null,
+   "pdf": {
+    "producer": "jsPDF 0.0.0",
+    "creator": null,
+    "created": "D:20210707103141+08'00'",
+    "pages": 1
+   },
+   "source_version": "6.4.19.4",
+   "sheets": null,
+   "last_changed": {
+    "schematic_file": 1773309586,
+    "pdf_file": 1773309586
+   },
+   "text": {
+    "refs": 89,
+    "refs_printed": 1.0,
+    "refs_missing": [],
+    "refs_unprinted": [],
+    "refs_channel": [],
+    "refs_extra": [],
+    "names": 33,
+    "names_printed": 1.0
+   },
+   "evidence": "text",
+   "decision": "verified"
+  },
+  {
+   "name": "pu-18",
+   "generator": "kicad",
+   "group": "xyzz",
+   "manifest": {
+    "name": "pu-18",
+    "schematic": "pu-18.kicad_sch",
+    "pdf": null,
+    "pcb": null,
+    "eagle": null,
+    "easyeda": null,
+    "pdf_url": null,
+    "zip_url": null,
+    "sha256": null,
+    "repo": "https://github.com/xyzz/pu-18",
+    "commit": "9694a7e6dd40d095aa9949a1b9ff710adae42592",
+    "license": "CC0-1.0",
+    "group": "xyzz",
+    "image": null,
+    "export": null,
+    "variant_of": null
+   },
+   "tier": "independent",
+   "reasons": [],
+   "notes": [],
+   "files": {
+    "pdf": "1dc68a04898621b25c4bb3566a69e02148edb1770fccd6a1ba86866a120a7f29",
+    "truth": "3d3d9b66acdc3f474bb3822535061f1c9460f2c9ed8eb9cb5877725e05d257a4",
+    "schematic_file": "git:abe2202e61501571ce4f58ffc72ef372cf32d062"
+   },
+   "fork_of": null,
+   "closest": {
+    "design": "bench/build/w/zynq-ruler",
+    "shared_nets": 0.0
+   },
+   "license_file": {
+    "path": "LICENSE.txt",
+    "blob": "git:0e259d42c996742e9e3cba14c677129b2c1b6311"
+   },
+   "pdf": {
+    "producer": "KiCad PDF",
+    "creator": "Eeschema-PDF",
+    "created": "D:2026:12:23:21:52:22",
+    "pages": 1
+   },
+   "source_version": "10.0",
+   "sheets": null,
+   "export": {
+    "image": "schem2net-kicad:10.0.6",
+    "image_id": "sha256:6999f399534abd22d2d3cd196cd2aa07a48e22e73053bde338fd16b835653e74",
+    "options": [
+     "--exclude-pdf-property-popups",
+     "--exclude-pdf-hierarchical-links"
+    ]
+   },
+   "evidence": "export",
+   "decision": "verified"
+  },
+  {
+   "name": "rc2014ss",
+   "generator": "eagle",
+   "group": "inaciose",
+   "manifest": {
+    "name": "rc2014ss",
+    "schematic": null,
+    "pdf": "rcrom28c16/rc28c16rom_sch.pdf",
+    "pcb": null,
+    "eagle": "rcrom28c16/eagle/rc28c16rom.sch",
+    "easyeda": null,
+    "pdf_url": null,
+    "zip_url": null,
+    "sha256": null,
+    "repo": "https://github.com/inaciose/rc2014ss",
+    "commit": "4bea3bf77103ddff61913b81c250f01f15741c28",
+    "license": "none",
+    "group": "inaciose",
+    "image": null,
+    "export": null,
+    "variant_of": null
+   },
+   "tier": "independent",
+   "reasons": [],
+   "notes": [
+    "no licence granted: score locally, never redistribute"
+   ],
+   "files": {
+    "pdf": "422dc44279b199b6e0562fa8bbcb542ee940ca3a65948cffc4037035b1c7d675",
+    "truth": "fc4346870e11be5f3ba78eb9faf48e1ff0a6bcdbff582e200f935a7931b29863",
+    "schematic_file": "git:fae6eaefdc91ecd4db63c8963ef51c2b93a18d47",
+    "pdf_file": "git:8c6406ca4b9e3d7951131955e6bbd52c6c3577cf"
+   },
+   "fork_of": null,
+   "closest": {
+    "design": "bench/build/w/pcb",
+    "shared_nets": 0.003
+   },
+   "license_file": null,
+   "pdf": {
+    "producer": "Qt 5.9.4",
+    "creator": "EAGLE Version 9.6.2 Copyright (c) 1988-2020 Autodesk, Inc.",
+    "created": "D:20240406000601+01'00'",
+    "pages": 1
+   },
+   "source_version": "9.6.2",
+   "sheets": 1,
+   "last_changed": {
+    "schematic_file": 1712360202,
+    "pdf_file": 1712360202
+   },
+   "text": {
+    "refs": 5,
+    "refs_printed": 1.0,
+    "refs_missing": [],
+    "refs_unprinted": [],
+    "refs_channel": [],
+    "refs_extra": [],
+    "names": 39,
+    "names_printed": 1.0
+   },
+   "evidence": "text",
+   "decision": "verified"
+  },
+  {
+   "name": "re2-2xym3812",
+   "generator": "easyeda",
+   "group": "denjhang",
+   "manifest": {
+    "name": "re2-2xym3812",
+    "schematic": null,
+    "pdf": "v0.12/Schematic_RE2-2xYM3812-v0.1_2024-10-29.pdf",
+    "pcb": null,
+    "eagle": null,
+    "easyeda": "v0.12/SCH_RE2-2xYM3812-v0.1_2024-10-29.json",
+    "pdf_url": null,
+    "zip_url": null,
+    "sha256": null,
+    "repo": "https://github.com/denjhang/RE2-2xYM3812",
+    "commit": "2af0c4c5062e7652671334206121023c00902b04",
+    "license": "MIT",
+    "group": "denjhang",
+    "image": null,
+    "export": null,
+    "variant_of": null
+   },
+   "tier": "independent",
+   "reasons": [],
+   "notes": [],
+   "files": {
+    "pdf": "5c50811b1eb5a7aaab0b9abc657697a4c6fd15ce594f4b52228d80b17742e9f2",
+    "truth": "574b7c91580cf6a08d9809e5739fbf405ad9394b0f6a6bec7391c7056a3051fa",
+    "schematic_file": "git:a30757ed641591dd30a04470b2303b332a561eaf",
+    "pdf_file": "git:d69977b5254e5ad782747203183a431d67014a29"
+   },
+   "fork_of": null,
+   "closest": {
+    "design": "bench/build/w/thetrail-pcbbadge",
+    "shared_nets": 0.022
+   },
+   "license_file": {
+    "path": "LICENSE",
+    "blob": "git:6ae8ca9ebe5773e47cdb26eb42c6a2e2c3f98a69"
+   },
+   "pdf": {
+    "producer": "jsPDF 0.0.0",
+    "creator": null,
+    "created": "D:20241029012649+08'00'",
+    "pages": 3
+   },
+   "source_version": "6.5.46",
+   "sheets": null,
+   "last_changed": {
+    "schematic_file": 1749660165,
+    "pdf_file": 1749660165
+   },
+   "text": {
+    "refs": 29,
+    "refs_printed": 1.0,
+    "refs_missing": [],
+    "refs_unprinted": [],
+    "refs_channel": [],
+    "refs_extra": [
+     "LED0603"
+    ],
+    "names": 30,
+    "names_printed": 0.8
+   },
+   "evidence": "text",
+   "decision": "verified"
+  },
+  {
+   "name": "rj45-led-breakout",
+   "generator": "eagle",
+   "group": "nslogan",
+   "manifest": {
+    "name": "rj45-led-breakout",
+    "schematic": null,
+    "pdf": "release/1.0/RJ45-LED-Breakout-schematic_1.0.pdf",
+    "pcb": null,
+    "eagle": "release/1.0/RJ45-LED-Breakout_1.0.sch",
+    "easyeda": null,
+    "pdf_url": null,
+    "zip_url": null,
+    "sha256": null,
+    "repo": "https://github.com/nslogan/RJ45-LED-Breakout",
+    "commit": "89add08eb32679f4fc8e9ad9cd04c8336e48b5f7",
+    "license": "MIT",
+    "group": "nslogan",
+    "image": null,
+    "export": null,
+    "variant_of": null
+   },
+   "tier": "independent",
+   "reasons": [],
+   "notes": [
+    "the PDF has no usable text layer"
+   ],
+   "files": {
+    "pdf": "b7093d96b13a487a16b61d0b34a9a991dbf4b1935c8d16b09da20312ba8d6868",
+    "truth": "c0031cefd93a2d7c9af8983e888b9cbc9a9b682453ece87dbef5ddd813de42df",
+    "schematic_file": "git:5591c24a37961d243b02e13c9154c89ae3d6b1fa",
+    "pdf_file": "git:acd73aef7537955ff9e03218131aaf0c686311d2"
+   },
+   "fork_of": null,
+   "closest": {
+    "design": "bench/build/w/external-cc1101-pcb",
+    "shared_nets": 0.045
+   },
+   "license_file": {
+    "path": "LICENSE",
+    "blob": "git:fa3216e82e9e7e9dbf6ba39f1505d4f30411a749"
+   },
+   "pdf": {
+    "producer": "Qt 4.8.2 (C) 2011 Nokia Corporation and/or its subsidiary(-ies)",
+    "creator": "EAGLE Version 6.3.0 Copyright (c) 1988-2012 CadSoft",
+    "created": "D:20140808014948",
+    "pages": 1
+   },
+   "source_version": "6.3",
+   "sheets": 1,
+   "last_changed": {
+    "schematic_file": 1407464001,
+    "pdf_file": 1407464001
+   },
+   "evidence": "revision only",
+   "decision": "verified"
+  },
+  {
+   "name": "roro",
+   "generator": "altium",
+   "group": "irec-duster",
+   "manifest": {
+    "name": "roro",
+    "schematic": null,
+    "pdf": "Avionics_RORO/Datasheet/stm32373C-eval_sch/MB988_rev_B/MB988.pdf",
+    "pcb": "Avionics_RORO/Datasheet/stm32373C-eval_sch/MB988_rev_B/MB988.PcbDoc",
+    "eagle": null,
+    "easyeda": null,
+    "pdf_url": null,
+    "zip_url": null,
+    "sha256": null,
+    "repo": "https://github.com/irec-duster/RORO",
+    "commit": "54401c0ea9d75ac08b93c64291a59252e0478939",
+    "license": "none",
+    "group": "irec-duster",
+    "image": null,
+    "export": null,
+    "variant_of": null
+   },
+   "tier": "independent",
+   "reasons": [],
+   "notes": [
+    "no licence granted: score locally, never redistribute",
+    "truth from the board, which can drift from the drawing"
+   ],
+   "files": {
+    "pdf": "da603c00bdd9ac6f98b5d2aeca8a7ae9e52b824a48391648493306140405ab0f",
+    "truth": "0ad3a58429586de17607824a9fd3461d18895be6a19fb5ebb5deedb9b9cff341",
+    "board": "0ad3a58429586de17607824a9fd3461d18895be6a19fb5ebb5deedb9b9cff341",
+    "pdf_file": "git:3e827b5e10f55e3a3d647ec05f3f5e16dc9fd991",
+    "pcb_file": "git:601f16ef13b4f45d056cd349c1442e05d2bea67d"
+   },
+   "fork_of": null,
+   "closest": {
+    "design": "bench/build/w/pet-sk-ieee-edge-connector-adapter",
+    "shared_nets": 0.018
+   },
+   "license_file": null,
+   "pdf": {
+    "producer": "llPDFLib 3.x",
+    "creator": "llPDFLib program",
+    "created": "D:20120809123438",
+    "pages": 15
+   },
+   "source_version": null,
+   "sheets": null,
+   "last_changed": {
+    "pdf_file": 1491763883,
+    "pcb_file": 1491763883
+   },
+   "text": {
+    "refs": 545,
+    "refs_printed": 0.982,
+    "refs_missing": [
+     "C129",
+     "MP2",
+     "MP3",
+     "R117",
+     "R129",
+     "R236",
+     "R71",
+     "R81",
+     "R96",
+     "U21"
+    ],
+    "refs_unprinted": [],
+    "refs_channel": [],
+    "refs_extra": [
+     "R3601",
+     "R3701",
+     "SW2"
+    ],
+    "names": 138,
+    "names_printed": 0.913
+   },
+   "evidence": "text",
+   "decision": "verified"
+  },
+  {
+   "name": "rpi-cm5io-mini-itx",
+   "generator": "kicad",
+   "group": "sanctuary-systems-com",
+   "manifest": {
+    "name": "rpi-cm5io-mini-itx",
+    "schematic": "CM5IO.kicad_sch",
+    "pdf": null,
+    "pcb": null,
+    "eagle": null,
+    "easyeda": null,
+    "pdf_url": null,
+    "zip_url": null,
+    "sha256": null,
+    "repo": "https://github.com/sanctuary-systems-com/rpi-cm5io-mini-itx",
+    "commit": "5edf50af1ab07099f74da347a96993baa5d759bc",
+    "license": "CERN-OHL-P-2.0",
+    "group": "sanctuary-systems-com",
+    "image": null,
+    "export": null,
+    "variant_of": null
+   },
+   "tier": "independent",
+   "reasons": [],
+   "notes": [],
+   "files": {
+    "pdf": "d70694f4c92c8d49321d36f6e5e0f55cf7f7eaf54d6d27fd8ed413918423fc73",
+    "truth": "8b532642454f173dba3fb22248b7463a4fd02bbf29f0a3785876384c89efa969",
+    "schematic_file": "git:9f26345059462c24611154dab9c97d76a611cfa4"
+   },
+   "fork_of": null,
+   "closest": {
+    "design": "bench/build/w/zynq-ruler",
+    "shared_nets": 0.0
+   },
+   "license_file": {
+    "path": "LICENSE",
+    "blob": "git:4fe041e077a8179e50d8d068fb5803cf1f80abba"
+   },
+   "pdf": {
+    "producer": "KiCad PDF",
+    "creator": "Eeschema-PDF",
+    "created": "D:2026:12:23:21:52:08",
+    "pages": 4
+   },
+   "source_version": "10.0",
+   "sheets": null,
+   "export": {
+    "image": "schem2net-kicad:10.0.6",
+    "image_id": "sha256:6999f399534abd22d2d3cd196cd2aa07a48e22e73053bde338fd16b835653e74",
+    "options": [
+     "--exclude-pdf-property-popups",
+     "--exclude-pdf-hierarchical-links"
+    ]
+   },
+   "evidence": "export",
+   "decision": "verified"
+  },
+  {
+   "name": "simple-add-ons-sao",
+   "generator": "eagle",
+   "group": "davedarko",
+   "manifest": {
+    "name": "simple-add-ons-sao",
+    "schematic": null,
+    "pdf": "Knight Rider Badge/REV1/kitt.pdf",
+    "pcb": null,
+    "eagle": "Knight Rider Badge/REV1/kitt.sch",
+    "easyeda": null,
+    "pdf_url": null,
+    "zip_url": null,
+    "sha256": null,
+    "repo": "https://github.com/davedarko/Simple-Add-ons-SAO",
+    "commit": "1a08593857dca3a028e5f9d6e7733d015bf88e4d",
+    "license": "none",
+    "group": "davedarko",
+    "image": null,
+    "export": null,
+    "variant_of": null
+   },
+   "tier": "independent",
+   "reasons": [],
+   "notes": [
+    "no licence granted: score locally, never redistribute",
+    "the PDF has no usable text layer"
+   ],
+   "files": {
+    "pdf": "cf96601e1bc30abefc08659007cf5fc24d897d66b99037c522cf5a85fb5a9b7a",
+    "truth": "c02c762998a604b7b528fd56c28d5a3ee39b1087d392862e544f0e912e08294c",
+    "schematic_file": "git:c3bdad27d52195bc36920896dcd705d77c017a47",
+    "pdf_file": "git:ead4092896edda8e5314390df69ce79846957016"
+   },
+   "fork_of": null,
+   "closest": {
+    "design": "bench/build/w/zynq-ruler",
+    "shared_nets": 0.0
+   },
+   "license_file": null,
+   "pdf": {
+    "producer": "Qt 5.5.1",
+    "creator": "EAGLE Version 7.6.0 Copyright (c) 1988-2016 CadSoft",
+    "created": "D:20171118204204",
+    "pages": 1
+   },
+   "source_version": "7.6.0",
+   "sheets": 1,
+   "last_changed": {
+    "schematic_file": 1700071946,
+    "pdf_file": 1700071946
+   },
+   "evidence": "revision only",
+   "decision": "verified"
+  },
+  {
+   "name": "smart-energy-monitoring-system",
+   "generator": "altium",
+   "group": "kiefer-chill",
+   "manifest": {
+    "name": "smart-energy-monitoring-system",
+    "schematic": null,
+    "pdf": "PCB/EE209_Team30_SMT/EE209_Prototype/EE209_Schematic.pdf",
+    "pcb": "PCB/EE209_Team30_SMT/EE209_Prototype/EE209_PCB.PcbDoc",
+    "eagle": null,
+    "easyeda": null,
+    "pdf_url": null,
+    "zip_url": null,
+    "sha256": null,
+    "repo": "https://github.com/Kiefer-chill/smart-energy-monitoring-system",
+    "commit": "d57dd06da677b259ce7f65e4e0a9f2e0d2950ff6",
+    "license": "none",
+    "group": "kiefer-chill",
+    "image": null,
+    "export": null,
+    "variant_of": null
+   },
+   "tier": "independent",
+   "reasons": [],
+   "notes": [
+    "no licence granted: score locally, never redistribute",
+    "the PDF carries its netlist: read it drawing-only"
+   ],
+   "files": {
+    "pdf": "90642be6030c464dde8b902f18693b29cb6a1e40adbca68daedcd737f7c15bc3",
+    "truth": "f30ec40aca9f55bedd582c4d0896051ab9b5e1f0b055b1b6a096318779324172",
+    "board": "974877009667cc1eab6e1b8100f83f9efc5d5d2d7bf275d328d0a218a9b54446",
+    "pdf_file": "git:b577edbd34ea78843dfbe92e66a307cca38c4b0f",
+    "pcb_file": "git:46e9a0f349e23afc3d83c0dbd2e8b830d1fdf7f4"
+   },
+   "fork_of": null,
+   "closest": {
+    "design": "bench/build/w/zynq-ruler",
+    "shared_nets": 0.0
+   },
+   "license_file": null,
+   "pdf": {
+    "producer": "llPDFLib 3.x",
+    "creator": "Altium Designer",
+    "created": "D:20250913000000",
+    "pages": 1
+   },
+   "source_version": null,
+   "sheets": null,
+   "board_agreement": 0.722,
+   "last_changed": {
+    "pdf_file": 1786024379,
+    "pcb_file": 1786024379
+   },
+   "text": {
+    "refs": 59,
+    "refs_printed": 1.0,
+    "refs_missing": [],
+    "refs_unprinted": [],
+    "refs_channel": [],
+    "refs_extra": [],
+    "names": 34,
+    "names_printed": 1.0
+   },
+   "evidence": "carried netlist",
+   "decision": "verified"
+  },
+  {
+   "name": "smart-eyes-home-security-protection-inte",
+   "generator": "easyeda",
+   "group": "noun-code",
+   "manifest": {
+    "name": "smart-eyes-home-security-protection-inte",
+    "schematic": null,
+    "pdf": "\u539f\u7406\u56fe/Schematic_F4-\u53a8\u623f\u706b\u707e\u76d1\u6d4b\u70df\u96fe\u62a5\u8b66\u7cfb\u7edf.pdf",
+    "pcb": null,
+    "eagle": null,
+    "easyeda": "\u539f\u7406\u56fe/\u7acb\u521bEDA-SCH_F4-\u53a8\u623f\u706b\u707e\u76d1\u6d4b\u70df\u96fe\u62a5\u8b66\u7cfb\u7edf.json",
+    "pdf_url": null,
+    "zip_url": null,
+    "sha256": null,
+    "repo": "https://github.com/NOUN-code/Smart-Eyes-Home-Security-Protection-Intelligent-Police-System",
+    "commit": "d0e78e9b07dafdb22345ef97b4e466a6abb937e1",
+    "license": "none",
+    "group": "noun-code",
+    "image": null,
+    "export": null,
+    "variant_of": null
+   },
+   "tier": "independent",
+   "reasons": [],
+   "notes": [
+    "no licence granted: score locally, never redistribute",
+    "4 parts the source does not print"
+   ],
+   "files": {
+    "pdf": "3ac4d2703b1d6e4991d90bd6e1a557ace56afea79d40decd41713906326fdf69",
+    "truth": "ad183abc4de152f2f90c580801f64b28bd2db563153ac1c5c096af379a6aaeab",
+    "schematic_file": "git:94515eee2a91f92342774107ef43f019feec11b0",
+    "pdf_file": "git:34579d0ecc9d120c10dacec5ad88fafacc15d729"
+   },
+   "fork_of": null,
+   "closest": {
+    "design": "bench/build/e/cyborg-sch-cyborg",
+    "shared_nets": 0.005
+   },
+   "license_file": null,
+   "pdf": {
+    "producer": "jsPDF 0.0.0",
+    "creator": null,
+    "created": "D:20250414220211+08'00'",
+    "pages": 1
+   },
+   "source_version": "6.5.46",
+   "sheets": null,
+   "last_changed": {
+    "schematic_file": 1748596277,
+    "pdf_file": 1748596277
+   },
+   "text": {
+    "refs": 23,
+    "refs_printed": 0.783,
+    "refs_missing": [
+     "0"
+    ],
+    "refs_unprinted": [
+     "MK1",
+     "U1",
+     "U2",
+     "U4"
+    ],
+    "refs_channel": [],
+    "refs_extra": [],
+    "names": 19,
+    "names_printed": 1.0
+   },
+   "evidence": "text",
+   "decision": "verified"
+  },
+  {
+   "name": "sp26-safeusecabinet1",
+   "generator": "easyeda",
+   "group": "nstrachen",
+   "manifest": {
+    "name": "sp26-safeusecabinet1",
+    "schematic": null,
+    "pdf": "SP26_Knockoffvendingmachine_Schematic_NathanDimino.pdf",
+    "pcb": null,
+    "eagle": null,
+    "easyeda": "SP26_Knockoffvendingmachine_PCBjson_NathanDimino.json",
+    "pdf_url": null,
+    "zip_url": null,
+    "sha256": null,
+    "repo": "https://github.com/NStrachen/SP26_SafeUseCabinet1",
+    "commit": "3fa16a8a528392303be5eca0248f11198aa3cd84",
+    "license": "none",
+    "group": "nstrachen",
+    "image": null,
+    "export": null,
+    "variant_of": null
+   },
+   "tier": "independent",
+   "reasons": [],
+   "notes": [
+    "no licence granted: score locally, never redistribute"
+   ],
+   "files": {
+    "pdf": "150bdd47c6f74c2603d71254af8a02e091a706a1c236796f6dc3ccea54da3a0c",
+    "truth": "a1edfd797d8f8dcdd47713485a6d1d97680fb2ad0a6d03c014413934d9ea2bcd",
+    "schematic_file": "git:b48e52efb6d7e75adb2ba62f2e67671be6438a0d",
+    "pdf_file": "git:82f27af19f3e59fde168528c862609d3222fc455"
+   },
+   "fork_of": null,
+   "closest": {
+    "design": "bench/build/w/zynq-ruler",
+    "shared_nets": 0.0
+   },
+   "license_file": null,
+   "pdf": {
+    "producer": "jsPDF 0.0.0",
+    "creator": null,
+    "created": "D:20260504143620-05'00'",
+    "pages": 1
+   },
+   "source_version": "6.5.54",
+   "sheets": null,
+   "last_changed": {
+    "schematic_file": 1777923743,
+    "pdf_file": 1777923743
+   },
+   "text": {
+    "refs": 22,
+    "refs_printed": 1.0,
+    "refs_missing": [],
+    "refs_unprinted": [],
+    "refs_channel": [],
+    "refs_extra": [],
+    "names": 25,
+    "names_printed": 1.0
+   },
+   "evidence": "text",
+   "decision": "verified"
+  },
+  {
+   "name": "stm32-cmsisdap-daplink",
+   "generator": "eagle",
+   "group": "lanmanck",
+   "manifest": {
+    "name": "stm32-cmsisdap-daplink",
+    "schematic": null,
+    "pdf": "HW_STM32/CMSIS-DAP-X893/CMSIS-DAP.V1.pdf",
+    "pcb": null,
+    "eagle": "HW_STM32/CMSIS-DAP-X893/CMSIS-DAP.V1.sch",
+    "easyeda": null,
+    "pdf_url": null,
+    "zip_url": null,
+    "sha256": null,
+    "repo": "https://github.com/lanmanck/stm32-cmsisdap-daplink",
+    "commit": "db3ae4f38045121e7ff4957bcc2a74e9b8e749d6",
+    "license": "none",
+    "group": "lanmanck",
+    "image": null,
+    "export": null,
+    "variant_of": null
+   },
+   "tier": "independent",
+   "reasons": [
+    "provenance: the same design as bench/build/w/x893-dap-usb-fixed (100% of nets)"
+   ],
+   "notes": [
+    "no licence granted: score locally, never redistribute",
+    "the PDF has no usable text layer"
+   ],
+   "files": {
+    "pdf": "702788ac2c988ec62523be18fb01b7aa5a485921332074e76b4bc9bd0d2fa173",
+    "truth": "95c713adc918cad9bc08ac560c7aef626c8a4fd13e07c6771106d7c5eb1e3ea0",
+    "schematic_file": "git:f6a10d99f1077781459918155344ccbd3c895faa",
+    "pdf_file": "git:5a2b61818c6e0ee2fa11fa81a830e38b88cdd012"
+   },
+   "fork_of": null,
+   "closest": {
+    "design": "bench/build/w/x893-dap-usb-fixed",
+    "shared_nets": 1.0
+   },
+   "license_file": null,
+   "pdf": {
+    "producer": "Qt 4.8.3 (C) 2011 Nokia Corporation and/or its subsidiary(-ies)",
+    "creator": "EAGLE Version 6.4.0 Copyright (c) 1988-2013 CadSoft",
+    "created": "D:20140425061458",
+    "pages": 1
+   },
+   "source_version": "6.4",
+   "sheets": 1,
+   "last_changed": {
+    "schematic_file": 1370452596,
+    "pdf_file": 1398406659
+   },
+   "evidence": "revision only",
+   "decision": "quarantine"
+  },
+  {
+   "name": "sweep",
+   "generator": "kicad",
+   "group": "waffle87",
+   "manifest": {
+    "name": "sweep",
+    "schematic": "sweep.kicad_sch",
+    "pdf": null,
+    "pcb": null,
+    "eagle": null,
+    "easyeda": null,
+    "pdf_url": null,
+    "zip_url": null,
+    "sha256": null,
+    "repo": "https://github.com/waffle87/sweep",
+    "commit": "62c8d073c93947a84e81b1c8b9742dee068c6c29",
+    "license": "SHL-2.1",
+    "group": "waffle87",
+    "image": null,
+    "export": null,
+    "variant_of": null
+   },
+   "tier": "independent",
+   "reasons": [],
+   "notes": [],
+   "files": {
+    "pdf": "54e0e216ec7f66c4e654acde66dda44f7760c444d857e17498b0b4d73456e3ae",
+    "truth": "474923f7495bdc5fe65660c8ea3c16298470b4e1b176b90965c44851b1087fa1",
+    "schematic_file": "git:d0a49edb4328d5c3ca29d18f5828df1b385236fe"
+   },
+   "fork_of": null,
+   "closest": {
+    "design": "bench/build/w/udb-c-ezm",
+    "shared_nets": 0.013
+   },
+   "license_file": {
+    "path": "LICENSE",
+    "blob": "git:e8925aabb4cfaa92b00bccf214965e92d15e34b2"
+   },
+   "pdf": {
+    "producer": "KiCad PDF",
+    "creator": "Eeschema-PDF",
+    "created": "D:2026:12:23:21:49:51",
+    "pages": 1
+   },
+   "source_version": "9.0",
+   "sheets": null,
+   "export": {
+    "image": "schem2net-kicad:10.0.6",
+    "image_id": "sha256:6999f399534abd22d2d3cd196cd2aa07a48e22e73053bde338fd16b835653e74",
+    "options": [
+     "--exclude-pdf-property-popups",
+     "--exclude-pdf-hierarchical-links"
+    ]
+   },
+   "evidence": "export",
+   "decision": "verified"
+  },
+  {
+   "name": "td-io",
+   "generator": "kicad",
+   "group": "tdaede",
+   "manifest": {
+    "name": "td-io",
+    "schematic": "td-io.kicad_sch",
+    "pdf": null,
+    "pcb": null,
+    "eagle": null,
+    "easyeda": null,
+    "pdf_url": null,
+    "zip_url": null,
+    "sha256": null,
+    "repo": "https://github.com/tdaede/td-io",
+    "commit": "21c27c8e1c20fae18f4a417162bf9e71cc75e223",
+    "license": "CERN-OHL-W-2.0",
+    "group": "tdaede",
+    "image": null,
+    "export": null,
+    "variant_of": null
+   },
+   "tier": "independent",
+   "reasons": [],
+   "notes": [],
+   "files": {
+    "pdf": "313d2611950f82534c851dcb1b20fda3d080af97b6b16891ceb23fded23576a7",
+    "truth": "330dec81a9b0b5ac9264e2aeda074d9955a025cf5c91918e38529ee278e35269",
+    "schematic_file": "git:5f758193c0e1d59952d6c9542425c3103686b4eb"
+   },
+   "fork_of": null,
+   "closest": {
+    "design": "bench/build/w/zynq-ruler",
+    "shared_nets": 0.0
+   },
+   "license_file": {
+    "path": "LICENSE",
+    "blob": "git:70e63af4cf59ec09b52dccc01785a81b8f8739e1"
+   },
+   "pdf": {
+    "producer": "KiCad PDF",
+    "creator": "Eeschema-PDF",
+    "created": "D:2026:12:23:21:46:21",
+    "pages": 2
+   },
+   "source_version": "20211123",
+   "sheets": null,
+   "export": {
+    "image": "schem2net-kicad:10.0.6",
+    "image_id": "sha256:6999f399534abd22d2d3cd196cd2aa07a48e22e73053bde338fd16b835653e74",
+    "options": [
+     "--exclude-pdf-property-popups",
+     "--exclude-pdf-hierarchical-links"
+    ]
+   },
+   "evidence": "export",
+   "decision": "verified"
+  },
+  {
+   "name": "tenax",
+   "generator": "kicad",
+   "group": "heyitscassio",
+   "manifest": {
+    "name": "tenax",
+    "schematic": "tenax.kicad_sch",
+    "pdf": null,
+    "pcb": null,
+    "eagle": null,
+    "easyeda": null,
+    "pdf_url": null,
+    "zip_url": null,
+    "sha256": null,
+    "repo": "https://github.com/heyitscassio/tenax",
+    "commit": "a5e65bd6b6f40283ef141c725c3b435bf293f474",
+    "license": "CERN-OHL-P-2.0",
+    "group": "heyitscassio",
+    "image": null,
+    "export": null,
+    "variant_of": null
+   },
+   "tier": "independent",
+   "reasons": [],
+   "notes": [],
+   "files": {
+    "pdf": "dcf5de1e0633d7abe8d053f7621ede8e664872573a9236a0883b26c512a0d9c7",
+    "truth": "e6dab6c2c5ede9de11b522eb6144f2cd779e7dbc0cdbabb4f8605632f47ed077",
+    "schematic_file": "git:1c7b6610a947df53bfa35db110395edf60d4ecc0"
+   },
+   "fork_of": null,
+   "closest": {
+    "design": "bench/build/w/zynq-ruler",
+    "shared_nets": 0.0
+   },
+   "license_file": {
+    "path": "LICENSE",
+    "blob": "git:87339f25ecde9aa5f8f779b7504227e0a8a6bdae"
+   },
+   "pdf": {
+    "producer": "KiCad PDF",
+    "creator": "Eeschema-PDF",
+    "created": "D:2026:12:23:21:46:34",
+    "pages": 1
+   },
+   "source_version": "20211123",
+   "sheets": null,
+   "export": {
+    "image": "schem2net-kicad:10.0.6",
+    "image_id": "sha256:6999f399534abd22d2d3cd196cd2aa07a48e22e73053bde338fd16b835653e74",
+    "options": [
+     "--exclude-pdf-property-popups",
+     "--exclude-pdf-hierarchical-links"
+    ]
+   },
+   "evidence": "export",
+   "decision": "verified"
+  },
+  {
+   "name": "til",
+   "generator": "easyeda",
+   "group": "yangyubin12",
+   "manifest": {
+    "name": "til",
+    "schematic": null,
+    "pdf": "EasyEDA/0516_binaryalarm/Schematic_0516_binaryalarm_2023-05-16.pdf",
+    "pcb": null,
+    "eagle": null,
+    "easyeda": "EasyEDA/0516_binaryalarm/SCH_0516_binaryalarm_2023-05-16.json",
+    "pdf_url": null,
+    "zip_url": null,
+    "sha256": null,
+    "repo": "https://github.com/YangYubin12/TIL",
+    "commit": "deb3544bb21b62585da2dd9fd443a474e5ef6cd3",
+    "license": "none",
+    "group": "yangyubin12",
+    "image": null,
+    "export": null,
+    "variant_of": null
+   },
+   "tier": "independent",
+   "reasons": [],
+   "notes": [
+    "no licence granted: score locally, never redistribute"
+   ],
+   "files": {
+    "pdf": "696d76a16b641d161f6cfed6530ce2dd6fc47c369ec9f9f4ad3007a6b53c4b8e",
+    "truth": "e5465eed9f114ba7dabce7ea1eedee214e1a49aeaa71187fe2aaabebec6b2a93",
+    "schematic_file": "git:5d7c02c14cb08832eca829a2cd8ceda1f72094f1",
+    "pdf_file": "git:bd25ba71200487a681a746fa867dd28a007ae06d"
+   },
+   "fork_of": null,
+   "closest": {
+    "design": "bench/build/a/demo-pic-programmer",
+    "shared_nets": 0.017
+   },
+   "license_file": null,
+   "pdf": {
+    "producer": "jsPDF 0.0.0",
+    "creator": null,
+    "created": "D:20230516180843+09'00'",
+    "pages": 1
+   },
+   "source_version": "6.5.23",
+   "sheets": null,
+   "last_changed": {
+    "schematic_file": 1684231385,
+    "pdf_file": 1684231385
+   },
+   "text": {
+    "refs": 30,
+    "refs_printed": 1.0,
+    "refs_missing": [],
+    "refs_unprinted": [],
+    "refs_channel": [],
+    "refs_extra": [],
+    "names": 2,
+    "names_printed": 1.0
+   },
+   "evidence": "text",
+   "decision": "verified"
+  },
+  {
+   "name": "tp3",
+   "generator": "altium",
+   "group": "grupo-tc-volcan",
+   "manifest": {
+    "name": "tp3",
+    "schematic": null,
+    "pdf": "EJ5/Altium/3_band_EQ/3_band_EQ.pdf",
+    "pcb": "EJ5/Altium/3_band_EQ/PCB1.PcbDoc",
+    "eagle": null,
+    "easyeda": null,
+    "pdf_url": null,
+    "zip_url": null,
+    "sha256": null,
+    "repo": "https://github.com/grupo-tc-volcan/TP3",
+    "commit": "6e1c8b638ca23ab6f8ea98ca1e6f5e1ef0c91eff",
+    "license": "none",
+    "group": "grupo-tc-volcan",
+    "image": null,
+    "export": null,
+    "variant_of": null
+   },
+   "tier": "independent",
+   "reasons": [],
+   "notes": [
+    "no licence granted: score locally, never redistribute",
+    "the PDF carries its netlist: read it drawing-only"
+   ],
+   "files": {
+    "pdf": "e2f13e2c59e5cefc8a1ca90195f1e2821dfacaf7346fe81cf14290007a3aed26",
+    "truth": "dc170f0bb315613015a5393317e7b7ad60053cc9cb51c35a2003585832312a20",
+    "board": "dbcecde2b20a599b6e1929a93168c662c6c08f3f7bf33a00af3b1c83194ed9bb",
+    "pdf_file": "git:b41503f77f186cf409c24c536469d9b20274cb50",
+    "pcb_file": "git:ad3b0177b87fcf2f7b9827211fabb7e28fbe70f7"
+   },
+   "fork_of": null,
+   "closest": {
+    "design": "bench/build/w/zynq-ruler",
+    "shared_nets": 0.0
+   },
+   "license_file": null,
+   "pdf": {
+    "producer": "llPDFLib 3.x",
+    "creator": "Altium Designer",
+    "created": "D:20191003000000",
+    "pages": 6
+   },
+   "source_version": null,
+   "sheets": null,
+   "board_agreement": 0.821,
+   "last_changed": {
+    "pdf_file": 1570164395,
+    "pcb_file": 1569531843
+   },
+   "text": {
+    "refs": 34,
+    "refs_printed": 1.0,
+    "refs_missing": [],
+    "refs_unprinted": [],
+    "refs_channel": [],
+    "refs_extra": [],
+    "names": 5,
+    "names_printed": 1.0
+   },
+   "evidence": "carried netlist",
+   "decision": "verified"
+  },
+  {
+   "name": "ttl-hw-master",
+   "generator": "eagle",
+   "group": "samatthe",
+   "manifest": {
+    "name": "ttl-hw-master",
+    "schematic": null,
+    "pdf": "A2D Module/1v0/A2D Module 1v0 Schematic.pdf",
+    "pcb": null,
+    "eagle": "A2D Module/1v0/A2D Module.sch",
+    "easyeda": null,
+    "pdf_url": null,
+    "zip_url": null,
+    "sha256": null,
+    "repo": "https://github.com/Samatthe/TTL-HW-Master",
+    "commit": "1473ee697e688765d4ebd7170e56d5f7f7630fde",
+    "license": "none",
+    "group": "samatthe",
+    "image": null,
+    "export": null,
+    "variant_of": null
+   },
+   "tier": "independent",
+   "reasons": [],
+   "notes": [
+    "no licence granted: score locally, never redistribute",
+    "the PDF has no usable text layer"
+   ],
+   "files": {
+    "pdf": "73f2fe0c33d1f09580a71605db828add45407e655662a21ffd2d0734d67e25c2",
+    "truth": "28e959194d0c7d37f3dc01b8825b4e98a6ceb879ce2314391786b1e7df88e260",
+    "schematic_file": "git:86632354c244862eb8ef4a0c78104f9f51c1597c",
+    "pdf_file": "git:3bed0c726537f0f9349a2e87e21cc48c887577b4"
+   },
+   "fork_of": null,
+   "closest": {
+    "design": "bench/build/w/zynq-ruler",
+    "shared_nets": 0.0
+   },
+   "license_file": null,
+   "pdf": {
+    "producer": "doPDF Ver 8.4 Build 935",
+    "creator": null,
+    "created": "D:20190105222512-05'00'",
+    "pages": 1
+   },
+   "source_version": "9.2.2",
+   "sheets": 1,
+   "last_changed": {
+    "schematic_file": 1569804499,
+    "pdf_file": 1569804499
+   },
+   "evidence": "revision only",
+   "decision": "verified"
+  },
+  {
+   "name": "turntouch-remote",
+   "generator": "eagle",
+   "group": "samuelclay",
+   "manifest": {
+    "name": "turntouch-remote",
+    "schematic": null,
+    "pdf": "remote eagle/turntouch-remote-master.pdf",
+    "pcb": null,
+    "eagle": "archive/remote eagle r30/Remote.sch",
+    "easyeda": null,
+    "pdf_url": null,
+    "zip_url": null,
+    "sha256": null,
+    "repo": "https://github.com/samuelclay/turntouch-remote",
+    "commit": "f21e795a40b84af7779d7cf2d032c4d81fedc363",
+    "license": "none",
+    "group": "samuelclay",
+    "image": null,
+    "export": null,
+    "variant_of": null
+   },
+   "tier": "independent",
+   "reasons": [],
+   "notes": [
+    "no licence granted: score locally, never redistribute",
+    "the PDF has no usable text layer"
+   ],
+   "files": {
+    "pdf": "74dc8c3d22f99f64ee5672e4cf1aa8616d3d64648d93e5b04db6cebb37bd44b7",
+    "truth": "4b6ca2b4cb4c6fa1072ff6f03e66632a39e25b0ec8e63ab90a85736567e528ca",
+    "schematic_file": "git:60df2031b28ea348f34bb8d3da11e66b8b14c671",
+    "pdf_file": "git:08134be38a39fc10e3dedeb08db31f48ad6b47d0"
+   },
+   "fork_of": null,
+   "closest": {
+    "design": "bench/build/w/zynq-ruler",
+    "shared_nets": 0.0
+   },
+   "license_file": null,
+   "pdf": {
+    "producer": "Qt 4.8.4 (C) 2011 Nokia Corporation and/or its subsidiary(-ies)",
+    "creator": "EAGLE Version 6.5.0 Copyright (c) 1988-2013 CadSoft",
+    "created": "D:20170312191501",
+    "pages": 1
+   },
+   "source_version": "7.3.0",
+   "sheets": 1,
+   "last_changed": {
+    "schematic_file": 1489453296,
+    "pdf_file": 1489453296
+   },
+   "evidence": "revision only",
+   "decision": "verified"
+  },
+  {
+   "name": "vesc",
+   "generator": "altium",
+   "group": "dj140",
+   "manifest": {
+    "name": "vesc",
+    "schematic": null,
+    "pdf": "02_Hardware/VESC-60100/VESC_DEVICE_60100/VESC_DEVICE.pdf",
+    "pcb": "02_Hardware/VESC-60100/VESC_DEVICE_60100/VESC_DEVICE.PcbDoc",
+    "eagle": null,
+    "easyeda": null,
+    "pdf_url": null,
+    "zip_url": null,
+    "sha256": null,
+    "repo": "https://github.com/dj140/VESC-",
+    "commit": "b64e3a6fa179b319d65939ae3a9a648435064b09",
+    "license": "none",
+    "group": "dj140",
+    "image": null,
+    "export": null,
+    "variant_of": null
+   },
+   "tier": "independent",
+   "reasons": [],
+   "notes": [
+    "no licence granted: score locally, never redistribute",
+    "the PDF carries its netlist: read it drawing-only"
+   ],
+   "files": {
+    "pdf": "4d6810c6265e5cff61f17526e482cc38be858d0b768634c6a29229068db4c0e2",
+    "truth": "f0e58bf5c0c72e3cfd8e02d533f009471a4b8627b6c775099516daaaede0c6cf",
+    "board": "47451e18bc0b310b8dc2636dcc957829ac26f41836d80371e60adb136308f242",
+    "pdf_file": "git:0ec3d69bd1ecff318c4cb85a877e9a3a36fbb9f0",
+    "pcb_file": "git:6c264b6c2bb39b0f4d8a2ecd6e7f4a66dbf9fc00"
+   },
+   "fork_of": null,
+   "closest": {
+    "design": "bench/build/a/trellis-core",
+    "shared_nets": 0.007
+   },
+   "license_file": null,
+   "pdf": {
+    "producer": "llPDFLib 3.x",
+    "creator": "Altium Designer",
+    "created": "D:20250115000000",
+    "pages": 3
+   },
+   "source_version": null,
+   "sheets": null,
+   "board_agreement": 1.0,
+   "last_changed": {
+    "pdf_file": 1761124302,
+    "pcb_file": 1761124302
+   },
+   "text": {
+    "refs": 117,
+    "refs_printed": 0.991,
+    "refs_missing": [
+     "J2"
+    ],
+    "refs_unprinted": [],
+    "refs_channel": [],
+    "refs_extra": [],
+    "names": 69,
+    "names_printed": 1.0
+   },
+   "evidence": "carried netlist",
+   "decision": "verified"
+  },
+  {
+   "name": "volta-lab-supply",
+   "generator": "altium",
+   "group": "kylerjkidd",
+   "manifest": {
+    "name": "volta-lab-supply",
+    "schematic": null,
+    "pdf": "Volta/Interface/REV 01/Volta-Interface-SCH_(01).pdf",
+    "pcb": "Volta/Interface/REV 01/Volta-Interface.PcbDoc",
+    "eagle": null,
+    "easyeda": null,
+    "pdf_url": null,
+    "zip_url": null,
+    "sha256": null,
+    "repo": "https://github.com/kylerjkidd/Volta-Lab-Supply",
+    "commit": "8e5ec809c525fc09ffc2650157e2f290a44faff7",
+    "license": "none",
+    "group": "kylerjkidd",
+    "image": null,
+    "export": null,
+    "variant_of": null
+   },
+   "tier": "independent",
+   "reasons": [],
+   "notes": [
+    "no licence granted: score locally, never redistribute",
+    "the PDF carries its netlist: read it drawing-only"
+   ],
+   "files": {
+    "pdf": "60bd91d8b8c27b7b0395ba96e63d86435dcdbe208bb1ed9a7259da6b0c82737a",
+    "truth": "404d7efa43294961b51ad832464ea9efa59ebcde2d29b6f97f6927128fddf834",
+    "board": "ea59f184ae60fff1b90d45eb4f51b2a7c1bd924c0fb68075a2d37c6e2cf2e290",
+    "pdf_file": "git:289f1ba0ebc829b093764bf14dd2102fc6cc745c",
+    "pcb_file": "git:b9eed89b5533c703b3d7acba8b296a11b308a556"
+   },
+   "fork_of": null,
+   "closest": {
+    "design": "bench/build/b/uwarg-zeropilot-2-0",
+    "shared_nets": 0.01
+   },
+   "license_file": null,
+   "pdf": {
+    "producer": "llPDFLib 3.x",
+    "creator": "Altium Designer",
+    "created": "D:20220913000000",
+    "pages": 2
+   },
+   "source_version": null,
+   "sheets": null,
+   "board_agreement": 1.0,
+   "last_changed": {
+    "pdf_file": 1696792717,
+    "pcb_file": 1696792717
+   },
+   "text": {
+    "refs": 48,
+    "refs_printed": 1.0,
+    "refs_missing": [],
+    "refs_unprinted": [],
+    "refs_channel": [],
+    "refs_extra": [
+     "D5",
+     "D6",
+     "D7"
+    ],
+    "names": 18,
+    "names_printed": 1.0
+   },
+   "evidence": "carried netlist",
+   "decision": "verified"
+  },
+  {
+   "name": "wm8731pmod",
+   "generator": "easyeda",
+   "group": "jiegec",
+   "manifest": {
+    "name": "wm8731pmod",
+    "schematic": null,
+    "pdf": "2021-04-13/Schematic_WM7831PMOD_2021-04-13.pdf",
+    "pcb": null,
+    "eagle": null,
+    "easyeda": "2021-04-13/WM7831PMOD_2021-04-13.json",
+    "pdf_url": null,
+    "zip_url": null,
+    "sha256": null,
+    "repo": "https://github.com/jiegec/WM8731PMOD",
+    "commit": "6fd28588bf30e85c6aedc70da3770c8a976efc15",
+    "license": "CERN-OHL-P-2.0",
+    "group": "jiegec",
+    "image": null,
+    "export": null,
+    "variant_of": null
+   },
+   "tier": "independent",
+   "reasons": [],
+   "notes": [],
+   "files": {
+    "pdf": "6fc8f341ca9dcc2d2815f83cac99f8a71dd7bb3eaccd21dcaca4e8f7bb3ed0af",
+    "truth": "ef67b8ab89907c2b4019c6970527c8f0ec9df010b5768c4f379777d3008e4650",
+    "schematic_file": "git:130edb11218fb13f102c65c2d09fc5ac37b74e71",
+    "pdf_file": "git:a29feb0584275f62d3494e92fbccedf4847694f4"
+   },
+   "fork_of": null,
+   "closest": {
+    "design": "bench/build/c/sparkfun-mpu-6050_breakout",
+    "shared_nets": 0.019
+   },
+   "license_file": {
+    "path": "LICENSE",
+    "blob": "git:9dad02b10ac690f765121ad287d8ae98a2b2cea0"
+   },
+   "pdf": {
+    "producer": "jsPDF 0.0.0",
+    "creator": null,
+    "created": "D:20210413103153+08'00'",
+    "pages": 1
+   },
+   "source_version": "6.4.19.5",
+   "sheets": null,
+   "last_changed": {
+    "schematic_file": 1618281738,
+    "pdf_file": 1618281738
+   },
+   "text": {
+    "refs": 50,
+    "refs_printed": 1.0,
+    "refs_missing": [],
+    "refs_unprinted": [],
+    "refs_channel": [],
+    "refs_extra": [],
+    "names": 26,
+    "names_printed": 0.962
+   },
+   "evidence": "text",
+   "decision": "verified"
+  },
+  {
+   "name": "word-clock",
+   "generator": "eagle",
+   "group": "jeremysf",
+   "manifest": {
+    "name": "word-clock",
+    "schematic": null,
+    "pdf": "hardware/Word Clock (Schematic).pdf",
+    "pcb": null,
+    "eagle": "hardware/Word Clock.sch",
+    "easyeda": null,
+    "pdf_url": null,
+    "zip_url": null,
+    "sha256": null,
+    "repo": "https://github.com/jeremysf/Word-Clock",
+    "commit": "44c64a26c5677432f8f8678429f695dfe31f2020",
+    "license": "none",
+    "group": "jeremysf",
+    "image": null,
+    "export": null,
+    "variant_of": null
+   },
+   "tier": "independent",
+   "reasons": [],
+   "notes": [
+    "no licence granted: score locally, never redistribute",
+    "the PDF has no usable text layer"
+   ],
+   "files": {
+    "pdf": "b8fe49d9e2fe6af6dc18d6512c7d1179c25acdc7c9a1964380eef4e37bd3096c",
+    "truth": "d15b426a5c1a70cb88c79e4a69989208f6661afdfe64bc6b7df8b240c9270fae",
+    "schematic_file": "git:4f2a78ccaa097c0860de2c925e98f22967ee9f9f",
+    "pdf_file": "git:cb659940aa4acea8665d68cc0f605fa17f06befc"
+   },
+   "fork_of": null,
+   "closest": {
+    "design": "bench/build/a/trellis-core",
+    "shared_nets": 0.014
+   },
+   "license_file": null,
+   "pdf": {
+    "producer": "Mac OS X 10.10.1 Quartz PDFContext",
+    "creator": null,
+    "created": "D:20141209095906Z00'00'",
+    "pages": 1
+   },
+   "source_version": "7.2.0",
+   "sheets": 1,
+   "last_changed": {
+    "schematic_file": 1419552986,
+    "pdf_file": 1419552986
+   },
+   "evidence": "revision only",
+   "decision": "verified"
+  },
+  {
+   "name": "yr-pcb-v0-4",
+   "generator": "kicad",
+   "group": "protonmm",
+   "manifest": {
+    "name": "yr-pcb-v0-4",
+    "schematic": "YR.kicad_sch",
+    "pdf": "schematic.pdf",
+    "pcb": null,
+    "eagle": null,
+    "easyeda": null,
+    "pdf_url": null,
+    "zip_url": null,
+    "sha256": null,
+    "repo": "https://github.com/PROTONMM/YR-PCB-v0.4",
+    "commit": "dfa7a8a82d55800c53f287a754c2963424717c31",
+    "license": "GPL-3.0",
+    "group": "protonmm",
+    "image": null,
+    "export": null,
+    "variant_of": null
+   },
+   "tier": "independent",
+   "reasons": [],
+   "notes": [
+    "the PDF has no usable text layer"
+   ],
+   "files": {
+    "pdf": "63180c02b86468d23d8b25fbe57fb01fa8bd596519aee1066ce2e5c43d853fe2",
+    "truth": "46f2d0c4326e770f8bcd968557334e7ddc2f8057259da613e4a63b8b9c90417d",
+    "schematic_file": "git:9f1d2572c2edaa2507b90a62f25183a82410a682",
+    "pdf_file": "git:eedff37ef22d56dd19a96cd728a6c70dd2d5d603"
+   },
+   "fork_of": null,
+   "closest": {
+    "design": "bench/build/w/zynq-ruler",
+    "shared_nets": 0.0
+   },
+   "license_file": {
+    "path": "LICENSE",
+    "blob": "git:f288702d2fa16d3cdf0035b15a9fcbc552cd88e7"
+   },
+   "pdf": {
+    "producer": "cairo 1.18.0 (https://cairographics.org)",
+    "creator": null,
+    "created": "D:20251115192037+01'00",
+    "pages": 1
+   },
+   "source_version": "9.0",
+   "sheets": null,
+   "last_changed": {
+    "schematic_file": 1763281062,
+    "pdf_file": 1763283791
+   },
+   "evidence": "revision only",
+   "decision": "verified"
+  },
+  {
+   "name": "ytani-neopixel",
+   "generator": "eagle",
+   "group": "ytani01",
+   "manifest": {
+    "name": "ytani-neopixel",
+    "schematic": null,
+    "pdf": "ATTiny85/LedBadge/pcb/pcb4-SK6812/pcb4a.pdf",
+    "pcb": null,
+    "eagle": "ATTiny85/LedBadge/pcb/pcb4-SK6812/attiny85.sch",
+    "easyeda": null,
+    "pdf_url": null,
+    "zip_url": null,
+    "sha256": null,
+    "repo": "https://github.com/ytani01/Ytani_NeoPixel",
+    "commit": "6509453a091af7fd88903664cff55262a4c679af",
+    "license": "MIT",
+    "group": "ytani01",
+    "image": null,
+    "export": null,
+    "variant_of": null
+   },
+   "tier": "independent",
+   "reasons": [],
+   "notes": [
+    "the PDF has no usable text layer"
+   ],
+   "files": {
+    "pdf": "f3969203d81cd0aea3a0f4d98368efb6082a14a543c2af05b9480025c86eae4d",
+    "truth": "2fbdac538652df22b4bb33f818bd5dcc8a4ecfeb8d240d6e490565932a158a6d",
+    "schematic_file": "git:2500161bfbe786204d994074dfc35e12338541ba",
+    "pdf_file": "git:cd9b3a056a4cd59203c3f9ee9d1f385da4561235"
+   },
+   "fork_of": null,
+   "closest": {
+    "design": "bench/build/w/zynq-ruler",
+    "shared_nets": 0.0
+   },
+   "license_file": {
+    "path": "LICENSE",
+    "blob": "git:9fa6aebfb434717e6c4bca9c870e2a9010f4967f"
+   },
+   "pdf": {
+    "producer": "cairo 1.17.7 (https://cairographics.org)",
+    "creator": "Inkscape 1.2.2 (https://inkscape.org)",
+    "created": "D:20230114215217+09'00",
+    "pages": 1
+   },
+   "source_version": "9.6.2",
+   "sheets": 1,
+   "last_changed": {
+    "schematic_file": 1749642193,
+    "pdf_file": 1749642193
+   },
+   "evidence": "revision only",
+   "decision": "verified"
+  },
+  {
+   "name": "zhangmeng5337-hardware",
+   "generator": "altium",
+   "group": "zhangmeng5337",
+   "manifest": {
+    "name": "zhangmeng5337-hardware",
+    "schematic": null,
+    "pdf": "25/hotter/pcb/PCB/V1.2/controller_V1.1.pdf",
+    "pcb": "25/hotter/pcb/PCB/V1.2/controller_V1.1.PcbDoc",
+    "eagle": null,
+    "easyeda": null,
+    "pdf_url": null,
+    "zip_url": null,
+    "sha256": null,
+    "repo": "https://github.com/zhangmeng5337/Hardware",
+    "commit": "005b288e702793cf19c2f072060504c5c49b037d",
+    "license": "none",
+    "group": "zhangmeng5337",
+    "image": null,
+    "export": null,
+    "variant_of": null
+   },
+   "tier": "independent",
+   "reasons": [],
+   "notes": [
+    "no licence granted: score locally, never redistribute",
+    "the PDF carries its netlist: read it drawing-only"
+   ],
+   "files": {
+    "pdf": "99839d844b1a70cc7ca27df5de185d2547f96febeb8bee5916a204582ef72a69",
+    "truth": "22921b84ef28486bfe9b81e7810ad824f976765999285ad1a3cf4c15dec14052",
+    "board": "d93f41ab3b773293abd4875a818c92748c14c89f2b7823a67395fa459f6ec0bc",
+    "pdf_file": "git:28bb58609416c41742aecf4e7838481490f0c908",
+    "pcb_file": "git:f5610916d9b2ea42cfe96fc16651b9c9e58b9fac"
+   },
+   "fork_of": null,
+   "closest": {
+    "design": "bench/build/w/circuitvoyager-pre1",
+    "shared_nets": 0.004
+   },
+   "license_file": null,
+   "pdf": {
+    "producer": "llPDFLib 3.x",
+    "creator": "Altium Designer",
+    "created": "D:20240806000000",
+    "pages": 12
+   },
+   "source_version": null,
+   "sheets": null,
+   "board_agreement": 0.62,
+   "last_changed": {
+    "pdf_file": 1770864137,
+    "pcb_file": 1770864137
+   },
+   "text": {
+    "refs": 294,
+    "refs_printed": 0.983,
+    "refs_missing": [
+     "R16",
+     "R162",
+     "R164",
+     "R165",
+     "R171"
+    ],
+    "refs_unprinted": [],
+    "refs_channel": [],
+    "refs_extra": [
+     "Q7"
+    ],
+    "names": 150,
+    "names_printed": 0.94
+   },
+   "evidence": "carried netlist",
+   "decision": "verified"
+  },
+  {
+   "name": "zmk-uno",
+   "generator": "kicad",
+   "group": "zmkfirmware",
+   "manifest": {
+    "name": "zmk-uno",
+    "schematic": "zmk-uno.kicad_sch",
+    "pdf": null,
+    "pcb": null,
+    "eagle": null,
+    "easyeda": null,
+    "pdf_url": null,
+    "zip_url": null,
+    "sha256": null,
+    "repo": "https://github.com/zmkfirmware/zmk-uno",
+    "commit": "c5223271477a21e9e19e09406a1e8f29034e1e86",
+    "license": "CERN-OHL-W-2.0",
+    "group": "zmkfirmware",
+    "image": null,
+    "export": null,
+    "variant_of": null
+   },
+   "tier": "independent",
+   "reasons": [],
+   "notes": [],
+   "files": {
+    "pdf": "f144a807f14d09a7ae00e30bb0e16250207d9226da56152f30e902de1faff9d0",
+    "truth": "e49b9aedcf47267a274397afdd42669e726e445306e02d76d4d303587cbecb80",
+    "schematic_file": "git:7cb0ec69f0e42dda8e640968cec612c1379ae0c5"
+   },
+   "fork_of": null,
+   "closest": {
+    "design": "bench/build/w/ohmbedded-rp2040-pcb-template",
+    "shared_nets": 0.032
+   },
+   "license_file": {
+    "path": "LICENSE",
+    "blob": "git:7c981754e29e51563b50b0553bb819415aa2c2c8"
+   },
+   "pdf": {
+    "producer": "KiCad PDF",
+    "creator": "Eeschema-PDF",
+    "created": "D:2026:12:23:21:52:17",
+    "pages": 1
+   },
+   "source_version": "20211123",
+   "sheets": null,
+   "export": {
+    "image": "schem2net-kicad:10.0.6",
+    "image_id": "sha256:6999f399534abd22d2d3cd196cd2aa07a48e22e73053bde338fd16b835653e74",
+    "options": [
+     "--exclude-pdf-property-popups",
+     "--exclude-pdf-hierarchical-links"
+    ]
+   },
+   "evidence": "export",
+   "decision": "verified"
+  }
+ ]
+}
