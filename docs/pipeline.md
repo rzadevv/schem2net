@@ -146,7 +146,8 @@ aliases and allowed passive-end swaps are scoring conventions, not corrections
 to the raw prediction. Power-net exclusions from pair F1, singleton handling and
 review metrics are defined in [benchmark methodology](benchmark.md#metrics).
 
-The [November 5](release-2026-11-05.md) and
-[November 11](independent-evaluation-2026-11-11.md) evaluations are frozen. Future
+The [November 5](release-2026-11-05.md),
+[November 11](independent-evaluation-2026-11-11.md) and
+[December 24](independent-evaluation-2026-12-24.md) evaluations are frozen. Future
 functional changes need development regression checks and a fresh independent
 panel for a new independent-release claim.

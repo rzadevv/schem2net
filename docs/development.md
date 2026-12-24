@@ -100,6 +100,10 @@ The [November 11 five-generator evaluation](independent-evaluation-2026-11-11.md
 has its own [protocol](evaluation-protocol.md), [freeze](evaluation-freeze.json),
 and [results](../bench/results_h.json). Corpus H is spent; preserve its outputs.
 
+The [December 24 evaluation](independent-evaluation-2026-12-24.md) follows the same protocol
+with its own [freeze](evaluation-freeze-i.json) and [results](../bench/results_i.json).
+Corpus I is spent too.
+
 The [release evaluation](release-2026-11-05.md) identifies the candidate, initial
 and recent baselines, 63 verified new designs, source-group intervals, adverse
 cases and failed/inconclusive gates. Its [registered protocol](release-2026-11-05-protocol.md),
