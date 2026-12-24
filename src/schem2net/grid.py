@@ -10,6 +10,7 @@ its ends fit any of the generator's usual grids as printed. Otherwise the scale
 nearest 1:1 at which the standard grid fits is taken.
 """
 
+import math
 from dataclasses import replace
 from itertools import pairwise
 
@@ -28,6 +29,7 @@ PIN_PITCH = 2.54  # mm between neighbouring pins in a row, in nearly every libra
 MIN_ROWS = 20  # pin spacings needed to judge a page's pitch
 PITCH_SLACK = 0.1  # share by which the pitch may miss a multiple of the standard one
 STANDARD_SHARE = 0.2  # of steps at the standard pitch, enough to show it is the page's
+READABLE = 1.0  # mm; few schematics are lettered smaller
 
 
 def scale(page: Page, profile: Profile, exported: bool = True) -> float:
@@ -97,7 +99,10 @@ def rescale(page: Page, factor: float) -> Page:
         )
         for p in page.paths
     ]
-    texts = [replace(t, bbox=box(t.bbox), size=t.size * factor) for t in page.texts]
+    texts = [
+        replace(t, bbox=box(t.bbox), size=t.size * factor, shrink=t.shrink * factor)
+        for t in page.texts
+    ]
     return replace(
         page, width=page.width * factor, height=page.height * factor, paths=paths, texts=texts
     )
@@ -111,12 +116,13 @@ def _agreement(values: np.ndarray, grid: float) -> np.ndarray:
     return np.abs(np.exp(1j * phases).mean(axis=1))
 
 
-def pitch_factor(symbols) -> float:
+def pitch_factor(symbols, lettering: float = math.inf) -> float:
     """How many times the standard pin pitch the page's pins are apart: 2.0 where rows
     of pins step 5.08 mm, 0.5 where 1.27 mm, and 1.0 otherwise or when unsure. A wire
-    grid fits a page at half its true scale as well as at it; the pins tell which.
+    grid fits a page at any whole share of its true scale; the pins tell which.
     Some libraries space pins two steps apart, so where a fair share of rows step
-    2.54 mm, that is the pitch."""
+    2.54 mm, that is the pitch. More steps than two may be those of wide parts on a page of
+    true size: there its `lettering`, in mm, would get too small to read."""
     steps = []
     for symbol in symbols:
         if len(symbol.pins) < 4:
@@ -135,9 +141,10 @@ def pitch_factor(symbols) -> float:
     # Pins may skip a step, so rows of the standard pitch, if a fair share, set it.
     standard = np.mean([abs(s / PIN_PITCH - 1) < PITCH_SLACK for s in steps])
     step = float(np.median(steps))
-    for factor in (2.0, 0.5):
-        if factor > 1 and standard >= STANDARD_SHARE:
-            continue
-        if abs(step / (factor * PIN_PITCH) - 1) < PITCH_SLACK:
-            return factor
-    return 1.0
+    factor = float(round(step / PIN_PITCH)) if step > 0.75 * PIN_PITCH else 0.5
+    if factor > 1 and standard >= STANDARD_SHARE:
+        return 1.0
+    if factor > 2 and lettering / factor < READABLE:
+        return 1.0
+    # The slack stays that of one step, or any large step would pass.
+    return factor if abs(step / PIN_PITCH - factor) < PITCH_SLACK * min(1, factor) else 1.0

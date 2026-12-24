@@ -56,6 +56,7 @@ class Profile:
     diode_pin_one_is_anode: bool = False
     diode_pin_names: tuple[str, ...] = ()  # cathode and anode pads, where named so
     pin_numbers_have_digits: bool = False  # a text with no digit by a pin is its name
+    dotted_units: bool = False  # units are written U3.1; elsewhere a dot is in the name
     learned_grouping: bool = False  # groups split where the learned model links nothing
     # A transistor's pads by role, for each package a part's value may name, as
     # SOT23 = { G = "1", S = "2", D = "3" }; none known yet.
@@ -66,6 +67,8 @@ class Profile:
     labels_follow_flags: bool = False  # each flag's name, in the label colour, follows it
     drawn_by_part: bool = False  # each part drawn whole, with designators between parts
     designator_first: bool = False
+    pin_names_first: bool = False  # each pin's name is drawn right before its number
+    bars_follow_labels: bool = False  # the bar over a label is drawn right after it
     value_before_designator: bool = False  # each part's value is drawn right before its designator
     names_by_layer: bool = False  # all part names drawn together, and all values
     wires_drawn_together: bool = False
@@ -159,6 +162,7 @@ def parse(name: str, data: dict) -> Profile:
         diode_pin_names=tuple(pins.get("diode_names", ())),
         pin_roles=pins.get("roles", {}),
         pin_numbers_have_digits=pins.get("numbers_have_digits", False),
+        dotted_units=parts.get("dotted_units", False),
         learned_grouping=parts.get("grouping") == "learned",
         pin_library=pins.get("library"),
         fields_follow_symbol=order.get("fields_follow_symbol", False),
@@ -166,6 +170,8 @@ def parse(name: str, data: dict) -> Profile:
         labels_follow_flags=order.get("labels_follow_flags", False),
         drawn_by_part=order.get("by_part", False) or order.get("fields_follow_symbol", False),
         designator_first=order.get("designator_first", False),
+        pin_names_first=order.get("pin_names_first", False),
+        bars_follow_labels=order.get("bars_follow_labels", False),
         value_before_designator=order.get("value_before_designator", False),
         names_by_layer=order.get("names_by_layer", False),
         wires_drawn_together=order.get("wires_drawn_together", False),

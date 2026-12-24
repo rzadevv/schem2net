@@ -2,6 +2,7 @@
 
 import hashlib
 import math
+import statistics
 from dataclasses import dataclass, field, replace
 from operator import index
 from pathlib import Path
@@ -148,6 +149,7 @@ def _read(result: PageResult, rules: profile.Profile, pages: int) -> None:
             value_before_designator=False,
             names_by_layer=False,
         )
+        nameless = result.scene.nameless
         alt = symbols.find(result.scene, spatial_rules)
 
         def _score(syms):
@@ -158,6 +160,8 @@ def _read(result: PageResult, rules: profile.Profile, pages: int) -> None:
 
         if _score(alt) > _score(found):
             found = alt
+        else:
+            result.scene.nameless = nameless  # as the reading kept left it
     result.symbols = found
 
 
@@ -186,8 +190,13 @@ def run(
         embedded = False
     generator = ingest.detect_generator(doc)
     printed = False  # through a browser or a PDF printer, which do not say who drew it
+    unsure = False
     if generator not in PROFILES:
-        guessed = ingest.guess_by_colour(doc, {name: profile.load(name) for name in PROFILES})
+        profiles = {name: profile.load(name) for name in PROFILES}
+        guessed = ingest.guess_by_colour(doc, profiles)
+        if not guessed:
+            guessed = ingest.unshifted(doc, profiles)
+            unsure = guessed is not None
         if guessed:
             generator, printed = guessed, True
     design = Design(
@@ -202,6 +211,8 @@ def run(
     if carried:
         design = carried
     elif generator in PROFILES:
+        if unsure:
+            design.issues.append(Issue(kind="generator_guessed", detail=generator))
         return _extract(doc, design, generator, printed, region, library_dir, file, ocr=ocr)
     else:
         read = _read_as_any(doc, design, region, library_dir, file, ocr=ocr)
@@ -336,7 +347,8 @@ def _extract(
     try:
         with pdf.time_limit(NETLIST_SECONDS):
             _name_sheets([result.scene for result in read])
-            fields.whole_names([result.symbols for result in read])
+            drawn = [result.symbols for result in read]
+            fields.whole_names(drawn, rules.dotted_units, rules.names_by_layer)
             if rules.pin_library:
                 parts, fingerprint = library.read(library_dir, rules.pin_library)
                 design.source.library = fingerprint
@@ -467,7 +479,9 @@ def _read_drawing(result: PageResult, rules: profile.Profile, printed: bool, pag
     if roles.colourless(result.page):  # printed in black: roles from shapes
         result.page = roles.recolour(result.page, rules)
         # Designators and the texts beside them are told apart by colour no more.
-        page_rules = replace(rules, colors={**rules.colors, "designator": frozenset()})
+        page_rules = replace(
+            rules, colors={**rules.colors, "designator": frozenset()}, pin_names_first=False
+        )
     elif rules.texts_by_shape:  # texts in colours of the designer's own: from what they sit on
         result.page = roles.name_unknown_texts(result.page, rules)
     if rules.lines_in_pieces:  # once roles are known, as the models see lines apart
@@ -476,7 +490,8 @@ def _read_drawing(result: PageResult, rules: profile.Profile, printed: bool, pag
     if factor != 1.0:  # printed to fit the paper: read it at the size it was drawn
         result.page = grid.rescale(result.page, 1 / factor)
     _read(result, page_rules, pages)
-    pitch = grid.pitch_factor(result.symbols)
+    sizes = [t.size for t in result.page.texts if t.visible]
+    pitch = grid.pitch_factor(result.symbols, statistics.median(sizes) if sizes else math.inf)
     if (printed or factor != 1.0) and pitch != 1.0 or (factor == 1.0 and pitch == 0.5):
         # A wire grid fits at half the true scale too; the pins' pitch tells which.
         result.page = grid.rescale(result.page, 1 / pitch)

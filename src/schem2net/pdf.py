@@ -333,7 +333,7 @@ def _read_text(obj, matrix: Matrix, parent: Matrix, textpage, id: int) -> Text |
 
 def _apart(text: Text, chars: list[tuple[str, BBox]]) -> list[Text]:
     """A text object whose words lie far apart is texts that a printer joined into one
-    object, such as a part's designator and its value written on one line."""
+    object, such as a part's designator and its value written on one line, in either order."""
     angle = math.radians(text.angle)
     along = (math.cos(angle), -math.sin(angle))  # reading direction, y down
 
@@ -348,7 +348,8 @@ def _apart(text: Text, chars: list[tuple[str, BBox]]) -> list[Text]:
             words[-1].append((char, None))
             continue
         start, stop = span(box)
-        if end is not None and start - end > WORD_GAP * text.size:
+        # Ahead of the last letter, or back before it: a value, then its designator.
+        if end is not None and abs(start - end) > WORD_GAP * text.size:
             words.append([])
         words[-1].append((char, box))
         end = stop

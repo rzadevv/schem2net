@@ -13,8 +13,9 @@ from dataclasses import dataclass
 
 from schem2net.scene import name_key
 
-VECTOR = re.compile(r"^(.*?)\[(\d+)\.\.(\d+)\]$")
-GROUP = re.compile(r"^(.*?)\{(.*)\}$")
+# A bar over the whole of it, ~{CS[0..3]}, is over each member: ~{CS0}.
+VECTOR = re.compile(r"^((~\{)?.*?)\[(\d+)\.\.(\d+)\]((?(2)\}))$")
+GROUP = re.compile(r"^(.*?)(?<![~_^])\{(.*)\}$")  # ~{CS} is CS under a bar, no bus
 MAX_VECTOR_MEMBERS = 10_000  # bound expansion of a short range declaration
 
 
@@ -37,13 +38,14 @@ def parse(name: str) -> Bus | None:
     """The bus a name stands for, or None for a plain net name."""
     if m := VECTOR.match(name):
         try:
-            first, last = int(m[2]), int(m[3])
+            first, last = int(m[3]), int(m[4])
         except ValueError:
             raise LimitError("vector bus endpoints exceed integer conversion limits") from None
         first, last = sorted((first, last))
         if last - first + 1 > MAX_VECTOR_MEMBERS:
             raise LimitError(f"vector bus range exceeds {MAX_VECTOR_MEMBERS} members")
-        return Bus(name_key(m[1]), tuple(str(i) for i in range(first, last + 1)), True)
+        members = tuple(f"{i}{m[5]}" for i in range(first, last + 1))
+        return Bus(name_key(m[1]), members, True)
     if m := GROUP.match(name):
         prefix, inner = name_key(m[1]), m[2].split()
         if len(inner) > 1:

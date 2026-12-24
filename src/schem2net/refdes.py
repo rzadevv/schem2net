@@ -8,6 +8,9 @@ REFDES = re.compile(r"^([A-Za-z][A-Za-z_+\-$]*?)(\d+)([A-Z]|G\$?\d+|\.[1-9])?$")
 # OrCAD numbers the units of a part split over many sheets after a dash: "U4-18". Only
 # after a usual prefix, as a library name such as XR22417-48 has the same form.
 NUMBERED_UNIT = re.compile(r"^([A-Z]{1,3})(\d+)(-\d{1,2})$")
+# Eagle writes a gate's own name after its part's: "IC1PORTA_L", "U5PWR", "BUS1-4". A
+# digit further on is that of a part number, as in L78L05.
+GATE = re.compile(r"^([A-Z]{1,5}\d+)([A-Z][A-Z_/]+|-\d{1,2})$")
 # Some exporters insert a space between prefix and number ("TP 19", "SW 1").
 SPACED_REF = re.compile(r"^([A-Z]{1,3})\s+(\d+)([A-Z])?$")
 COMMON_PREFIXES = {
@@ -22,6 +25,23 @@ def is_common_ref(text: str) -> bool:
     match = split_ref(text)
     # Eagle names parts it was given no prefix for "U$1", "C$2" and so on.
     return bool(match) and match.group(1).rstrip("$") in COMMON_PREFIXES
+
+
+def number_gates(words: list[str]) -> dict[str, str]:
+    """Gates called by a word, where a page shows others of the same part, written as
+    Eagle writes gates it names itself: IC1PORTA and IC1PORTB as IC1G1 and IC1G2."""
+    shown: dict[str, set[str]] = {}
+    for word in words:
+        match = GATE.match(word)
+        if match or ((match := split_ref(word)) and match.group(3)):
+            shown.setdefault(word[: match.start(match.lastindex)], set()).add(word)
+    return {
+        word: f"{ref}G{k}"
+        for ref, gates in shown.items()
+        if len(gates) > 1 and is_common_ref(ref)
+        for k, word in enumerate(sorted(gates), 1)
+        if (match := GATE.match(word)) and match.group(2)[0] != "-"
+    }
 
 
 def split_ref(text: str) -> re.Match | None:

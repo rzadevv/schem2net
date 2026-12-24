@@ -23,6 +23,8 @@ from schem2net.scene import Scene, Shape, recover_labels
 
 TOUCH = 0.03  # mm, on top of half the stroke widths
 HALF_GAP = 6.0  # mm between the two halves of a capacitor-like symbol
+INWARD_PINS = 4  # leads drawn within their part's box, enough to show they are its pins
+LEAD_STUB = 0.4  # of a lead's length, the most its part's drawing goes straight on
 PIECE_GAP = 2.6  # mm between pieces of one drawn symbol
 PIECE_MAX_SIZE = 50.0  # mm; larger drawings without pins are frames and borders
 FRAME_HOLDS = 3  # a drawing holding this many symbols is a frame
@@ -37,6 +39,7 @@ BIT_SIZE = 4.0  # mm; pinless pieces smaller than this may be bits of a neighbou
 BIT_GAP = 0.8  # mm between such a bit and the piece drawn next to it
 CROSS_LENGTHS = 1.5  # the strokes of a cross mark are about as long as each other
 CROSS_MIDDLE = 0.2  # and meet within this share of their length of both middles
+SAME_SIZE = 0.1  # mm by which contacts drawn alike may differ once printed
 MIN_BOX = 1.0  # mm; narrower pinless pieces are lines, not boxes
 ENTER_DEPTH = 2.54  # mm a pin crossing into a box ends inside its edge
 DRAWN_TOGETHER_GAP = 5.0  # mm between a body and pins drawn with it
@@ -100,7 +103,7 @@ def find(scene: Scene, profile: Profile) -> list[Symbol]:
     ):
         symbols = _split_unlinked(symbols, scene, model, pins)
     if profile.labels_in_outlines and profile.labels_on_wires:
-        recover_labels(scene, [grown(s.bbox, TOUCH) for s in symbols])
+        recover_labels(scene, [grown(s.bbox, TOUCH) for s in symbols], profile)
     if profile.pins_at_body_edge:
         _add_edge_pins(symbols, scene, profile if profile.pinless_at_body_edge else None)
     _drop_tbar_pins(symbols, scene)
@@ -108,6 +111,7 @@ def find(scene: Scene, profile: Profile) -> list[Symbol]:
     symbols = _join_dashed_bodies(symbols, scene, profile)
     kept = [s for s in symbols if s.ref or s.power]
     found = _drawn_over(symbols, scene, lambda: designators.likelihood(scene, kept, runs, profile))
+    scene.nameless = [[p.at for p in s.pins] for s in found if s.pins and not (s.ref or s.power)]
     return [s for s in found if s.ref or s.power]
 
 
@@ -545,7 +549,9 @@ def _find_pins(scene: Scene, index: GridIndex, profile: Profile) -> dict[int, Pi
     lines = [
         s
         for s in scene.shapes
-        if _is_pin_like(s, profile, scene.wires, wires) and not _in_cross(s, scene, index)
+        if _is_pin_like(s, profile, scene.wires, wires)
+        and not _in_cross(s, scene, index)
+        and not _under_leads(s, scene, index)
     ]
     if profile.fields_follow_symbol:
         # Pieces of one pin are drawn with no text at all between them.
@@ -572,6 +578,10 @@ def _find_pins(scene: Scene, index: GridIndex, profile: Profile) -> dict[int, Pi
         if a_inner is None and profile.drawn_by_part:
             # Graphics drawn apart from the pin belong to another symbol.
             a_inner = _inner_end(chain, a, b, scene, index, profile, breaks, breaks)
+        if a_inner is not None and profile.flags_on_pins:
+            inner, outer = (a, b) if a_inner else (b, a)
+            if _starts_at_flag(chain, inner, outer, scene, index):
+                a_inner = not a_inner
         diagonal = not geometry.is_axis_aligned((a, b))
         if diagonal:
             # Diagonal pins must attach to the body at their inner end and protrude to a
@@ -599,11 +609,136 @@ def _find_pins(scene: Scene, index: GridIndex, profile: Profile) -> dict[int, Pi
         pin = Pin(chain[0].id, (a, b) if a_inner else (b, a))
         for shape in chain:
             pins[shape.id] = pin
+    pins |= _tip_to_tip(pins, scene, index, profile)
+    pins |= _set_on_tips(pins, scene, index, profile)
     # Only where drawing order keeps neighbouring symbols apart, so the lines made
     # body join nothing of another symbol.
     if profile.fields_follow_symbol:
         return _without_bodies(pins, scene, index, breaks)
     return _continued_pins(pins, scene, index, wires, profile)
+
+
+def _under_leads(line: Shape, scene: Scene, index: GridIndex) -> bool:
+    """Whether a shorter line lies along this one from each of its ends: the element of a
+    fuse is drawn from tip to tip, under both its pins."""
+
+    def lead(end: Point) -> bool:
+        return any(
+            len(points := scene.shapes[j].points) == 2
+            and any(
+                geometry.distance(tip, end) <= TOUCH
+                and geometry.is_interior(inner, tuple(line.points), TOUCH)
+                for inner, tip in (points, points[::-1])
+            )
+            for j in index.near(end, TOUCH)
+            if j != line.id
+        )
+
+    return len(line.points) == 2 and all(map(lead, line.points))
+
+
+def _tip_to_tip(
+    pins: dict[int, Pin], scene: Scene, index: GridIndex, profile: Profile
+) -> dict[int, Pin]:
+    """The leads of two parts set end to end with no wire between, as inductors in series
+    may be: in line, of one length, alone where they meet, each from its part's graphics.
+    Those run straight on for a short stub at most, not as far as a switch's spine does."""
+
+    def starts_a_part(at: Point, lead: Shape) -> bool:
+        body, tips = _contacts(at, {lead.id}, scene, index)
+        axis, length = geometry.is_horizontal(tuple(lead.points)), geometry.distance(*lead.points)
+        # One line met at a square corner is the next side of a box.
+        started = body or len(tips) > 1 or _goes_on(lead, at, tips, scene, index)
+        return started and not any(
+            _may_be_lead(line := scene.shapes[k], profile)
+            and geometry.is_horizontal(tuple(line.points)) == axis
+            and geometry.distance(*line.points) > LEAD_STUB * length
+            for k in tips
+        )
+
+    found = {}
+    for shape in scene.shapes:
+        if shape.id in pins or not _may_be_lead(shape, profile):
+            continue
+        for inner, tip in (shape.points, shape.points[::-1]):
+            crossed, met = _contacts(tip, {shape.id}, scene, index)
+            if crossed or len(met) != 1 or met[0] in pins:
+                continue
+            other = scene.shapes[met[0]]
+            if not _may_be_lead(other, profile):
+                continue
+            far = max(other.points, key=lambda p: geometry.distance(p, tip))
+            middle = geometry.distance(((inner[0] + far[0]) / 2, (inner[1] + far[1]) / 2), tip)
+            if middle <= TOUCH and starts_a_part(inner, shape) and starts_a_part(far, other):
+                found[shape.id] = Pin(shape.id, (inner, tip))
+    return found
+
+
+def _may_be_lead(shape: Shape, profile: Profile) -> bool:
+    return (
+        len(shape.points) == 2
+        and geometry.is_axis_aligned(tuple(shape.points))
+        and shape.width <= profile.pin_max_width
+        and geometry.distance(*shape.points) >= profile.pin_min_length
+        and (not profile.colors.get("pin") or profile.is_("pin", shape.color))
+    )
+
+
+def _set_on_tips(
+    pins: dict[int, Pin], scene: Scene, index: GridIndex, profile: Profile
+) -> dict[int, Pin]:
+    """Pins set straight on another part's pin with no wire between them, as a ground sign
+    is on its capacitor or a key switch, drawn at 45 degrees, on its diode: from the part's
+    own graphics to that pin's tip."""
+    found, meets = {}, {}
+    for shape in scene.shapes:
+        if (
+            shape.id in pins
+            or len(shape.points) != 2
+            or shape.width > profile.pin_max_width
+            or geometry.distance(*shape.points) < profile.pin_min_length
+            or (profile.colors.get("pin") and not profile.is_("pin", shape.color))
+        ):
+            continue
+        level = geometry.is_axis_aligned(tuple(shape.points))
+        for inner, outer in (shape.points, shape.points[::-1]):
+            on_tip = any(
+                j in pins and geometry.distance(outer, pins[j].at) <= TOUCH
+                for j in index.near(outer, TOUCH)
+            )
+            if not on_tip:
+                continue
+            crossed, met = _contacts(outer, {shape.id}, scene, index)
+            if crossed:
+                continue
+            body, tips = _contacts(inner, {shape.id}, scene, index)
+            drawn_on = level and not any(j in pins for j in tips)
+            if body or (drawn_on and _goes_on(shape, inner, tips, scene, index)):
+                found[shape.id] = Pin(shape.id, (inner, outer))
+                meets[shape.id] = met if level else []
+    # Where a line that is no pin meets them too, the end is within a drawing.
+    while inside := [k for k in found if any(j not in pins and j not in found for j in meets[k])]:
+        for k in inside:
+            del found[k]
+    return found
+
+
+def _goes_on(lead: Shape, at: Point, tips: list[int], scene: Scene, index: GridIndex) -> bool:
+    """Whether the lines met at a lead's end are more of it, as the lever of a switch, or
+    the two halves of a sign's bar or arrow, with no other level line at their far ends.
+    One line that turns a square corner is a line of the drawing."""
+
+    def free(k: int) -> bool:
+        far = max(scene.shapes[k].points, key=lambda p: geometry.distance(p, at))
+        body, others = _contacts(far, {k}, scene, index)
+        return not body and not any(
+            geometry.is_axis_aligned(tuple(scene.shapes[j].points[:2])) for j in others
+        )
+
+    if len(tips) == 1:
+        other = scene.shapes[tips[0]].points
+        return abs(dot(geometry.unit(*lead.points), geometry.unit(other[0], other[-1]))) > 0.1
+    return len(tips) == 2 and all(free(k) for k in tips)
 
 
 def _continued_pins(
@@ -839,6 +974,21 @@ def _flag(shape) -> bool:
     return shape.closed and longest_side(shape.bbox) < FLAG_SIZE
 
 
+def _starts_at_flag(chain, inner: Point, outer: Point, scene: Scene, index: GridIndex) -> bool:
+    """Whether what a pin seems to start from is a port flag set on its tip: an outline met
+    at a corner, in a colour neither the pin has nor the lines that go on from its other
+    end, as the zigzag of a resistor does."""
+    flags = {
+        scene.shapes[j].color
+        for j in index.near(inner, TOUCH)
+        if scene.shapes[j].closed
+        and min(geometry.distance(inner, p) for p in scene.shapes[j].points) <= TOUCH
+    }
+    body, tips = _contacts(outer, {s.id for s in chain}, scene, index)
+    own = {chain[0].color} | {scene.shapes[j].color for j in tips}
+    return bool(flags) and not body and bool(tips) and not flags & own
+
+
 def _flag_on_tip(chain, a: Point, b: Point, scene: Scene, index: GridIndex) -> bool | None:
     """Both ends on closed outlines and neither on a wire: a port or label flag set on
     the pin's tip is small beside the body the pin starts from."""
@@ -1014,9 +1164,16 @@ def _group(
     for members in uf.groups().values():
         body = [scene.shapes[m] for m in members if m not in pins or id(pins[m]) in stubs]
         body_box = geometry.union_bboxes(s.bbox for s in body) if body else None
-        # A line that ends inside the body is drawing, not a pin.
         own = {id(pins[m]): pins[m] for m in members if m in pins}
-        own = [p for p in own.values() if id(p) not in stubs and not _in_body(p, body)]
+        own = [p for p in own.values() if id(p) not in stubs]
+        # A line that ends inside the body is drawing, not a pin, unless all the part's
+        # are drawn so, each from its name inside to the edge, where it connects.
+        outward = [p for p in own if not _in_body(p, body)]
+        if not outward and len(own) >= INWARD_PINS:
+            for pin in own:
+                pin.line = pin.line[::-1]
+        else:
+            own = outward
         box = geometry.union_bboxes(scene.shapes[m].bbox for m in members)
         symbols.append(Symbol(sorted(members), box, own, body=body_box))
     return symbols
@@ -1060,6 +1217,7 @@ def _join_drawn_together(symbols: list[Symbol], scene: Scene, profile: Profile) 
         return [symbols[k] for k in sorted(found) if id(symbols[k]) in among]
 
     piece_ids = {id(p) for p in pieces}
+    refs = [t for t in scene.fields if is_common_ref(t.text)]
     for box in boxes:
         lo, hi = spans[id(box)]
         # A piece that enters the box overlaps it, so it is near too.
@@ -1071,6 +1229,13 @@ def _join_drawn_together(symbols: list[Symbol], scene: Scene, profile: Profile) 
             near = geometry.bbox_gap(box.bbox, piece.bbox) <= DRAWN_TOGETHER_GAP
             near = near and not all(_inside(p.at, box.bbox) for p in piece.pins)
             if (drawn_with and near) or _enters(piece, box):
+                joined.union(id(box), id(piece))
+        held = [p for p in around(box, 0, piece_ids) if contains(box.bbox, p.bbox)]
+        # Parts of one pin with names of their own, as mounting holes in a frame, stay apart.
+        if _contacts_alike(held) and (
+            sum(_inside(geometry.center(t.bbox), box.bbox) for t in refs) < 2
+        ):
+            for piece in held:
                 joined.union(id(box), id(piece))
     # Where parts are drawn one at a time, close pieces drawn interleaved are one part
     # drawn in pieces: a MOSFET's gate stands apart from its channel. Eagle draws by
@@ -1091,6 +1256,13 @@ def _join_drawn_together(symbols: list[Symbol], scene: Scene, profile: Profile) 
         woven = _woven(symbols, scene)
         for a, b in woven:
             joined.union(id(a), id(b))
+        # So is a slanted line touching one of them, the hook at the end of a diode's bar.
+        for piece in {id(s): s for pair in woven for s in pair}.values():
+            for hook in around(piece, TOUCH, spans.keys()):
+                line = scene.shapes[hook.shapes[0]].points
+                slanted = len(line) == 2 and 0.05 < min(_sides(hook.bbox)) < 1
+                if slanted and not hook.pins and len(hook.shapes) == 1:
+                    joined.union(id(piece), id(hook))
     # Small pinless bits drawn right after or before a neighbour and almost touching it
     # are more of it: the separate bars of a ground sign under its stem.
     small = [
@@ -1152,6 +1324,18 @@ def _woven(symbols: list[Symbol], scene: Scene) -> list[tuple[Symbol, Symbol]]:
             if all(geometry.bbox_gap(piece.bbox, symbols[j].bbox) <= PIECE_GAP for j in between):
                 pairs += [(piece, symbols[j]) for j in between]
     return pairs
+
+
+def _contacts_alike(pieces: list[Symbol]) -> bool:
+    """The contacts of a connector drawn within its box: pieces of one pin and a circle
+    or so each, all of one size. A frame around parts holds parts of several kinds."""
+    sizes = [sorted(_sides(p.bbox)) for p in pieces]
+    return len(pieces) > 1 and all(
+        len(p.pins) == 1
+        and len(p.shapes) > 1
+        and all(abs(a - b) <= SAME_SIZE for a, b in zip(size, sizes[0], strict=True))
+        for p, size in zip(pieces, sizes, strict=True)
+    )
 
 
 def _enters(piece: Symbol, box: Symbol) -> bool:
@@ -1318,13 +1502,16 @@ class Runs:
             # A piece on a wire without real pins is a power port, never part of a symbol
             # with pins. Its stem may pass for a pin drawn in the body colour.
             ports = {id(p) for p in parts if not self._real_pins(p) and self._wired(p, wires)}
+            stems = {id(p): self._stem(p) for p in parts}
             for i, a in enumerate(parts):
                 for b in parts[i + 1 :]:
                     if (id(a) in ports and id(b) not in ports and b.pins) or (
                         id(b) in ports and id(a) not in ports and a.pins
                     ):
                         continue
-                    if geometry.bbox_gap(a.bbox, b.bbox) <= PIECE_GAP:
+                    if geometry.bbox_gap(a.bbox, b.bbox) <= PIECE_GAP and not self._beside(
+                        a, stems[id(a)], b, stems[id(b)]
+                    ):
                         joined.union(id(a), id(b))
 
         groups: dict[int, list[Symbol]] = {}
@@ -1363,6 +1550,35 @@ class Runs:
             self.run[id(whole)] = self.run[id(parts[0])]
             out.append(whole)
         return out
+
+    def _beside(self, a: Symbol, stem_a: Point | None, b: Symbol, stem_b: Point | None) -> bool:
+        """Whether two pieces, one a sign at least, are of signs side by side. Two bars on
+        stems that point one way are, where the plates of a capacitor face each other; a
+        bar alone belongs to the sign whose stem points through its middle."""
+        if stem_a and stem_b:
+            return dot(stem_a, stem_b) > 0.99
+        if not stem_a and not stem_b:
+            return False
+        sign, stem, bar = (a, stem_a, b) if stem_a else (b, stem_b, a)
+        line = self.scene.shapes[bar.shapes[0]].points
+        if bar.pins or len(bar.shapes) != 1 or len(line) != 2:
+            return False
+        (x, y), (u, v) = geometry.center(sign.bbox), geometry.center(bar.bbox)
+        off = abs((u - x) * stem[1] - (v - y) * stem[0])
+        return off > SAME_SIZE and abs(dot(stem, geometry.unit(*line))) < 0.01
+
+    def _stem(self, symbol: Symbol) -> Point | None:
+        """Which way the stem of a power or ground sign points, if the drawing is a bar with
+        a stem on its middle and no more."""
+        lines = [self.scene.shapes[i].points for i in symbol.shapes]
+        if len(lines) != 2 or any(len(line) != 2 for line in lines) or self._real_pins(symbol):
+            return None
+        for stem, bar in (lines, lines[::-1]):
+            middle = ((bar[0][0] + bar[1][0]) / 2, (bar[0][1] + bar[1][1]) / 2)
+            for foot, tip in (stem, stem[::-1]):
+                if geometry.distance(foot, middle) <= SAME_SIZE:
+                    return geometry.unit(foot, tip)
+        return None
 
     def _real_pins(self, symbol: Symbol) -> list[Pin]:
         if not self.profile.colors.get("pin"):

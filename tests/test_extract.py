@@ -17,8 +17,8 @@ from schem2net.scene import (
     SheetPin,
     _along,
     _anchored_labels,
-    _designator_apart,
     _join_runs,
+    _two_apart,
     drop_sheet_references,
     values_run,
 )
@@ -2390,7 +2390,7 @@ def test_text_split_by_the_pdf_is_rejoined_in_any_reading_direction(angle):
 def test_a_designator_written_with_its_value_is_split_in_any_reading_direction(angle):
     easyeda = profile.load("easyeda")
     text = _turned("R22 10k", (10, 17), (5, 6.27), angle, 1, color=(0, 0, 128))
-    ref, value = _designator_apart(text, easyeda)
+    ref, value = _two_apart(text, easyeda)
     assert (ref.text, value.text) == ("R22", "10k")
     assert _along(ref.bbox, angle)[1] <= _along(value.bbox, angle)[0] + 1e-9
 
@@ -2802,7 +2802,7 @@ def test_a_repeated_label_can_overhang_one_short_wire(case, turned):
         index.add(k, geometry.bbox_of(wire))
     assert not _on_wire(text, scene.wires, index)
     before = len(scene.labels)
-    recover_labels(scene, bodies)
+    recover_labels(scene, bodies, profile.load("eagle"))
     if case == "valid":
         assert len(scene.labels) == before + 1
         assert scene.fields == scene.pin_numbers == []
@@ -2825,7 +2825,7 @@ def test_a_repeated_usb_pad_name_stays_with_its_pin():
         body=(-2, 8, 0, 17),
         ref="J1",
     )
-    recover_labels(scene, [part.bbox])
+    recover_labels(scene, [part.bbox], profile.load("eagle"))
     fields._number_pins([part], scene, profile.load("eagle"), set())
     assert part.pins[0].number == "D+"
     assert len(scene.labels) == 1

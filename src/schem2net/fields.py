@@ -22,11 +22,13 @@ from schem2net.primitives import BBox, Point, Text
 from schem2net.profile import Profile
 from schem2net.refdes import (
     COMMON_PREFIXES,
+    GATE,
     PART_VALUE,
     REFDES,
     TWO_TERMINAL_PREFIXES,
     is_common_ref,
     is_part_value,
+    number_gates,
     split_ref,
 )
 from schem2net.scene import Scene, Shape, values_run
@@ -49,12 +51,15 @@ PIN_NAME_GAP = 1.5  # mm between a pin's inner end and its name, unless the prof
 SIDE_BEARING = 0.15  # of the text size, the most a letter's ink may fall short of its box
 INSIDE_BODY_COST = REF_SEARCH  # a designator inside a part's outline, where profiles say
 UNKNOWN_PREFIX_COST = REF_SEARCH  # "LM358" looks like a designator but is a value
+ODD_PREFIX_COST = 2.5  # mm; "MAX619" that the model finds likely, against "IC2" further off
 MANY_PINS_COST = REF_SEARCH  # "L298" by a part of many pins is its value, not an inductor
 MANY_PINS = 4  # more pins than a resistor, capacitor or inductor has
 OTHER_SYMBOL_COST = REF_SEARCH  # text drawn after a different symbol
+NEAR_SHARE = 0.75  # of the texts drawn in turn with parts, those that must be near theirs
 LATER_FIELD_COST = 5.0  # where the designator is the first text drawn after its symbol
 VALUE_FIRST_COST = REF_SEARCH  # "Z80" drawn right before "U1" is the value
 UNLIKELY_COST = REF_SEARCH  # for a text the learned model is sure is no designator
+REPEATED = 3  # times a page shows a name that is a pin's or a net's; Eagle numbers gates
 SURE_DESIGNATOR = 0.9  # the model's certainty that admits a name of no usual form
 UNUSUAL_FORM_COST = 1.0  # mm; a name of no usual form gives way at the same distance
 WORD_FLOOR = 0.1  # the model's belief below which a word of no usual form names no part
@@ -77,6 +82,8 @@ MEET = 0.15  # mm between lines that meet in a symbol's drawing
 
 # A tolerance, voltage, power or current rating; "1A" may name a pad, "1.5A" does not.
 RATING = re.compile(r"^\d+([./]\d+)?\s*(%|[mkuμµ]?[VW])$|^\d+[./]\d+\s*[muμµ]?A$")
+SUPPLY = re.compile(r"^[+-]\d+([.,]\d+)?V\d*$|^V(CC|DD|EE|SS)\w*$")  # a supply's usual names
+BARE_VOLTAGE = re.compile(r"^[+-]\d+([.,]\d+)?$")  # +5, -12
 PAD_COUNT = re.compile(r"\*\d+$")  # Eagle writes a pin on several pads as "A6*2"
 # Pins labelled by these are known by a name, not by a pad number.
 NAMED = ("name", "role")
@@ -84,6 +91,8 @@ ROW_NUMBER = re.compile(r"^([A-Za-z]*)(\d+)$")
 
 
 def annotate(symbols: list[Symbol], scene: Scene, profile: Profile, runs: Runs | None) -> None:
+    if profile.names_by_layer:
+        _number_gates(symbols, scene, profile)
     texts = _Texts(scene.fields)
     _name_power_symbols(symbols, texts, scene, profile, runs)
     if profile.power_names_in_labels:
@@ -108,8 +117,14 @@ def annotate(symbols: list[Symbol], scene: Scene, profile: Profile, runs: Runs |
                 symbol.pins = []
             # A part with a real pin is a component, such as a mounting hole.
             if not _has_real_pin(symbol, scene, profile) and _looks_like_ground(symbol, scene):
-                # A piece drawn beside it, or further along its bits, may have taken its name.
-                near = [s for s in symbols if geometry.bbox_gap(s.bbox, symbol.bbox) <= PIECE_GAP]
+                # A piece drawn beside it, or further along its bits, may have taken its name;
+                # one with a stem of its own, where this has one, is another sign.
+                near = [
+                    s
+                    for s in symbols
+                    if geometry.bbox_gap(s.bbox, symbol.bbox) <= PIECE_GAP
+                    and not (s.pins and symbol.pins)
+                ]
                 along = [k for s in near for k in [id(s), *pieces.get(id(s), ())]]
                 taken = [named[k] for k in along if k in named and k != id(symbol)]
                 if taken:
@@ -134,6 +149,9 @@ def annotate(symbols: list[Symbol], scene: Scene, profile: Profile, runs: Runs |
     values = _values_by_order(scene, profile)
     likely = designators.likelihood(scene, symbols, runs, profile)
     ordered = _designators_by_order(symbols, scene, profile)
+    if likely and profile.names_by_layer:
+        beside = _names_beside_pin_texts(symbols, scene, profile)
+        likely |= dict.fromkeys(beside, 1.0)
     named_by = _assign_refs(
         symbols, texts, runs, profile, values, _among_values(scene, profile), likely, ordered
     )
@@ -141,6 +159,22 @@ def annotate(symbols: list[Symbol], scene: Scene, profile: Profile, runs: Runs |
     _assign_values(symbols, texts, runs, profile.pin_name_gap, profile, named_by, values)
     if profile.pin_roles:
         _apply_pin_roles(symbols, profile.pin_roles)
+
+
+def _number_gates(symbols: list[Symbol], scene: Scene, profile: Profile) -> None:
+    """Write gates called by a word as numbered ones, among the texts that may name parts:
+    net labels are taken by now, T1IN and T1OUT within a driver are its pins, and values,
+    such as L293DNE, are drawn together."""
+    values = values_run(scene.fields)
+    texts = [t for t in scene.fields if id(t) not in values]
+    gates = number_gates([t.text for t in texts])
+    named = {
+        id(t): replace(t, text=gates[t.text])
+        for t in texts
+        if t.text in gates and not any(is_pin_name(s, t, profile.pin_name_gap) for s in symbols)
+    }
+    scene.fields = [named.get(id(t), t) for t in scene.fields]
+    scene.pin_numbers = [named.get(id(t), t) for t in scene.pin_numbers]
 
 
 class _Texts:
@@ -167,6 +201,33 @@ def _name_power_symbols(
     if profile.drawn_by_part and not runs:
         _name_flags_by_order(symbols, texts, scene, profile)
     _name_by_texts(symbols, texts, profile, runs, lambda text: _is_power_name(text, profile))
+    if profile.ground_stems and not runs:
+        _name_arrows_beside(symbols, texts, scene, profile)
+
+
+def _name_arrows_beside(
+    symbols: list[Symbol], texts: _Texts, scene: Scene, profile: Profile
+) -> None:
+    """A supply arrow, drawn in bare lines with one pin, whose voltage is written along its
+    stem rather than past its head, as Eagle's +3V3 is."""
+    options = []
+    for k, symbol in enumerate(symbols):
+        if not (_could_be_power(symbol) and symbol.pins):
+            continue
+        if any(len(scene.shapes[i].points) != 2 for i in symbol.shapes):
+            continue
+        along = int(not geometry.is_horizontal(symbol.pins[0].line))  # 1 for an upright stem
+        lo, hi = symbol.bbox[along], symbol.bbox[along + 2]
+        for gap, i in texts.near(symbol.bbox, POWER_NAME_GAP):
+            text = texts.texts[i]
+            start, end = text.bbox[along], text.bbox[along + 2]
+            level = round(text.angle) % 180 == 90 * along
+            if level and SUPPLY.match(text.text) and min(hi, end) - max(lo, start) > (hi - lo) / 2:
+                options.append((gap, k, i))
+    for _, k, i in sorted(options):
+        if not symbols[k].power and i not in texts.used:
+            symbols[k].power = texts.texts[i].text
+            texts.used.add(i)
 
 
 def _name_by_texts(
@@ -462,6 +523,8 @@ def _is_tee(symbol: Symbol, scene: Scene) -> bool:
     lines = [scene.shapes[i].points for i in symbol.shapes]
     if len(lines) != 2 or any(len(ln) != 2 for ln in lines):
         return False
+    if not geometry.is_axis_aligned(tuple(lines[0]), 0.01):
+        return False  # signs are placed square to the page; a switch's arm may slant
     for bar, stem in (lines, lines[::-1]):
         mid = geometry.center(geometry.bbox_of(bar))
         a, b = geometry.unit(*bar), geometry.unit(*stem)
@@ -640,7 +703,7 @@ def _in_line(symbol: Symbol, text: Text, loose: bool = False, joined: Point | No
         """Runs across the axis, as a name turned with its symbol does, with one end over
         the symbol, which spans a to b."""
         across = upright != horizontal
-        ends = (a - 0.5 <= lo <= b + 0.5) or (a - 0.5 <= hi <= b + 0.5)
+        ends = (a - 1 <= lo <= b + 1) or (a - 1 <= hi <= b + 1)
         return loose and across and lo - 0.5 <= axis <= hi + 0.5 and ends
 
     # The name sits past the end away from where the wire meets the pin.
@@ -667,6 +730,7 @@ def _assign_refs(
     of texts drawn among values, and `likely`, by id, how likely each text is to be a
     designator, where a model was learned for the generator."""
     parts = [s for s in symbols if s.pins and not s.power]
+    times = Counter(t.text for t in texts.texts)
     first_reach = profile.designator_first and runs
     candidates = []
 
@@ -735,8 +799,8 @@ def _assign_refs(
             if p is not None:  # the model weighs what the text says, and how it sits
                 # Only its doubt counts: certain designators keep the distances they have.
                 cost += UNLIKELY_COST * max(0.0, 1 - 2 * p)
-                if prefix not in COMMON_PREFIXES and p < 0.5:
-                    cost += UNKNOWN_PREFIX_COST
+                if prefix not in COMMON_PREFIXES:
+                    cost += UNKNOWN_PREFIX_COST if p < 0.5 else ODD_PREFIX_COST
                 if not match:  # at one distance, the usual form first
                     cost += UNUSUAL_FORM_COST
             elif prefix not in COMMON_PREFIXES:  # a pin name may be drawn first too
@@ -747,8 +811,13 @@ def _assign_refs(
                 cost += MANY_PINS_COST
             if profile.designators_outside and _belongs_to_a_pin(symbol, text, profile, texts):
                 cost += INSIDE_BODY_COST
+            if profile.names_by_layer and times[text.text] >= REPEATED:
+                cost += UNLIKELY_COST
             if id(text) in values:
                 cost += VALUE_FIRST_COST
+            drawn_before = (ordered or {}).get(id(symbol))
+            if drawn_before and drawn_before is not text and is_common_ref(drawn_before.text):
+                cost += LATER_FIELD_COST  # names of parts set close may lie nearer than its own
             if id(text) in among_values and is_common_ref(text.text):
                 cost += AMONG_VALUES_COST
             if runs and not runs.owns(symbol, text.seq):
@@ -890,8 +959,9 @@ def _name_by_function(
 
 def _designators_by_order(symbols: list[Symbol], scene: Scene, profile: Profile) -> dict:
     """By part id, the text in the designators' colour drawn right before the part's
-    drawing, with nothing drawn between, where the generator draws each part's value,
-    then its designator, then the part."""
+    drawing, or right after it, where the generator draws each part's value, then its
+    designator, together with the part. Exports differ in which comes first: the page's
+    is the one that leaves nearly every such text near its part; none, if neither does."""
     if not profile.value_before_designator:
         return {}
     drawn = sorted(s.seq for s in scene.shapes)
@@ -899,19 +969,61 @@ def _designators_by_order(symbols: list[Symbol], scene: Scene, profile: Profile)
         (t.seq, k) for k, t in enumerate(scene.fields) if profile.is_("designator", t.color)
     )
     seqs = [seq for seq, _ in named]
-    out = {}
+    before, after = {}, {}
     for part in symbols:
         if not part.pins or part.power or not part.shapes:
             continue
         start = min(scene.shapes[i].seq for i in part.shapes)
+        end = max(scene.shapes[i].seq for i in part.shapes)
         k = bisect.bisect_left(seqs, start) - 1
-        if k < 0:
+        if k >= 0 and drawn[bisect.bisect_right(drawn, seqs[k])] == start:
+            before[id(part)] = scene.fields[named[k][1]]
+        j = bisect.bisect_right(drawn, end)
+        k = bisect.bisect_left(seqs, drawn[j] if j < len(drawn) else math.inf) - 1
+        if k >= 0 and seqs[k] > end:
+            after[id(part)] = scene.fields[named[k][1]]
+    parts = {id(s): s for s in symbols}
+
+    def near(found: dict) -> int:
+        return sum(
+            geometry.bbox_gap(parts[i].bbox, t.bbox) <= REF_SEARCH / 2 for i, t in found.items()
+        )
+
+    # The right direction leaves no part at either end of the page without a text; and
+    # designators set far off, nearer the next part, say nothing against the usual one.
+    best = max((before, after), key=lambda found: (len(found), near(found)))
+    usual = len(before) > len(after)
+    return best if usual or near(best) >= NEAR_SHARE * len(best) else {}
+
+
+def _names_beside_pin_texts(symbols: list[Symbol], scene: Scene, profile: Profile) -> set[int]:
+    """Ids of the texts that name a part, whatever their form, by the drawing order: the one
+    word near the part but clear of it and its pins that is drawn right before or after the
+    block of its pins' names and numbers, as Eagle draws a part's name."""
+    texts = sorted(scene.fields + scene.pin_numbers, key=lambda t: t.seq)
+    index = GridIndex(boxes=(t.bbox for t in texts))
+    values = values_run(scene.fields) | values_run(scene.fields, LAYER_NEIGHBOURS)
+    out = set()
+    for part in symbols:
+        if part.power or len(part.pins) <= 2:
             continue
-        seq, i = named[k]
-        j = bisect.bisect_right(drawn, seq)
-        if j < len(drawn) and drawn[j] < start:
-            continue  # other drawing came between
-        out[id(part)] = scene.fields[i]
+        own = [
+            k
+            for k in sorted(index.within(grown(part.bbox, PIN_NAME_GAP)))
+            if id(texts[k]) not in values
+            and (texts[k].text.isdigit() or is_pin_name(part, texts[k], profile.pin_name_gap))
+        ]
+        # All in turn, but for a few no pin was read for.
+        if len(own) <= 2 or own[-1] - own[0] >= 1.5 * len(own):
+            continue
+        ends = [texts[k] for k in (own[0] - 1, own[-1] + 1) if 0 <= k < len(texts)]
+        near = [
+            t
+            for t in ends
+            if 0 < geometry.bbox_gap(t.bbox, part.bbox) <= REF_SEARCH and id(t) not in values
+        ]
+        if len(near) == 1 and _name_like(near[0].text):
+            out.add(id(near[0]))
     return out
 
 
@@ -966,11 +1078,25 @@ def _name_like(word: str) -> bool:
     )
 
 
-def whole_names(pages: list[list[Symbol]]) -> None:
+def whole_names(
+    pages: list[list[Symbol]], dotted_units: bool = False, pad_gates: bool = False
+) -> None:
     """A designator of no usual prefix with a unit after its number is a name, such as
-    I2C or GPIO1-1, unless the document shows it in other units too, as CM1A and CM1B. Units
-    of one part share no pads, so where every unit shows the same pin numbers, as R11A
-    and R11B do, each is a part of its own."""
+    I2C or GPIO1-1, and so is T2.1 but for a generator that writes units so, unless the
+    document shows it in other units too, as CM1A and CM1B. Units of one part share no
+    pads, so where every unit shows the same pin numbers, as R11A and R11B do, each is a
+    part of its own. With `pad_gates`, as in Eagle, a gate of one unnumbered pin, such as
+    J1-3, is the connector's pin on that pad; OrCAD numbers a part's units so."""
+    contacts: dict[str, list[tuple[Symbol, str]]] = {}
+    for s in (s for symbols in pages if pad_gates for s in symbols if s.ref and len(s.pins) == 1):
+        match = GATE.match(s.ref + (s.unit or ""))
+        if match and match.group(2)[0] == "-" and s.pins[0].how in (None, "position"):
+            contacts.setdefault(match.group(1), []).append((s, match.group(2)))
+    for ref, gates in contacts.items():
+        if len({unit for _, unit in gates}) > 1:
+            for s, unit in gates:
+                s.ref, s.unit = ref, unit
+                s.pins[0].number, s.pins[0].how = unit[1:], "read"
     units: dict[str, dict[str, set[str]]] = {}
     for symbols in pages:
         for s in symbols:
@@ -987,14 +1113,19 @@ def whole_names(pages: list[list[Symbol]]) -> None:
                     s.ref, s.unit = s.ref + s.unit, None
                 continue
             match = REFDES.match(s.ref)
-            if match and match.group(1).rstrip("$") not in COMMON_PREFIXES:
+            usual = match and match.group(1).rstrip("$") in COMMON_PREFIXES
+            if match and (not usual or (s.unit.startswith(".") and not dotted_units)):
                 s.ref, s.unit = s.ref + s.unit, None
 
 
 def _number_pins(symbols: list[Symbol], scene: Scene, profile: Profile, taken: set[int]) -> None:
     """Pin numbers from the texts beside pins, leaving out texts already taken as
     designators or net names (`taken` holds their ids)."""
-    texts = [t for t in scene.pin_numbers if id(t) not in taken and not _is_value(t.text)]
+    # In a colour of their own they are pad numbers whatever they say: 3V3, 0.13.
+    own_colour = not profile.colors["pin_number"] & profile.colors["field"]
+    texts = [
+        t for t in scene.pin_numbers if id(t) not in taken and (own_colour or not _is_value(t.text))
+    ]
     # Where pads are always numbered, a sign or a word by a pin is its name.
     numbered = not profile.pin_numbers_have_digits
     numbers = [t for t in texts if numbered or any(c.isdigit() for c in t.text)]
@@ -1089,7 +1220,9 @@ def _number_pins(symbols: list[Symbol], scene: Scene, profile: Profile, taken: s
     # Texts in a colour both roles share are in both lists; each names one pin at most.
     seen = {id(t) for t in unused}
     _name_pins(
-        symbols, unused + [t for t in scene.fields if id(t) not in seen], profile.pin_name_gap
+        symbols,
+        unused + [t for t in scene.fields if id(t) not in seen] + scene.pin_names,
+        profile.pin_name_gap,
     )
 
     # Last, a transistor with neither numbers nor names shown: its pins by role. A
@@ -1749,7 +1882,7 @@ def _is_value(text: str) -> bool:
 
 
 def _is_net_name(text: str) -> bool:
-    return any(c.isalpha() for c in text)
+    return any(c.isalpha() for c in text) or bool(BARE_VOLTAGE.match(text))
 
 
 def is_pin_name(symbol: Symbol, text: Text, gap: float = PIN_NAME_GAP) -> bool:

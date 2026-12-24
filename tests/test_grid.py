@@ -5,7 +5,7 @@ import random
 import pytest
 
 from schem2net import grid, profile
-from schem2net.primitives import Page, Path
+from schem2net.primitives import Page, Path, Text
 
 WIRE = (13, 171, 118)
 
@@ -38,6 +38,8 @@ def test_rescale():
     page = grid.rescale(_page(0.5), 2.0)
     assert page.width == pytest.approx(558.8)
     assert page.paths[0].width == pytest.approx(0.15)
+    short = Text(0, "A", (0, 0, 1, 1), 1.0, 0.0, (0, 0, 0), shrink=0.4)
+    assert grid.rescale(Page(1, 10, 10, texts=[short]), 2.0).texts[0].shrink == 0.8
 
 
 def _recoloured(page: Page, colour) -> Page:
@@ -69,5 +71,10 @@ def test_pin_pitch_tells_a_page_read_at_twice_its_size():
         return part
 
     assert grid.pitch_factor([chip(20 * k, 5.08) for k in range(4)]) == 2.0
+    wide = [chip(20 * k, 10.16) for k in range(4)]
+    assert grid.pitch_factor(wide, 4.4) == 4.0
+    assert grid.pitch_factor(wide, 2.3) == 1.0  # lettered at true size: parts of wide pitch
+    assert grid.pitch_factor([chip(20 * k, 1.3) for k in range(4)]) == 0.5
     assert grid.pitch_factor([chip(20 * k, 2.54) for k in range(4)]) == 1.0
     assert grid.pitch_factor([chip(0, 5.08)]) == 1.0  # too few pins to judge
+    assert grid.pitch_factor([chip(20 * k, 13.9) for k in range(4)]) == 1.0  # no whole number

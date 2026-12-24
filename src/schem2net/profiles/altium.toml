@@ -1,11 +1,12 @@
 # Altium Designer's default schematic colours.
 
 [colors]
+# A part a variant leaves out is drawn dimmed, all of it in the one grey (191, 190, 188).
 wire = [[0, 0, 128]]  # buses too, drawn thicker
-symbol = [[128, 0, 0], [0, 0, 255]]  # part bodies and power ports
-pin = [[0, 0, 0]]  # pins have their own colour
-field = [[0, 0, 128]]  # designators and comments
-pin_number = [[0, 0, 0]]  # pin names too; those sit inside the body
+symbol = [[128, 0, 0], [0, 0, 255], [191, 190, 188]]  # part bodies and power ports
+pin = [[0, 0, 0], [191, 190, 188]]  # pins have their own colour
+field = [[0, 0, 128], [191, 190, 188]]  # designators and comments
+pin_number = [[0, 0, 0], [191, 190, 188]]  # pin names too; those sit inside the body
 local_label = [[128, 0, 0]]  # net labels, and the names of power ports
 
 [power]

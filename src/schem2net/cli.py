@@ -160,8 +160,8 @@ def _say(design: Design) -> None:
         if issue.kind == "generator_guessed":
             typer.echo(
                 f"{design.source.file}: the PDF does not say what drew it, and its colours "
-                f"are none schem2net knows; read as {issue.detail}, the reading that joined "
-                "the most pins. Check it with care.",
+                f"are none schem2net knows; read as {issue.detail}, the closest match. "
+                "Check it with care.",
                 err=True,
             )
     for issue in issues:

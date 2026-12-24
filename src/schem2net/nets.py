@@ -22,6 +22,7 @@ TOL = 0.05  # mm; KiCad places connections exactly
 NO_CONNECT_REACH = 0.3  # mm from a pin's tip to the middle of its no-connect cross, as printed
 POLARISED = re.compile(r"pol|^CP|elec|tant", re.I)
 LABEL_GAP = 1.5  # mm between a local label's baseline and its wire
+LABEL_END_GAP = 0.8  # mm along the line from a label's ink to the wire it starts or ends at
 LABEL_TIP_GAP = 0.5  # mm from a bare label's baseline corner to a perpendicular pin tip
 
 WEIGHTS = {
@@ -107,6 +108,8 @@ class Netlister:
         # Nodes that name a group bus, with the bus they name: (page, node, bus)
         self.group_names: list[tuple[int, tuple, busnames.Bus]] = []
         self.renamed: set[tuple] = set()  # sheet pins whose bus a label names
+        # Parts and signs drawn with no name found: page, place and the nodes they meet.
+        self.nameless: list[tuple[int, Point, list[tuple]]] = []
 
     def _key(self, name: str) -> str:
         """A net name as names are matched: in capitals too where case tells nothing."""
@@ -237,6 +240,16 @@ class Netlister:
                 pin_lines.append((pin.line, node))
 
         pin_index = GridIndex(boxes=(geometry.bbox_of(line) for line, _ in pin_lines))
+        ports_at = [  # of sheets on this page, and of this page itself
+            (pin.at, ("sp", page, si, k))
+            for si, sheet in enumerate(scene.sheets if scene.path else [])
+            for k, pin in enumerate(sheet.pins)
+        ] + [
+            (tip, ("l", page, li))
+            for li, label in enumerate(scene.labels)
+            if label.kind == "hier" and label.outline
+            for tip in _label_tips(label)
+        ]
         for li, label in enumerate(scene.labels):
             node = ("l", page, li)
             key = self._key(label.text)
@@ -272,7 +285,12 @@ class Netlister:
                 tips = [(v, node) for v in _label_tips(label)]
                 (bus_points if bus else points).extend(tips)
             else:
-                target = _under_label(label, wires, wire_index, pin_lines, pin_index, ("w", page))
+                if label.wire in wires and _above(label) <= LABEL_GAP:
+                    target = ("w", page, wires.index(label.wire))
+                else:
+                    target = _under_label(
+                        label, wires, wire_index, pin_lines, pin_index, ("w", page)
+                    ) or _ends_at(label, ports_at)
                 if target:
                     self.join(node, target, "label")
                     if target[0] == "w":
@@ -322,6 +340,19 @@ class Netlister:
                 q, other = points[m]
                 if other != node and geometry.distance(p, q) <= TOL:
                     self.join(node, other, "direct")
+
+        for tips in scene.nameless:
+            met = [
+                ("w", page, j) for p in tips for j in wire_index.near(p, TOL) if _on(p, wires[j])
+            ]
+            met += [
+                points[m][1]
+                for p in tips
+                for m in point_index.near(p, TOL)
+                if geometry.distance(p, points[m][0]) <= TOL
+            ]
+            if met:
+                self.nameless.append((page, tips[0], met))
 
         # A power port placed over the end of a pin, rather than at its tip.
         for p, node in points:
@@ -532,6 +563,11 @@ class Netlister:
                 )
             )
 
+        # What has no name joins nothing here: each net it meets lacks its pin or its name.
+        for page, at, met in self.nameless:
+            pins = sorted({pin for node in met for pin in members.get(find(node), ())})
+            issues.append(Issue(kind="unnamed_part", page=page, at=at, pins=pins))
+
         # Consistency checks. Each failure is reported and caps the confidence of its nets.
         caps: dict[tuple, float] = defaultdict(lambda: 1.0)
         power: dict[tuple, set[str]] = defaultdict(set)
@@ -716,7 +752,7 @@ def _under_label(
             continue
         gap = geometry.dot(seg[0], across) - base
         a, b = geometry.dot(seg[0], along), geometry.dot(seg[1], along)
-        overlaps = min(a, b) <= hi + 0.5 and max(a, b) >= lo - 0.5
+        overlaps = min(a, b) <= hi + LABEL_END_GAP and max(a, b) >= lo - LABEL_END_GAP
         if -0.2 <= gap <= LABEL_GAP and overlaps and (best is None or gap < best[0]):
             best = (gap, node)
     if best:
@@ -731,6 +767,29 @@ def _under_label(
         if -0.2 <= gap <= LABEL_TIP_GAP and min(abs(end - lo), abs(end - hi)) <= LABEL_TIP_GAP:
             tips.append(node)
     return tips[0] if len(tips) == 1 else None
+
+
+def _above(label: Label) -> float:
+    """How far a bare label's baseline is above the wire it was found on, where they run
+    alike; nothing for a wire across it."""
+    across = geometry.reading_frame(label.angle)[1]
+    a, b = (geometry.dot(end, across) for end in label.wire)
+    return a - geometry.extent(label.bbox, across)[1] if abs(a - b) < 1e-3 else 0.0
+
+
+def _ends_at(label: Label, points: list[tuple[Point, tuple]]) -> tuple | None:
+    """The one of these points a bare label's baseline starts or ends at, as at a port it
+    is set on with no wire between."""
+    along, across = geometry.reading_frame(label.angle)
+    ends = geometry.extent(label.bbox, along)
+    base = geometry.extent(label.bbox, across)[1]
+    found = [
+        node
+        for at, node in points
+        if -0.2 <= geometry.dot(at, across) - base <= LABEL_GAP
+        and min(abs(geometry.dot(at, along) - end) for end in ends) <= LABEL_END_GAP
+    ]
+    return found[0] if len(found) == 1 else None
 
 
 def _apart(parts: list[tuple]) -> list[set[int]]:
