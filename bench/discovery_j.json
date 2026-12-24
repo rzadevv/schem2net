@@ -1,0 +1,32 @@
+{
+ "corpora": "J (sealed, read once) and K (practice: a half that is looked at, a half that is only scored)",
+ "protocol": "docs/evaluation-protocol.md",
+ "registered": "2026-12-24, committed before the first search below was run",
+ "why": "On corpus I the reader gained 0.7 points of pins read right where the designs its rules were written on gained 6.3. Each round of work is judged on K's scored half, of which only totals are read; J is read once at the end.",
+ "searches": {
+  "api": "GitHub REST code search, GET /search/code?q=QUERY&per_page=100&page=1..10, default sort; raw responses kept locally",
+  "queries": {
+   "eagle": "\"eagle.dtd\" extension:sch size:RANGE",
+   "altium": "\"DocumentPath\" extension:PrjPcb size:RANGE",
+   "easyeda": "\"editorVersion\" \"docType\" extension:json size:RANGE",
+   "orcad": "\"ExpressProject\" extension:opj size:RANGE"
+  },
+  "ranges": {
+   "eagle": ["<60000", "60000..120000", "120000..200000", ">200000"],
+   "altium": ["<25000", "25000..35000", "35000..50000", ">50000"],
+   "easyeda": ["<50000", "50000..100000", "100000..200000", ">200000"],
+   "orcad": ["<4000", "4000..8000", "8000..16000", ">16000"]
+  },
+  "kicad": "no new search: the repositories corpus H's registered search returned and nobody has looked at",
+  "order": "repositories in order of their first result, the four ranges taken in turn, one from each",
+  "looked_at_most": {"eagle": 1200, "altium": 1200, "easyeda": 1000, "orcad": 1200, "kicad": 655}
+ },
+ "rules": [
+  "Exclusions, circuits, commits and licences as in bench/discovery_h.json, the manifests of A to I, P, W and X included; forks are left out.",
+  "Pairing by the rule used for corpora W and I, with no look at any PDF: a source with exactly one PDF of its name, or the one schematic-like PDF in its folder. For KiCad a repository's own PDF where one pairs, else an export.",
+  "At most two circuits of one owner. An owner is a group.",
+  "verify-corpus decides which pairs are kept, before any reading.",
+  "An owner's designs go to J where the first byte of sha256('corpus-j:' + owner) is below 64, else to K, whose dev and test halves are the corpus's own split by owner.",
+  "J's PDFs are looked at by eye only after a candidate is frozen, to list those that are no schematics. K's test half is never looked at: no design of it is opened, named or listed with its own figures."
+ ]
+}
