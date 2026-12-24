@@ -11,6 +11,22 @@ third-party attribution, font permission, or asset-specific clearance record.
 The sdist includes the benchmark source manifests and training code, but those
 do not establish a complete binary-to-training-input rights chain.
 
+## Changes since that candidate
+
+Two font tables in `profiles/` are built from the fonts themselves, with no schematic
+among their sources:
+
+| Asset | Source | Licence | Built by |
+|---|---|---|---|
+| `kicad_font.json` | [NewStroke](https://vovanium.ru/sledy/newstroke/en) by Vladimir Uryvaev, `newstroke-font.tgz` (SHA-256 `dba1c334834e21bdbd15395dc610ecc2bf2eb6675ba0c4585597b375b7bd099e`), `font.lib`, `symbol.lib` and `charlist.txt` | CC0 1.0, stated in the archive's `README.txt` (2015-11-18) and on the project page | `python -m bench.newstroke DIR OUT` |
+| `eagle_fills.json` | Liberation Sans Regular 2.1.5 (SHA-256 `baccc64becc3eb7d104b7c84d99f5314a0a1f896e2b3ea6c2f22fc08d2003bee`); TeX Gyre Heros Regular 2.004 (`6ae1a09d5a940367b7aaaa91ee8bd8a2c333bfe193e7096e23f931357d62081f`) | SIL Open Font License 1.1; GUST Font License | `python -m bench.letters OUT FONT...` |
+
+Both rebuild to the same bytes, whose hashes `tests/test_fills.py` pins. KiCad's own source
+carries a later version of the first font under the GPL; nothing was
+taken from it. The second table holds coarse measurements of each letter, no outlines. It
+replaces one measured on development schematics, so the entry for `eagle_fills.json` below
+describes the frozen candidate only.
+
 ## What can be established
 
 All five assets are byte-identical in the initial audit baseline, recent baseline

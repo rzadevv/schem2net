@@ -24,6 +24,11 @@ def learned_file(name: str):
     """A learned file of profiles/, or of the folder set with use_learned."""
     if _learned is not None:
         return _learned / name
+    return font_file(name)
+
+
+def font_file(name: str):
+    """A file of profiles/ that is not learned: a table built from a font itself."""
     return resources.files("schem2net").joinpath("profiles", name)
 
 
@@ -47,6 +52,7 @@ class Profile:
     pin_numbers_above: bool = False
     pin_numbers_overhang: bool = False  # a number may overhang the tip of a short pin
     hidden_pin_one_at_bottom: bool = False
+    pins_of_one_width: bool = False  # every pin on a page is drawn as thin as the others
     pins_at_body_edge: bool = False
     pinless_at_body_edge: bool = False  # only parts drawn with no pin line at all
     flags_on_pins: bool = False  # port flags may sit straight on a pin's tip
@@ -80,6 +86,7 @@ class Profile:
     designators_in_pin_colour: bool = False
     designators_outside: bool = False  # the libraries place designators outside the body
     labels_span_pages: bool = False
+    off_sheet_connectors: bool = False  # nets named at double chevrons, on every sheet
     names_case_blind: bool = False  # net names differing only in case are one net
     labels_in_outlines: bool = False
     labels_on_wires: bool = False  # a field-coloured name laid along a wire is its label
@@ -152,6 +159,7 @@ def parse(name: str, data: dict) -> Profile:
         pin_numbers_above=pins.get("numbers_above", False),
         pin_numbers_overhang=pins.get("numbers_overhang", False),
         hidden_pin_one_at_bottom=pins.get("hidden_one_at_bottom", False),
+        pins_of_one_width=pins.get("one_width", False),
         pins_at_body_edge=bool(pins.get("at_body_edge", False)),
         pinless_at_body_edge=pins.get("at_body_edge") == "pinless",
         flags_on_pins=pins.get("flags_on_tips", False),
@@ -183,6 +191,7 @@ def parse(name: str, data: dict) -> Profile:
         designators_in_pin_colour=order.get("designators_in_pin_colour", False),
         designators_outside=order.get("designators_outside", False),
         labels_span_pages=labels.get("span_pages", False),
+        off_sheet_connectors=labels.get("off_sheet_connectors", False),
         names_case_blind=labels.get("case_blind", False),
         labels_in_outlines=labels.get("in_outlines", False),
         labels_on_wires=labels.get("on_wires", False),

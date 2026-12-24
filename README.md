@@ -116,8 +116,8 @@ PDFium, Pydantic and Typer. Scikit-learn is needed for model training, not infer
 
 ## License and distribution status
 
-Project source is under [Apache-2.0](LICENSE). The five bundled learned assets
-predate this cleanup and remain unchanged. Their exact training provenance,
-source notices and font-shape permissions still need review; see the
-[asset inventory](docs/learned-assets.md). This repository is not an approved
+Project source is under [Apache-2.0](LICENSE). Four bundled files are learned
+from public schematics; two more are tables of letter shapes built from openly licensed
+fonts. The training provenance and source notices of the learned ones still need review;
+see the [asset inventory](docs/learned-assets.md). This repository is not an approved
 production release. Package publication is disabled pending that review.

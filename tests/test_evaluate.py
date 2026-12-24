@@ -292,3 +292,17 @@ def test_learn_write_helpers_accept_uniform_signature_and_save_npz(tmp_path, mon
     )
     assert group_msg == "groups.npz: 1 pairs of shapes in 1 designs"
     assert (tmp_path / "groups.npz").exists()
+
+
+def test_an_older_extractor_without_a_font_table_is_probed(tmp_path, monkeypatch):
+    """The comparator is probed with its own package, which may know no such tables."""
+    from schem2net import profile
+    from schem2net.bench import reader
+
+    monkeypatch.delattr(profile, "font_file")
+    monkeypatch.setattr(profile, "learned_file", lambda name: tmp_path / name)
+    for name in reader.LEARNED:
+        (tmp_path / name).write_bytes(b"")
+    monkeypatch.setattr(reader, "FONTS", ("kicad_font.json", "absent.json"))
+    files = reader.environment(None)["files"]
+    assert sorted(files) == sorted((*reader.LEARNED, "kicad_font.json"))

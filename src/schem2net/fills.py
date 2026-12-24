@@ -14,9 +14,9 @@ from functools import cache
 
 import numpy as np
 
-from schem2net import strokes
+from schem2net import geometry, strokes
 from schem2net.primitives import BBox, Path, Text
-from schem2net.profile import learned_file
+from schem2net.profile import font_file
 
 MAX_HEIGHT = 5.0  # mm; filled shapes taller than this across the line are not text
 GRID = 12  # raster cells along each side of a letter
@@ -209,14 +209,22 @@ def _lines(path: Path, upright: bool) -> list[Line]:
             glyphs.append([ring])
             lo, hi = start, end
 
-    rows: list[list[Glyph]] = []
-    prev = None
+    letters: list[Glyph] = []
     for group in glyphs:
         points = np.concatenate(group)
         box = (points[:, 0].min(), points[:, 1].min(), points[:, 0].max(), points[:, 1].max())
+        # The holes of a letter such as $ may be drawn before the outline around them.
+        while letters and geometry.contains(box, letters[-1].box):
+            group = letters.pop().rings + group
+        letters.append(Glyph(group, box))
+
+    rows: list[list[Glyph]] = []
+    prev = None
+    for letter in letters:
+        box = letter.box
         if prev is None or box[0] < prev:  # back to the left: another line
             rows.append([])
-        rows[-1].append(Glyph(group, box))
+        rows[-1].append(letter)
         prev = box[0]
 
     out = []
@@ -277,7 +285,7 @@ def _text(line: Line, chars: list[str | None]) -> Text:
 
 
 def _font(name: str) -> Table:
-    return _table(learned_file(f"{name}_fills.json"))
+    return _table(font_file(f"{name}_fills.json"))
 
 
 @cache

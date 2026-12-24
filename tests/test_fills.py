@@ -1,9 +1,11 @@
 """Text printed as filled glyph outlines."""
 
+import hashlib
 from unittest import mock
 
 from schem2net import fills, strokes
 from schem2net.primitives import Path
+from schem2net.profile import font_file
 
 # Two letters as outlines one unit high: an O with its hole, and an L.
 O_RINGS = [
@@ -40,6 +42,14 @@ def test_filled_text_is_read():
     assert used == {1, 2}
 
 
+def test_hole_drawn_before_its_outline_stays_in_the_letter():
+    path = _path("LO", 10, 20, 1.6, 1)
+    path.subpaths[1:] = path.subpaths[:0:-1]  # the O's hole, then the O
+    with mock.patch.object(fills, "_font", lambda name: _table()):
+        texts, _ = fills.read([path], "eagle")
+    assert [t.text for t in texts] == ["LO"]
+
+
 def test_filled_and_stroked_shapes_are_drawing():
     with mock.patch.object(fills, "_font", lambda name: _table()):
         texts, used = fills.read([_path("LOL", 10, 20, 1.6, 1, stroke=(80, 80, 80))], "eagle")
@@ -72,3 +82,15 @@ def test_stroke_line_of_neighbouring_values_is_split_per_part():
     assert ["".join(chars) for _, chars in spaced_supply] == ["VCCIO", "VCCIO"]
     word = strokes._values_apart(line("VCC10k", {}), list("VCC10k"))
     assert ["".join(chars) for _, chars in word] == ["VCC10k"]
+
+
+def test_the_font_tables_are_the_documented_ones():
+    """docs/learned-assets.md says what each is built from; a new table needs a new entry."""
+    hashes = {
+        name: hashlib.sha256(font_file(name).read_bytes()).hexdigest()[:16]
+        for name in ("eagle_fills.json", "kicad_font.json")
+    }
+    assert hashes == {
+        "eagle_fills.json": "236f8232106bb6a4",
+        "kicad_font.json": "fd6e5b1d7d1a3c26",
+    }

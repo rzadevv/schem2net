@@ -20,7 +20,8 @@ from importlib import metadata
 from pathlib import Path
 
 MEMORY = 4 * 1024**3  # bytes of address space a design may take
-LEARNED = ("roles.npz", "designators.npz", "groups.npz", "eagle_font.json", "eagle_fills.json")
+LEARNED = ("roles.npz", "designators.npz", "groups.npz", "eagle_font.json")
+FONTS = ("eagle_fills.json", "kicad_font.json")  # tables built from the fonts themselves
 # Where PDFium looks for fonts to stand in for those a PDF does not embed, on Linux.
 FONT_DIRS = ("/usr/share/fonts", "/usr/local/share/fonts", "/usr/share/X11/fonts")
 
@@ -38,6 +39,8 @@ def environment(library: str | None) -> dict:
         if f.suffix in (".py", ".toml") and not {"__pycache__", "bench"} & parts:
             code.update(f.relative_to(package).as_posix().encode() + f.read_bytes())
     files = {n: _digest(Path(str(profile.learned_file(n)))) for n in LEARNED}
+    tables = [package / "profiles" / n for n in FONTS]  # an older release may lack one
+    files |= {f.name: _digest(f) for f in tables if f.is_file()}
     if library:
         files |= {f.name: _digest(f) for f in sorted(Path(library).glob("*")) if f.is_file()}
     # Text boxes of fonts a PDF does not embed depend on the stand-ins installed.

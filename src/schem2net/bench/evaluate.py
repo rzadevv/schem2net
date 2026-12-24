@@ -19,7 +19,7 @@ from pathlib import Path
 from schem2net import kicad
 from schem2net.bench import corpus as corpora
 from schem2net.bench import reader
-from schem2net.bench.reader import LEARNED
+from schem2net.bench.reader import FONTS, LEARNED
 from schem2net.bench.score import (
     PIN_MARGIN,
     SILENT_MARGIN,
@@ -266,7 +266,10 @@ def compare_reports(before: Path, after: Path) -> tuple[list[str], list[str]]:
         return out, ["cannot compare an evaluate reading with a bench run"]
     if all(probes):
         deps = [p.get("dependencies", {}) for p in probes]
-        libs = [{k: v for k, v in p.get("files", {}).items() if k not in LEARNED} for p in probes]
+        libs = [
+            {k: v for k, v in p.get("files", {}).items() if k not in LEARNED + FONTS}
+            for p in probes
+        ]
         apart = [
             k
             for k in ("seal", "python", "machine", "pdfium", "fonts", "embedded")

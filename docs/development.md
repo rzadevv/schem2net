@@ -29,7 +29,7 @@ coverage floor is 80%, not a claim that all input styles are reliable.
 | Path | Purpose |
 |---|---|
 | `src/schem2net/` | Runtime pipeline, IR, CLI, exporters and reports. |
-| `src/schem2net/profiles/` | Generator conventions and five bundled learned assets. |
+| `src/schem2net/profiles/` | Generator conventions, four learned files and two font tables. |
 | `src/schem2net/bench/` | Corpus construction, truth readers, training and scoring. |
 | `tests/` | Unit, property and end-to-end regression tests; synthetic fixtures. |
 | `bench/corpus_*.toml` | Pinned external sources and grouping inputs. |

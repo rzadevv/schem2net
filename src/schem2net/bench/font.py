@@ -1,11 +1,11 @@
-"""Build the tables of Eagle's glyph shapes from PDFs and their .sch files.
+"""Build the table of Eagle's glyph shapes from PDFs and their .sch files.
 
 The .sch says which texts are on a sheet and where, pin names and pad numbers
 included. Its sheet is laid over the PDF page by the wires both share; each line
-of text in the PDF, stroked or filled, is then paired with the sheet text of the
+of text in the PDF is then paired with the sheet text of the
 same length nearest to it, and every glyph becomes a labelled sample. Samples of
 each character are grouped by shape, and the shapes seen often enough make the
-table: one for the stroke font, one for letters printed as filled outlines.
+table. Letters printed as filled outlines have one built from fonts, by bench/letters.py.
 """
 
 import json
@@ -15,7 +15,7 @@ import xml.etree.ElementTree as ET
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from schem2net import fills, geometry, grid, pdf, profile, strokes
+from schem2net import geometry, grid, pdf, profile, strokes
 
 PAIR_DISTANCE = 1.0  # mm between a sheet text's anchor and a stroked line
 SAME_SHAPE = 0.06  # glyph distance within one group of samples
@@ -23,20 +23,18 @@ MIN_SHARE = 0.1  # a group must hold this share of a character's samples
 VARIANT = 0.55  # glyph distance from a character's usual shape still taken as it
 COMMON_VARIANT = 0.25  # a shape seen this often, against the usual one, is kept anyway
 ONE_STROKE = set("-_/\\|.,'`")  # characters drawn with a single stroke
-SAME_OUTLINE = 0.07  # filled-letter distance within one group of samples
 PIN_LENGTHS = {"point": 0.0, "short": 2.54, "middle": 5.08, "long": 7.62}  # mm
 PAD_RISE = 1.3  # mm from a pin's line to the middle of its pad number
 NAME_START = 2.3  # mm past a pin's inner end where its name begins
 
 Sample = tuple[str, strokes.Shape]
-FillSample = tuple[str, fills.Shape]
 
 
-def samples(sch: Path, pdf_file: Path) -> tuple[list[Sample], list[FillSample]]:
-    """Labelled glyphs of the stroke font and of filled outlines."""
+def samples(sch: Path, pdf_file: Path) -> list[Sample]:
+    """Labelled glyphs of the stroke font."""
     root = ET.parse(sch).getroot()
     texts = _sheet_texts(root)
-    stroked, outlined = [], []
+    stroked = []
     rules = profile.load("eagle")
     for index, page in enumerate(pdf.read(pdf_file).pages):
         page = grid.rescale(page, 1 / grid.scale(page, rules))  # the sheet's own size
@@ -56,13 +54,7 @@ def samples(sch: Path, pdf_file: Path) -> tuple[list[Sample], list[FillSample]]:
                 stroked += [
                     (c, strokes.normalise(g, line)) for g, c in zip(line.glyphs, text, strict=True)
                 ]
-        for line in fills.lines(page.paths):
-            text = _pair(fills.box(line), len(line.glyphs), placed)
-            if text:
-                outlined += [
-                    (c, fills.shape(g, line)) for g, c in zip(line.glyphs, text, strict=True)
-                ]
-    return stroked, outlined
+    return stroked
 
 
 def _pair(box, count: int, placed: list[tuple[str, float, float]]) -> str | None:
@@ -106,11 +98,11 @@ def gap_samples(
     return found
 
 
-def samples_of(job: tuple[Path, Path]) -> tuple[list[Sample], list[FillSample]]:
+def samples_of(job: tuple[Path, Path]) -> list[Sample]:
     try:
         return samples(*job)
     except (ET.ParseError, ValueError, KeyError):
-        return [], []
+        return []
 
 
 def gap_samples_of(job: tuple) -> list[tuple[str, strokes.Shape]]:
@@ -156,34 +148,6 @@ def build(found: list[tuple[str, strokes.Shape]]) -> list[dict]:
         near = strokes.distance(shape, first) < VARIANT and len(shape) >= 0.6 * len(first)
         if near or size >= COMMON_VARIANT * seen:
             table[char].append([[round4(p) for p in seg] for seg in shape])
-    return [{"char": char, "shapes": shapes} for char, shapes in sorted(table.items())]
-
-
-def build_fills(found: list[FillSample]) -> list[dict]:
-    """A few typical filled shapes for each character, as for the stroke font."""
-    by_char: dict[str, list[fills.Shape]] = defaultdict(list)
-    for char, shape in found:
-        by_char[char].append(shape)
-    groups = []  # (char, medoid, size)
-    for char, shapes in by_char.items():
-        clusters: list[list[fills.Shape]] = []
-        for shape in shapes:
-            for c in clusters:
-                if fills.distance(c[0], shape) < SAME_OUTLINE:
-                    c.append(shape)
-                    break
-            else:
-                clusters.append([shape])
-        for c in clusters:
-            if len(c) >= 2 and len(c) >= MIN_SHARE * len(shapes):
-                medoid = min(c[:50], key=lambda s: sum(fills.distance(s, t) for t in c[:50]))
-                groups.append((char, medoid, len(c)))
-    table: dict[str, list] = defaultdict(list)
-    kept: list[fills.Shape] = []
-    for char, shape, _ in sorted(groups, key=lambda g: -g[2]):
-        if all(fills.distance(shape, other) >= SAME_OUTLINE for other in kept):
-            kept.append(shape)
-            table[char].append(fills.to_json(shape))
     return [{"char": char, "shapes": shapes} for char, shapes in sorted(table.items())]
 
 

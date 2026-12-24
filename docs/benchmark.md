@@ -185,14 +185,16 @@ KiCad, so G also measures KiCad from a maker that A and D lack. None shares a fi
 its true nets with a design of another corpus. The whole corpus is the holdout
 (`holdout_share = 1.0`); no model learns from it and no rule is judged on it.
 
-Eagle draws most text with its own stroke font, and some PDFs carry text as
-filled outlines. `schem2net build-models font` learns the shapes of both kinds of
-letters from the corpus C dev split: the `.sch` sheet is laid over the page by
+Eagle draws most text with its own stroke font. `schem2net build-models font` learns the
+shapes of its letters from the corpus C dev split: the `.sch` sheet is laid over the page by
 the wires both share, each line of text is paired with the `.sch` text of the
 same length placed at that spot (net labels, names and values, symbol text,
-pin names and pad numbers), and the tables are written to
-`profiles/eagle_font.json` and `profiles/eagle_fills.json`. Test boards are
-never used.
+pin names and pad numbers), and the table is written to
+`profiles/eagle_font.json`. Test boards are never used.
+
+Two more tables come from fonts, not from designs: `eagle_fills.json`, for text a printer
+turned into filled outlines, and `kicad_font.json`, KiCad's own stroke font. See
+[learned assets](learned-assets.md).
 
 ## Roles for pages printed in black
 
@@ -232,13 +234,13 @@ that had. Test figures are not affected: test designs are never learned from.
 
 ## Learned files
 
-Five files in `profiles/` are learned from the dev splits, never from test:
+Four files in `profiles/` are learned from the dev splits, never from test:
 
 | File | Learned from | Made by |
 |---|---|---|
 | `roles.npz` | colour pages of A, B, C, E and F | `schem2net build-models roles` |
 | `designators.npz` | A to E, with their truth netlists | `schem2net build-models designators` |
-| `eagle_font.json`, `eagle_fills.json` | C, with its `.sch` files | `schem2net build-models font` |
+| `eagle_font.json` | C, with its `.sch` files | `schem2net build-models font` |
 | `groups.npz` | the Eagle designs of C and D and the EasyEDA ones of E, with their sources | `schem2net build-models groups` |
 
 They hold tree thresholds, leaf values and glyph strokes measured from those

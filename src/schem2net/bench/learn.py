@@ -69,8 +69,7 @@ def _write_groups(rows: Rows, out: Path, _workers: int) -> str:
 
 
 def _write_font(rows: Rows, out: Path, workers: int) -> str:
-    found = [s for _, (stroked, _) in rows for s in stroked]
-    filled = [s for _, (_, outlined) in rows for s in outlined]
+    found = [s for _, stroked in rows for s in stroked]
     # Then glyphs too rare to place by position, from lines missing only them.
     table = font.build(found)
     shapes = [
@@ -81,11 +80,8 @@ def _write_font(rows: Rows, out: Path, workers: int) -> str:
         found += [s for got in pool.map(font.gap_samples_of, jobs) for s in got]
     table = font.build(found)
     font.write(table, out / "eagle_font.json")
-    fills = font.build_fills(filled)
-    font.write(fills, out / "eagle_fills.json")
     return (
-        f"eagle_font.json: {len(table)} stroked characters from {len(found)} glyphs, "
-        f"{len(fills)} outlined from {len(filled)}, in {len(rows)} designs"
+        f"eagle_font.json: {len(table)} characters from {len(found)} glyphs in {len(rows)} designs"
     )
 
 
