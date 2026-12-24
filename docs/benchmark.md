@@ -15,6 +15,31 @@ separate, repeatedly optimized 198-design development corpus. These evaluations
 and the historical test/holdout tables below retain their original results and
 extractor versions; they do not measure subsequent extractor changes.
 
+### Development comparison, 24 December 2026
+
+The rules added since `325eda3` were written on corpus W, schematics found in open
+repositories that no earlier corpus used, and checked for regressions on the development
+splits of A to F. Both readings use the drawing alone, no part library and the same
+scorer. These figures compare two versions on designs the newer one was developed on:
+they say what the changes did, not how accurate a reading of a new schematic is.
+
+| Set | Designs | Pins | Pins right | Nets exact | Silent errors |
+|---|---|---|---|---|---|
+| W, all generators | 80 | 16,843 | 0.774 → 0.837 | 0.623 → 0.735 | 0.48% → 0.26% |
+| A, KiCad | 49 | 23,393 | 0.928 → 0.930 | 0.910 → 0.916 | 0.06% → 0.06% |
+| B, Altium | 25 | 4,963 | 0.915 → 0.923 | 0.749 → 0.763 | 0.42% → 0.34% |
+| C, Eagle | 78 | 5,932 | 0.869 → 0.875 | 0.673 → 0.684 | 0.00% → 0.03% |
+| D, Olimex | 19 | 10,719 | 0.862 → 0.881 | 0.693 → 0.747 | 0.28% → 0.16% |
+| E, EasyEDA | 13 | 2,936 | 0.803 → 0.807 | 0.605 → 0.611 | 1.43% → 1.26% |
+| F, OrCAD | 14 | 7,910 | 0.932 → 0.932 | 0.833 → 0.833 | 0.35% → 0.35% |
+
+By generator, W's pins right are 0.87 for KiCad, 0.85 for EasyEDA, 0.81 for Altium and
+0.70 for Eagle. One KiCad design of W prints no designators, and its 1,046 pins count as
+lost. Four designs lost one to three pins each. Nine candidates whose PDFs, by eye, are no
+schematics (board prints, flow charts) were left out of W before any rule was written, and
+one more is a copy of another. Corpus I, drawn up with W and held out whole, had not been
+read when these figures were taken.
+
 <a id="results"></a>
 
 ## Historical test and holdout results
@@ -75,6 +100,8 @@ share of them that point at something wrong.
 | E | EasyEDA schematic PDFs, Std and Pro | The EasyEDA source the PDF sits beside |
 | F | OrCAD Capture schematic PDFs | The Cadence Allegro board the PDF sits beside |
 | G | Newer Olimex and SparkFun boards, KiCad and Eagle, held out whole | The schematic the PDF sits beside |
+| W | Schematics of all five generators from repositories no earlier corpus used, for development | The source the PDF sits beside |
+| I | The same search, other owners, held out whole and unread | The source the PDF sits beside |
 
 Manifests (`bench/corpus_*.toml`) store references only: a repository URL and
 commit, or a demo that ships with KiCad.
