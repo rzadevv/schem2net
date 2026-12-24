@@ -476,14 +476,10 @@ def _has_triangle(symbol: Symbol, scene: Scene) -> bool:
     # Curves are drawn with many points; a triangle and its stem need few.
     straight = [scene.shapes[i].points for i in symbol.shapes if len(scene.shapes[i].points) <= 8]
     segs = _merge_collinear([seg for points in straight for seg in geometry.segments(points)])
-    corners = [p for seg in segs for p in seg]
+    corners = list(dict.fromkeys(p for seg in segs for p in seg))
 
-    def joined(a: Point, b: Point) -> bool:
-        return any(
-            geometry.distance_to_segment(a, seg) <= CORNER_GAP
-            and geometry.distance_to_segment(b, seg) <= CORNER_GAP
-            for seg in segs
-        )
+    def at(p: Point, among: list[Segment]) -> list[Segment]:
+        return [seg for seg in among if geometry.distance_to_segment(p, seg) <= CORNER_GAP]
 
     for base in segs:
         if geometry.distance(*base) < MIN_GROUND_BASE:
@@ -501,7 +497,7 @@ def _has_triangle(symbol: Symbol, scene: Scene) -> bool:
                 dx, dy = apex[0] - mid[0], apex[1] - mid[1]
                 beyond = -dot((dx, dy), up) > CORNER_GAP
                 centred = abs(dot((dx, dy), along)) <= CORNER_GAP
-                if beyond and centred and joined(base[0], apex) and joined(base[1], apex):
+                if beyond and centred and all(at(apex, at(end, segs)) for end in base):
                     return True
     return False
 

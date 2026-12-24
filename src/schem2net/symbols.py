@@ -8,6 +8,7 @@ on a resistor pin stays a separate symbol.
 
 import bisect
 import re
+from collections.abc import Iterator
 from dataclasses import dataclass, field, replace
 from itertools import pairwise
 
@@ -371,29 +372,49 @@ def _split_unlinked(
     for i, pin in (candidates or {}).items():
         if pin.shape in pins and owner.get(i) == owner.get(pin.shape):
             pins[i] = pin.line
-    pairs = [(i, j) for i, j in near_pairs(scene) if i in owner and owner[i] == owner.get(j)]
-    linked = UnionFind()
+    # The shapes linked with each shape, itself among them: one set, shared by them all.
+    linked = {i: {i} for i in owner}
+
+    def link(i: int, j: int) -> None:
+        few, many = sorted((linked[i], linked[j]), key=len)
+        if few is not many:
+            many |= few
+            linked.update(dict.fromkeys(few, many))
+
     for i, pin in (candidates or {}).items():
         if i in pins and owner.get(i) == owner.get(pin.shape):
-            linked.union(i, pin.shape)
+            link(i, pin.shape)
     seqs = [t.seq for t in scene.fields]
+    group = [set(s.shapes) for s in symbols]
     # In batches, leaving out pairs earlier ones already linked: they cannot change which
     # shapes are linked, and a group of thousands of shapes has millions of pairs.
-    for start in range(0, len(pairs), LINK_BATCH):
-        batch = [
-            (i, j) for i, j in pairs[start : start + LINK_BATCH] if linked.find(i) != linked.find(j)
-        ]
-        if not batch:
+    judged, batch = set(), set()
+
+    def judge() -> None:
+        pairs = sorted((i, j) for i, j in batch if linked[i] is not linked[j])
+        judged.update(pairs)
+        batch.clear()
+        if pairs:
+            rows = np.array([pair_features(scene, pins, i, j, seqs) for i, j in pairs])
+            for (i, j), p in zip(pairs, designators.probability(model, rows), strict=True):
+                if p >= GROUP_LINK:
+                    link(i, j)
+
+    for i, near in _near(scene):
+        if i not in owner:
             continue
-        rows = np.array([pair_features(scene, pins, i, j, seqs) for i, j in batch])
-        for (i, j), p in zip(batch, designators.probability(model, rows), strict=True):
-            if p >= GROUP_LINK:
-                linked.union(i, j)
+        for j in (near & group[owner[i]]) - linked[i]:
+            pair = (min(i, j), max(i, j))
+            if pair not in judged:
+                batch.add(pair)
+        if len(batch) >= LINK_BATCH:
+            judge()
+    judge()
     out = []
     for symbol in symbols:
         pieces: dict[int, list[int]] = {}
         for i in symbol.shapes:
-            pieces.setdefault(linked.find(i), []).append(i)
+            pieces.setdefault(id(linked[i]), []).append(i)
         if len(pieces) == 1:
             out.append(symbol)
             continue
@@ -413,18 +434,19 @@ def _split_unlinked(
 def near_pairs(scene: Scene) -> list[tuple[int, int]]:
     """Pairs of shapes the grouping model judges: close together, or drawn a few steps
     apart and near."""
-    index = GridIndex(cell=2.0, boxes=(s.bbox for s in scene.shapes))
-    out = set()
-    for s in scene.shapes:
-        for j in index.within(grown(s.bbox, GROUP_REACH)):
-            if j != s.id:
-                out.add((min(s.id, j), max(s.id, j)))
+    return sorted({(min(i, j), max(i, j)) for i, near in _near(scene) for j in near if i != j})
+
+
+def _near(scene: Scene) -> Iterator[tuple[int, set[int]]]:
+    """Each shape with those drawn a few steps after it and near, then each with those
+    close to it, which may include itself."""
     by_seq = sorted(scene.shapes, key=lambda s: s.seq)
     for k, s in enumerate(by_seq):
-        for t in by_seq[k + 1 : k + 1 + GROUP_STEPS]:
-            if geometry.bbox_gap(s.bbox, t.bbox) <= GROUP_STEP_REACH:
-                out.add((min(s.id, t.id), max(s.id, t.id)))
-    return sorted(out)
+        after = by_seq[k + 1 : k + 1 + GROUP_STEPS]
+        yield s.id, {t.id for t in after if geometry.bbox_gap(s.bbox, t.bbox) <= GROUP_STEP_REACH}
+    index = GridIndex(cell=2.0, boxes=(s.bbox for s in scene.shapes))
+    for s in scene.shapes:
+        yield s.id, index.within(grown(s.bbox, GROUP_REACH))
 
 
 def pair_features(scene: Scene, pins: dict, i: int, j: int, seqs: list[int]) -> list[float]:
