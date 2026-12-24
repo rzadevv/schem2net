@@ -3282,9 +3282,39 @@ def test_diode_triangle_with_split_base_is_detected():
         symbols.Pin(5, ((10, 12.5), (10, 15)), None),
     ]
     part = symbols.Symbol([0, 1, 2, 3], (8, 7.5, 12, 15), pins, ref="LED1")
-    corners = fields._triangle_corners(part, b.scene)
-    assert len(corners) == 3
-    assert (10, 12.5) in corners
+    assert fields._diode_triangles(part, b.scene) == [((10, 12.5), (10, 10))]
+
+
+def test_the_arrows_of_an_led_drawn_in_lines_do_not_turn_it():
+    """Its triangle is three lines; the filled heads of its arrows are closed ones."""
+    for shift in (0, 2.5):
+        b = SceneBuilder()
+        b.shape((8, 10), (12, 10))
+        b.shape((12, 10), (10, 12.5))
+        b.shape((10, 12.5), (8, 10))
+        head = [(14, 13 - shift), (14.6, 12.6 - shift), (14.4, 13.4 - shift)]
+        b.shape(*head, head[0])
+        pins = [
+            symbols.Pin(4, ((10, 10), (10, 7.5)), None),
+            symbols.Pin(5, ((10, 12.5), (10, 15)), None),
+        ]
+        part = symbols.Symbol([0, 1, 2, 3], (8, 7.5, 14.6, 15), pins, ref="LED1")
+        fields._number_pins([part], b.scene, profile.load("eagle"), set())
+        assert {p.number: p.at for p in pins} == {"A": (10, 7.5), "C": (10, 15)}
+
+
+def test_a_diode_off_the_middle_of_its_leads_still_shows_its_cathode():
+    """OrCAD draws LEDs so: both leads start as far from the triangle's tip."""
+    for tip, base, cathode in ((10, 12.5, (2.5, 10)), (10, 7.5, (17.5, 10))):
+        b = SceneBuilder()
+        b.shape((tip, 10), (base, 8), (base, 12), (tip, 10))
+        pins = [
+            symbols.Pin(1, ((5, 10), (2.5, 10)), None),
+            symbols.Pin(2, ((15, 10), (17.5, 10)), None),
+        ]
+        part = symbols.Symbol([0], (2.5, 8, 17.5, 12), pins, ref="LED1")
+        fields._number_pins([part], b.scene, profile.load("orcad"), set())
+        assert {p.number: p.at for p in pins}["1"] == cathode
 
 
 def test_numbered_pin_preserves_pin_name_in_ir_and_export():
@@ -3615,3 +3645,54 @@ def test_lone_single_letter_on_3pin_part_is_cleared():
     b.scene.pin_numbers = [Text(0, "I", (6.0, 3.6, 6.8, 4.7), 1.1, 0.0, (128, 128, 128))]
     fields._number_pins([sym], b.scene, profile.load("eagle"), set())
     assert all(p.how != "read" for p in sym.pins)
+
+
+def test_eagle_pin_names_are_no_designators():
+    assert split_ref("U$3").groups() == ("U$", "3", None)
+    assert is_common_ref("U$3")
+    assert split_ref("P$3") is None and not is_common_ref("P$3")
+    assert not fields._name_like("P$3")
+
+
+def test_a_dielectric_is_a_value_and_names_neither_part_nor_net():
+    """X7R is no unit R of a part X7; X2A is unit A of X2."""
+    for code in ("X5R", "X7R", "Y5V", "Z5U", "C0G"):
+        assert split_ref(code) is None and not is_common_ref(code)
+        assert not fields._is_power_name(Text(0, code, (0, 0, 5, 1), 1.0, 0, (0, 0, 0), 0), KICAD)
+    assert split_ref("X2A").groups() == ("X", "2", "A")
+
+
+def test_the_hooks_of_a_bar_are_no_pins():
+    """Two diodes tip to tip on one bar: its hooks stop at the side of the part's box."""
+    b = SceneBuilder()
+    b.shape((8.73, 10), (11.27, 10), (10, 11.27), (8.73, 10))
+    b.shape((8.73, 11.27), (8.73, 11.91))
+    b.shape((10, 11.27), (8.73, 11.27))
+    b.shape((10, 11.27), (11.27, 11.27))
+    b.shape((11.27, 11.27), (11.27, 10.64))
+    b.shape((11.27, 12.54), (10, 11.27), (8.73, 12.54), (11.27, 12.54))
+    b.shape((10, 12.54), (10, 15.08))
+    b.shape((10, 10), (10, 7.46))
+    b.field("D1", 13, 10)
+    (part,) = symbols.find(b.scene, KICAD)
+    # It has no cathode: pin 1 is the one drawn first.
+    assert {p.number: p.at for p in part.pins} == {"1": (10, 15.08), "2": (10, 7.46)}
+    assert {p.how for p in part.pins} == {"position"}
+
+
+def test_a_line_that_ends_inside_the_joined_part_is_no_pin():
+    """A transistor's gate stands apart from its channel, and its plate with it."""
+    b = SceneBuilder()
+    b.shape((6.86, 12.09), (8.13, 12.09))
+    b.shape((8.13, 12.09), (8.13, 10.82))
+    b.shape((9.4, 12.09), (10.92, 13.61))
+    b.shape((9.4, 14.63), (9.78, 14.63), (9.78, 9.55), (9.4, 9.55), (9.4, 14.63))
+    b.shape((11.94, 9.55), (9.4, 12.09))
+    b.shape((11.69, 14.38), (11.94, 14.63))
+    b.shape((10.92, 13.61), (11.69, 14.38))
+    b.shape((6.86, 12.09), (4.32, 12.09))
+    b.shape((11.94, 9.55), (11.94, 7.01))
+    b.shape((11.94, 14.63), (11.94, 17.17))
+    b.field("Q1", 14, 12)
+    (part,) = [s for s in symbols.find(b.scene, KICAD) if s.ref == "Q1"]
+    assert sorted(p.at for p in part.pins) == [(4.32, 12.09), (11.94, 7.01), (11.94, 17.17)]

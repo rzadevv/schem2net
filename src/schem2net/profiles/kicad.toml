@@ -1,16 +1,16 @@
-# KiCad's default schematic colour theme.
-# Parts marked "do not populate" are drawn in grey.
+# KiCad's default schematic colour theme, then its classic one, the only one up to
+# version 5. Parts marked "do not populate" are drawn in grey.
 
 [colors]
-wire = [[0, 150, 0]]
+wire = [[0, 150, 0], [0, 132, 0]]
 bus = [[0, 0, 132]]
 symbol = [[132, 0, 0], [156, 155, 152], [161, 161, 161]]
-field = [[0, 100, 100], [147, 147, 145], [152, 152, 152]]
+field = [[0, 100, 100], [0, 132, 132], [147, 147, 145], [152, 152, 152]]
 pin_number = [[169, 0, 0], [165, 164, 162], [170, 170, 170]]
-local_label = [[15, 15, 15]]
+local_label = [[15, 15, 15], [0, 0, 0]]
 global_label = [[132, 0, 0]]
-hier_label = [[114, 86, 0]]
-sheet_pin = [[0, 100, 100]]
+hier_label = [[114, 86, 0], [132, 132, 0]]
+sheet_pin = [[0, 100, 100], [0, 132, 132]]
 note = [[0, 0, 194]]  # free text and drawing lines
 
 [sheets]

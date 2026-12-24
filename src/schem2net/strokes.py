@@ -25,7 +25,7 @@ from scipy.spatial.distance import cdist
 from schem2net import geometry
 from schem2net.geometry import contains, longest_side
 from schem2net.primitives import BBox, Page, Path, Point, Text
-from schem2net.profile import learned_file
+from schem2net.profile import font_file, learned_file
 from schem2net.refdes import PART_VALUE, is_common_ref
 
 TRACE_SLACK = 0.4  # text heights a traced letter may reach past its copy's box
@@ -71,6 +71,24 @@ Segment = tuple[Point, Point]
 Shape = list[Segment]
 
 
+@dataclass(frozen=True)
+class _Font:
+    """What a font's texts are spelt from. Lengths are in text heights."""
+
+    windows: list[tuple]
+    gaps: tuple[tuple[float, float], ...]  # from a letter's edge to the next one's
+    fewest: int  # strokes; fewer spell letters by chance
+    alone: bool = False  # whether a single letter can be told
+
+
+# KiCad's letters stand edge to edge, and a space is as wide as its own edges.
+KICAD_SPACE = 16 / 21
+KICAD_EDGE = 0.05
+KICAD_SPACES = 4
+KICAD_CAPITAL = 0.718  # a capital's height by the size KiCad's own PDFs give the text
+KICAD_LETTERS = 20  # a page's strokes must spell so many to be taken for its text
+
+
 @dataclass
 class Glyph:
     strokes: list[Path]
@@ -88,11 +106,15 @@ class Line:
 def read(paths: list[Path], font: str) -> tuple[list[Text], set[int]]:
     """Texts found among the strokes, and the seq of every stroke they use."""
     shapes = _glyphs(learned_file(f"{font}_font.json"))
-    texts, used = _spelt(paths, font)
+    spelt_out, used = _spelt(paths, _eagle_font(font))
+    texts = [text for found in spelt_out for text in _eagle_texts(*found)]
     paths = [p for p in paths if p.seq not in used]
 
+    def characters(line: Line) -> list[str | None]:
+        return [match(normalise(g, line), shapes) for g in line.glyphs]
+
     def spelt(line: Line) -> bool:
-        chars = [match(normalise(g, line), shapes) for g in line.glyphs]
+        chars = characters(line)
         if not line.glyphs or sum(c is not None for c in chars) < 0.8 * len(chars):
             return False
         # Outlines and arrows read as strings of signs; text is mostly letters.
@@ -109,7 +131,14 @@ def read(paths: list[Path], font: str) -> tuple[list[Text], set[int]]:
             alone = not line.horizontal and len(line.glyphs) == 1
             if alone and any([spelt(level) for level in _lines(run, upright=True)]):
                 continue
-            if spelt(line) or line.horizontal:
+            if spelt(line):
+                continue
+            if line.horizontal:
+                # Numbers of one digit turned a quarter, side by side, as at pins below a part.
+                turned = [_lines(glyph.strokes, upright=False) for glyph in line.glyphs]
+                if all(len(ls) == 1 and all(map(_digit, characters(ls[0]))) for ls in turned):
+                    for (level,) in turned:
+                        spelt(level)
                 continue
             # Short upright texts set one under another, as pin numbers down a
             # connector, are taller together than wide and look like one turned text.
@@ -118,6 +147,10 @@ def read(paths: list[Path], font: str) -> tuple[list[Text], set[int]]:
                 for level in _lines(glyph.strokes, upright=True):
                     spelt(level)
     return texts, used
+
+
+def _digit(char: str | None) -> bool:
+    return char is not None and char.isdigit()
 
 
 @dataclass
@@ -135,30 +168,39 @@ class _Letter:
     reach: float  # its longer side, in text heights
 
 
-def _spelt(paths: list[Path], font: str) -> tuple[list[Text], set[int]]:
-    """Texts of two letters or more that the strokes spell in the order they are drawn."""
+def _spelt(paths: list[Path], font: _Font) -> tuple[list[tuple], set[int]]:
+    """What the strokes spell in the order they are drawn: the letters of each text, the
+    strokes of each letter and whether it is level. A letter alone counts only in fonts
+    whose letters are told by their size, where it has that of a longer text."""
     styles: dict[tuple, list[Path]] = {}
     for s in sorted(_strokes(paths, MAX_LETTER_STROKE), key=lambda s: s.seq):
         styles.setdefault((s.stroke, round(s.width, 3)), []).append(s)
-    found = []
+    found, alone = [], []
     for strokes in styles.values():
-        if len(strokes) < MIN_SPELT:
+        if len(strokes) < font.fewest:
             continue
         ends = np.asarray([s.subpaths[0] for s in strokes], dtype=float)
         for horizontal in (True, False):
             x, y = ends[..., 0], ends[..., 1]
             turned = np.stack((x, -y) if horizontal else (-y, -x), axis=-1)
-            chains = _chains(_letters(turned, _windows(font)), len(strokes))
+            chains = _chains(_letters(turned, font.windows), len(strokes), font.gaps)
+            if font.alone:
+                alone += [(horizontal, c, strokes) for c in chains if len(c) == 1]
             chains = [letters for letters in chains if len(letters) > 1]
             spelt = {a.first + k for letters in chains for a in letters for k in range(a.count)}
             for letters in chains:
                 size = sum(a.count for a in letters)
                 known = sum(a.char.isalnum() for a in letters)
-                if size < MIN_SPELT or known < 0.5 * len(letters):
+                if size < font.fewest or known < 0.5 * len(letters) or size == len(letters):
                     continue
                 if not _goes_on(letters, turned, spelt):
                     found.append((size, horizontal, letters, strokes))
     texts, used = [], set()
+    sizes = {round(float(np.median([a.size for a in letters])), 2) for _, _, letters, _ in found}
+    for horizontal, (letter,), strokes in alone:
+        usual = any(abs(letter.size - size) < SAME_SIZE * size for size in sizes)
+        if usual and letter.count > 1 and letter.char.isalnum():
+            found.append((letter.count, horizontal, [letter], strokes))
     # A stroke is part of one text: the longer spelling has it.
     for _, horizontal, letters, strokes in sorted(found, key=lambda f: -f[0]):
         drawn = [strokes[a.first : a.first + a.count] for a in letters]
@@ -166,16 +208,41 @@ def _spelt(paths: list[Path], font: str) -> tuple[list[Text], set[int]]:
         # Nor does a letter end within a path: that is an outline's side.
         first, end = letters[0].first, letters[-1].first + letters[-1].count
         beside = {s.seq for s in strokes[max(first - 1, 0) : first] + strokes[end : end + 1]}
-        if seqs & (used | beside):
-            continue
-        used |= seqs
-        glyphs = [Glyph(g, geometry.bbox_of([p for s in g for p in s.subpaths[0]])) for g in drawn]
-        size = float(np.median([a.size for a in letters]))
-        base = float(np.median([a.base for a in letters]))
-        line = Line(glyphs, horizontal, -base, size)
-        for part, chars in _values_apart(line, [a.char for a in letters]):
-            texts.append(_text(part, chars, drawn[0], by_size={}))
+        if not seqs & (used | beside):
+            used |= seqs
+            texts.append((letters, drawn, horizontal))
     return texts, used
+
+
+def _eagle_texts(letters: list[_Letter], drawn: list[list[Path]], horizontal: bool) -> list[Text]:
+    glyphs = [Glyph(g, geometry.bbox_of([p for s in g for p in s.subpaths[0]])) for g in drawn]
+    size = float(np.median([a.size for a in letters]))
+    base = float(np.median([a.base for a in letters]))
+    line = Line(glyphs, horizontal, -base, size)
+    return [
+        _text(part, chars, drawn[0], by_size={})
+        for part, chars in _values_apart(line, [a.char for a in letters])
+    ]
+
+
+def printed(page: Page) -> Page | None:
+    """A page of KiCad's, printed through a driver that leaves its text as bare strokes,
+    with the texts they spell; None if the strokes are not of KiCad's font."""
+    spelt, used = _spelt(page.paths, _kicad_font())
+    if sum(len(letters) for letters, *_ in spelt) < KICAD_LETTERS:
+        return None
+    texts = []
+    for letters, drawn, horizontal in spelt:
+        size = max(letters, key=lambda a: a.reach).size
+        text = letters[0].char
+        for a, b in pairwise(letters):
+            text += " " * round((b.start - a.end) / size / KICAD_SPACE) + b.char
+        strokes = [s for glyph in drawn for s in glyph]
+        box = geometry.bbox_of([p for s in strokes for p in s.subpaths[0]])
+        angle = 0.0 if horizontal else 90.0
+        ink, seq = strokes[0].stroke, strokes[0].seq
+        texts.append(Text(-1, text, box, size / KICAD_CAPITAL, angle, ink, seq))
+    return replace(page, paths=[p for p in page.paths if p.seq not in used], texts=texts)
 
 
 def _goes_on(letters: list[_Letter], ends: np.ndarray, spelt: set[int]) -> bool:
@@ -199,7 +266,7 @@ def _letters(ends: np.ndarray, windows: list[tuple]) -> dict[int, list[_Letter]]
     """Every letter the strokes could draw, by its first stroke. ends: (n, 2, 2)."""
     steps = ends[:, 1] - ends[:, 0]
     out: dict[int, list[_Letter]] = {}
-    for char, points, centred, spread, ways in windows:
+    for char, points, centred, spread, ways, (left, right) in windows:
         at = np.arange(len(ends) - len(points) + 1)
         for k, (dx, dy) in enumerate(ways):
             step = steps[at + k]
@@ -215,8 +282,7 @@ def _letters(ends: np.ndarray, windows: list[tuple]) -> dict[int, list[_Letter]]
             size = np.maximum((window * centred).sum(axis=(1, 2, 3)) / spread, 1e-6)
             gaps = np.abs(window - size[:, None, None, None] * centred).max(axis=(1, 2, 3)) / size
             fits = (gaps < FIT + ROUNDING / size) & (TEXT_SIZES[0] < size) & (size < TEXT_SIZES[1])
-            left, right = points[..., 0].min(), points[..., 0].max()
-            reach = max(right - left, np.ptp(points[..., 1]))
+            reach = np.ptp(points, axis=(0, 1)).max()
             mx, my = points.mean(axis=(0, 1))
             for i, z, (x, y), gap in zip(
                 at[fits], size[fits], middle[fits], gaps[fits], strict=True
@@ -227,7 +293,9 @@ def _letters(ends: np.ndarray, windows: list[tuple]) -> dict[int, list[_Letter]]
     return out
 
 
-def _chains(letters: dict[int, list[_Letter]], count: int) -> list[list[_Letter]]:
+def _chains(
+    letters: dict[int, list[_Letter]], count: int, gaps: tuple[tuple[float, float], ...]
+) -> list[list[_Letter]]:
     """The texts that explain the most strokes, each a run of letters that follow on."""
     # A state is (score, letter, the state before it, whether it is of the same text,
     # the text's largest letter so far, which tells its size and baseline best).
@@ -238,7 +306,7 @@ def _chains(letters: dict[int, list[_Letter]], count: int) -> list[list[_Letter]
         for b in letters.get(i, ()):
             score, before, joined, largest = best[0] - NEW_TEXT, best, False, b
             for state in ending[i]:
-                if state[0] > score and _follows(state[1], b, state[4]):
+                if state[0] > score and _follows(state[1], b, state[4], gaps):
                     score, before, joined = state[0], state, True
                     largest = max(state[4], b, key=lambda a: a.reach)
             gain = b.count - MISFIT_COST * b.misfit - SMALL_COST * (b.char in BY_SIZE)
@@ -254,15 +322,15 @@ def _chains(letters: dict[int, list[_Letter]], count: int) -> list[list[_Letter]
     return texts
 
 
-def _follows(a: _Letter, b: _Letter, largest: _Letter) -> bool:
+def _follows(a: _Letter, b: _Letter, largest: _Letter, gaps) -> bool:
     """Whether b is the next letter of a's text, or the first after a space. The text's
     size is its largest letter's: a dot's own is mostly rounding."""
     size = largest.size
     slack = SAME_SIZE * size + 2 * ROUNDING / min(b.reach, largest.reach)
     if abs(size - b.size) > slack or abs(largest.base - b.base) > SAME_BASE * size + slack / 2:
         return False
-    gap, (low, high) = (b.start - a.end) / size, LETTER_GAP
-    return low <= gap <= high or low + CELL[0] <= gap <= high + CELL[1]
+    gap = (b.start - a.end) / size
+    return any(low <= gap <= high for low, high in gaps)
 
 
 def traced(page: Page) -> Page:
@@ -465,11 +533,11 @@ def _next_letter(a: list[Path], b: list[Path]) -> bool:
     )
 
 
-def _lines(run: list[Path], upright: bool = False) -> list[Line]:
+def _lines(run: list[Path], upright: bool | None = None) -> list[Line]:
     x0, y0, x1, y1 = geometry.bbox_of([p for s in run for p in s.subpaths[0]])
     first, last = run[0].subpaths[0][0], run[-1].subpaths[0][0]
     horizontal = not (abs(last[1] - first[1]) > abs(last[0] - first[0]) and y1 - y0 > x1 - x0)
-    horizontal = horizontal or upright
+    horizontal = horizontal if upright is None else upright
     k, sign = (0, 1) if horizontal else (1, -1)  # turned text reads up: y decreases
 
     # A polyline is one pen stroke: its pieces stay in one glyph.
@@ -590,11 +658,35 @@ def _nearest(shape: np.ndarray, table: _Table) -> str | None:
     return found
 
 
+def _window(char: str, points: np.ndarray, edges: tuple[float, float]) -> tuple:
+    """A letter ready for spelling: its points, about their middle too, their spread, the
+    way of each stroke, and its edges."""
+    centred = points - points.mean(axis=(0, 1))
+    steps = points[:, 1] - points[:, 0]
+    ways = steps / np.linalg.norm(steps, axis=1)[:, None]
+    return char, points, centred, float((centred**2).sum()), ways, edges
+
+
 @cache
-def _windows(font: str) -> list[tuple]:
-    """The table ready for spelling: each letter's points, about their middle too, their
-    spread and the way of each stroke."""
-    out = []
+def _kicad_font() -> _Font:
+    windows = [
+        _window(
+            letter["char"],
+            np.asarray([pair for s in letter["strokes"] for pair in pairwise(s)], dtype=float),
+            (letter["left"], letter["right"]),
+        )
+        for letter in json.loads(font_file("kicad_font.json").read_text(encoding="utf-8"))
+        if letter["strokes"]
+    ]
+    spaces = [n * KICAD_SPACE for n in range(KICAD_SPACES + 1)]
+    return _Font(
+        windows, tuple((s - KICAD_EDGE, s + KICAD_EDGE) for s in spaces), fewest=3, alone=True
+    )
+
+
+@cache
+def _eagle_font(font: str) -> _Font:
+    windows = []
     for char, shape in _glyphs(learned_file(f"{font}_font.json")):
         points = np.asarray(shape, dtype=float)
         # The table's unit is its line's tallest ink. In a line with an i or a j that is
@@ -605,11 +697,11 @@ def _windows(font: str) -> list[tuple]:
             points = points * DOT_RISE
         if not np.ptp(points[..., 0]):  # an upright line, left of a cross
             continue
-        centred = points - points.mean(axis=(0, 1))
-        steps = points[:, 1] - points[:, 0]
-        ways = steps / np.linalg.norm(steps, axis=1)[:, None]
-        out.append((char, points, centred, float((centred**2).sum()), ways))
-    return out
+        ink = (points[..., 0].min(), points[..., 0].max())
+        windows.append(_window(char, points, ink))
+    low, high = LETTER_GAP
+    space = (low + CELL[0], high + CELL[1])
+    return _Font(windows, (LETTER_GAP, space), fewest=MIN_SPELT)
 
 
 def _on_grid(points: np.ndarray) -> bool:

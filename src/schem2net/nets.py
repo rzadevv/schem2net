@@ -485,6 +485,8 @@ class Netlister:
             for page, keys in self.local_names.items():
                 for key in keys:
                     self.join(("local", page, key), ("label", key), "local_name")
+                    if self.printed_pages.get(key):  # a port or power sign on any page
+                        self.join(("label", key), ("global", key), "local_name")
         # A net label names the same net as a power symbol or global label of its name on
         # its page.
         for page, keys in self.local_names.items():

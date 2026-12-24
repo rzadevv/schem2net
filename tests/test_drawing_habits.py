@@ -28,7 +28,7 @@ ALTIUM, EAGLE, EASYEDA, KICAD = (
     profile.load(name) for name in ("altium", "eagle", "easyeda", "kicad")
 )
 RED, GREEN, GREY = (128, 0, 0), (0, 128, 0), (128, 128, 128)
-NAVY, BLUE = (0, 0, 128), (0, 0, 255)
+NAVY, BLUE, INK = (0, 0, 128), (0, 0, 255), (0, 0, 0)
 
 
 def _text(word, x, y, seq, color=GREY, angle=0.0, size=1.8) -> Text:
@@ -389,7 +389,7 @@ def test_a_label_found_on_a_wire_names_it_unless_it_floats_too_far_above():
 
 def test_a_name_under_a_bar_is_another_net():
     """KiCad draws the bar right after the word, in its colour: an inverter's two sides."""
-    ink = min(KICAD.colors["local_label"])
+    ink = (15, 15, 15)
     wires = [((10, 20), (30, 20)), ((40, 20), (60, 20)), ((10, 40), (30, 40))]
     texts = [
         _text("CLK", x, y - 0.2, seq, ink, size=1.27)
@@ -644,7 +644,7 @@ def test_the_reading_kept_keeps_its_own_unnamed_parts(monkeypatch):
     """A page out of drawing order is read twice; the second list replaced the first's."""
     lists = iter([[[(1, 1)]], [[(2, 2)], [(3, 3)]]])
 
-    def find(scene, rules):
+    def find(scene, rules, _labelled=None):
         scene.nameless = next(lists)
         return []
 
@@ -888,3 +888,57 @@ def test_kicad_writes_a_pins_name_right_before_its_number():
     built = scenes.build(Page(1, 297, 210, paths=[], texts=texts), KICAD)
     assert [t.text for t in built.pin_names] == ["D3"]
     assert [t.text for t in built.fields if t.text.startswith("D")] == ["D7"]
+
+
+def test_altiums_off_sheet_connectors_join_their_nets_across_sheets():
+    """Two chevrons, the name and a stub, in one colour; those of two rows touch."""
+
+    def connector(y, seq, name):
+        ends = [((12, y), (10.6, y + s)) for s in (1.4, -1.4)]
+        ends += [((13.4, y), (12, y + s)) for s in (1.4, -1.4)]
+        chevrons = [_line(a, b, seq + k, RED) for k, (a, b) in enumerate(ends)]
+        stub = _line((14, y), (13.4, y), seq + 5, RED)
+        return [*chevrons, stub], _text(name, 4, y, seq + 4, GREEN)
+
+    (first, sda), (second, scl) = connector(20, 1, "SDA"), connector(22.8, 11, "SCL")
+    wires = [_line((14, y), (30, y), seq, NAVY) for y, seq in ((20, 21), (22.8, 22))]
+    page = Page(1, 297, 210, paths=[*first, *second, *wires], texts=[sda, scl])
+    scene = scenes.build(page, ALTIUM)
+    assert [(lb.text, lb.kind, lb.outline) for lb in scene.labels] == [
+        ("SDA", "global", [(14, 20)]),
+        ("SCL", "global", [(14, 22.8)]),
+    ]
+    assert len(scene.wires) == 2 and not scene.shapes
+
+
+def test_easyeda_marks_where_a_net_label_meets_its_net():
+    """By a small "+" drawn right after the name, here on the tip of a part's lead."""
+    lead = _line((20, 20), (22.54, 20), 0, RED)
+    mark = Path(1, [[(22.54, 19.75), (22.54, 20.25)], [(22.29, 20), (22.79, 20)]], 0.03, INK, None)
+    for seq, labels, shapes in ((8, [("SDA", [(22.54, 20)])], 1), (9, [], 3)):
+        page = Page(1, 297, 210, paths=[lead, replace(mark, seq=9)])
+        page.texts = [_text("SDA", 23.3, 19, seq, BLUE)]
+        built = scenes.build(page, EASYEDA)
+        found = [
+            (la.text, [tuple(round(v, 2) for v in p) for p in la.outline]) for la in built.labels
+        ]
+        assert found == labels and len(built.shapes) == shapes
+
+
+def test_a_label_and_a_port_of_one_name_meet_across_sheets():
+    """Where labels join their name on every sheet, a port or power sign has that name too."""
+    for rules, joined in ((EASYEDA, True), (KICAD, False)):
+        first, second = SceneBuilder(), SceneBuilder()
+        first.resistor(10, 10, "R1", "10k")
+        first.scene.wires.append(((10, 7.46), (20, 7.46)))
+        first.scene.labels.append(Label("A1", "local", (13, 6.0, 16, 7.2), 0.0))
+        second.scene.page = 2
+        second.resistor(10, 10, "R2", "10k")
+        second.scene.wires.append(((10, 7.46), (20, 7.46)))
+        tip = [(20, 7.46), (21, 6.5), (24, 6.5), (24, 8.4), (21, 8.4), (20, 7.46)]
+        second.scene.labels.append(Label("A1", "global", (21, 6.8, 23.8, 8.1), 0.0, tip))
+        netlister = nets.Netlister(labels_span_pages=rules.labels_span_pages)
+        for built in (first.scene, second.scene):
+            netlister.add_page(built, symbols.find(built, KICAD))
+        together = [n for n in netlister.result().nets if {"R1", "R2"} <= {p[0] for p in n.pins}]
+        assert bool(together) == joined

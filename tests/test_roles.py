@@ -5,7 +5,7 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
-from schem2net import designators, fields, geometry, nets, profile, roles, scene, symbols
+from schem2net import designators, fields, geometry, nets, pipeline, profile, roles, scene, symbols
 from schem2net.primitives import Page, Path, Text
 
 GREY = (60, 60, 60)
@@ -494,3 +494,14 @@ def test_designators_learning_includes_orcad():
     from schem2net.bench import learn
 
     assert "f" in learn.KINDS["designators"].corpora
+
+
+def test_a_text_of_no_role_on_a_black_page_is_no_label(monkeypatch):
+    """Black is a label's colour in KiCad's classic theme."""
+    seen = []
+    monkeypatch.setattr(pipeline.roles, "colourless", lambda page: True)
+    monkeypatch.setattr(pipeline.roles, "recolour", lambda page, rules: page)
+    monkeypatch.setattr(pipeline, "_read", lambda result, rules, pages: seen.append(rules))
+    kicad = profile.load("kicad")
+    pipeline._read_drawing(pipeline.PageResult(_page((0, 0, 0))), kicad, False, 1)
+    assert kicad.is_("local_label", (0, 0, 0)) and not seen[0].is_("local_label", (0, 0, 0))

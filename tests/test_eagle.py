@@ -4,7 +4,7 @@ import json
 from dataclasses import replace
 from importlib import resources
 
-from schem2net import eagle, strokes
+from schem2net import eagle, profile, scene, strokes, symbols
 from schem2net.primitives import Page, Path, Text
 
 SCHEMATIC = """<?xml version="1.0" encoding="utf-8"?>
@@ -240,3 +240,35 @@ def test_eagle_rejects_non_xml_and_non_schematic_files(tmp_path):
     board.write_text("<eagle><drawing><board/></drawing></eagle>")
     with pytest.raises(ValueError, match="not an Eagle schematic"):
         eagle.read(board)
+
+
+def _diode(x, y, seq=0):
+    """Eagle's own diode: a cathode bar in two halves, wider than the leads, which run on
+    to the middle of the triangle, one of them across the middle of its base."""
+    body = [((x - 1.27, y + 1.27), (x + 1.27, y)), ((x + 1.27, y), (x - 1.27, y - 1.27))]
+    body += [((x + 1.27, y - 1.27), (x + 1.27, y)), ((x - 1.27, y - 1.27), (x - 1.27, y + 1.27))]
+    body += [((x + 1.27, y), (x + 1.27, y + 1.27))]
+    leads = [((x - 2.54, y), (x, y)), ((x + 2.54, y), (x, y))]
+    wires = [((x - 2.54, y), (x - 10, y)), ((x + 2.54, y), (x + 10, y))]
+    return [
+        Path(seq + k, [list(line)], width, ink, None, seq=seq + k)
+        for k, (line, width, ink) in enumerate(
+            [(b, 0.254, (128, 0, 0)) for b in body]
+            + [(lead, 0.152, (128, 0, 0)) for lead in leads]
+            + [(w, 0.152, (0, 128, 0)) for w in wires]
+        )
+    ]
+
+
+def test_a_diode_whose_leads_meet_in_its_triangle_has_two_pins_the_right_way_round():
+    paths = _diode(50, 50) + _diode(55.08, 55.08, 20)  # the next one a step down and right
+    grey = (128, 128, 128)
+    names = [
+        Text(k, f"D{k}", (x, x - 4, x + 2, x - 2), 1.8, 0, grey, 40 + k)
+        for k, x in ((1, 50), (2, 55))
+    ]
+    rules = profile.load("eagle")
+    found = symbols.find(scene.build(Page(1, 297, 210, paths=paths, texts=names), rules), rules)
+    pins = {s.ref: {p.number: p.at for p in s.pins} for s in found}
+    assert pins["D1"] == {"A": (47.46, 50), "C": (52.54, 50)}
+    assert set(pins["D2"]) == {"A", "C"}

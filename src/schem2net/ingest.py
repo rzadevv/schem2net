@@ -17,13 +17,13 @@ SIGNATURES = {
 
 SNAP = 3  # colour steps a printer may shift an ink by
 QUARTZ_SHIFT = 50  # and macOS, converting Eagle's green (0, 128, 0) to (50, 121, 30)
-_LINE_ROLES = ("wire", "bus", "symbol", "pin", "hier_label", "sheet_pin", "note")
-_TEXT_ROLES = (
+LINE_ROLES = ("wire", "bus", "symbol", "pin", "hier_label", "sheet_pin", "note")
+TEXT_ROLES = (
     "field", "pin_number", "designator", "local_label", "global_label", "hier_label", "bus", "note",
 )  # fmt: skip
 GUESS_SHARE = 0.6  # share of the ink a profile's colours must cover to be taken
 GUESS_WIRES = 10  # paths in the wire colour needed besides
-MIN_WIRES = 30  # wire-coloured lines that make a sparse page a schematic
+MIN_WIRES = 10  # wire-coloured lines that make a sparse page a schematic
 MIN_TEXTS = 50  # with this many texts
 
 PageKind = Literal["vector", "raster", "empty", "board", "table"]
@@ -35,11 +35,19 @@ BOARD_TEXT_RATIO = 0.1
 TABLE_TEXT_RATIO = 5.0
 
 
-def detect_generator(doc: Document) -> str:
+def signed_by(doc: Document) -> str | None:
+    """The generator the PDF says it was made with."""
     producer = " ".join(doc.metadata.get(k, "") for k in ("Creator", "Producer")).lower()
     for name, needles in SIGNATURES.items():
         if any(needle in producer for needle in needles):
             return name
+    return None
+
+
+def detect_generator(doc: Document) -> str:
+    signed = signed_by(doc)
+    if signed:
+        return signed
     # Eagle schematics printed through a PDF printer keep only the file name.
     if doc.metadata.get("Title", "").lower().endswith(".sch"):
         return "eagle"
@@ -99,7 +107,7 @@ def snap_colours(page: Page, rules, reach: int = SNAP) -> Page:
     def palette(roles):
         return set().union(*(rules.colors.get(r, frozenset()) for r in roles))
 
-    lines, words = palette(_LINE_ROLES), palette(_TEXT_ROLES)
+    lines, words = palette(LINE_ROLES), palette(TEXT_ROLES)
 
     def snapped(colour, known):
         if colour is None or colour in known or (reach > SNAP and _is_grey(colour)):

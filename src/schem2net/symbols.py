@@ -8,7 +8,8 @@ on a resistor pin stays a separate symbol.
 
 import bisect
 import re
-from collections.abc import Iterator
+from collections import Counter
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field, replace
 from itertools import pairwise
 
@@ -25,6 +26,7 @@ TOUCH = 0.03  # mm, on top of half the stroke widths
 HALF_GAP = 6.0  # mm between the two halves of a capacitor-like symbol
 INWARD_PINS = 4  # leads drawn within their part's box, enough to show they are its pins
 LEAD_STUB = 0.4  # of a lead's length, the most its part's drawing goes straight on
+WIDTH_ROUNDING = 0.02  # mm by which the widths of a page's pins differ
 PIECE_GAP = 2.6  # mm between pieces of one drawn symbol
 PIECE_MAX_SIZE = 50.0  # mm; larger drawings without pins are frames and borders
 FRAME_HOLDS = 3  # a drawing holding this many symbols is a frame
@@ -32,6 +34,8 @@ FRAME_MIN_SIZE = 100.0  # mm, both ways; a frame spans most of the page
 EDGE_PIN_LENGTH = 2.54  # mm; how far out a pin with no line is laid along its wire
 EDGE_PIN_GAP = 0.5  # mm from a drawn pin within which a wire end is that pin's
 FLAG_SIZE = 10.0  # mm; a closed outline smaller than this may be a port flag
+FLAG_POINTS = 8  # at most; a contact's ring has more
+LABEL_ON_TIP = 1.0  # mm from a pin's tip to the text of a label set on it
 PAD_SIZE = 5.0  # mm; a filled outline smaller than this may be a pad a pin leaves
 BRIDGE_STEPS = 10  # points along a line tested for lying in a pad
 BODY_OVER_FLAG = 3.0  # a body is this many times the size of a flag on a pin's tip
@@ -60,8 +64,8 @@ class Pin:
     shape: int
     line: Segment  # from the body to the connection point
     number: str | None = None
-    # How the number was found: read beside the pin, counted along a "row" from its
-    # marks, its "name", a "library" symbol, the generator's "pad names" for a diode, or,
+    # How the number was found: the file's own "label", read beside the pin, counted along a
+    # "row" from its marks, its "name", a "library" symbol, a diode's "pad names", or,
     # where the drawing shows none, the diode's "polarity", a transistor's "role" or
     # the pin's "position".
     how: str | None = None
@@ -87,7 +91,12 @@ class Symbol:
     power_ambiguous: bool = False  # an unread name on a bare tee could be another supply
 
 
-def find(scene: Scene, profile: Profile) -> list[Symbol]:
+def find(
+    scene: Scene,
+    profile: Profile,
+    labelled: Callable[[list[Symbol]], list[Symbol]] | None = None,
+) -> list[Symbol]:
+    """The page's named symbols. `labelled` names them by labels the file itself holds."""
     index = GridIndex(boxes=(s.bbox for s in scene.shapes))
 
     pins = _find_pins(scene, index, profile)
@@ -106,13 +115,36 @@ def find(scene: Scene, profile: Profile) -> list[Symbol]:
         recover_labels(scene, [grown(s.bbox, TOUCH) for s in symbols], profile)
     if profile.pins_at_body_edge:
         _add_edge_pins(symbols, scene, profile if profile.pinless_at_body_edge else None)
+    _drop_inner_pins(symbols, scene)
     _drop_tbar_pins(symbols, scene)
     fields.annotate(symbols, scene, profile, runs)
     symbols = _join_dashed_bodies(symbols, scene, profile)
     kept = [s for s in symbols if s.ref or s.power]
     found = _drawn_over(symbols, scene, lambda: designators.likelihood(scene, kept, runs, profile))
+    if labelled:
+        found = labelled(found)
     scene.nameless = [[p.at for p in s.pins] for s in found if s.pins and not (s.ref or s.power)]
     return [s for s in found if s.ref or s.power]
+
+
+def _drop_inner_pins(symbols: list[Symbol], scene: Scene) -> None:
+    """Drop unwired lines without a number that end inside their part once its pieces are
+    joined, such as the arrow in a transistor, where other pins stick out."""
+    wires = GridIndex(boxes=(geometry.bbox_of(seg) for seg in scene.wires))
+    for symbol in symbols:
+        if len(symbol.pins) < 3:
+            continue
+        leads = {p.shape for p in symbol.pins}
+        body = [scene.shapes[i] for i in symbol.shapes if i not in leads]
+        inner = {id(p) for p in symbol.pins if _in_body(p, body, scene)}
+        if len(symbol.pins) - len(inner) > 1:
+            symbol.pins = [
+                p
+                for p in symbol.pins
+                if id(p) not in inner
+                or _on_wire(p.at, scene.wires, wires)
+                or fields.number_printed(p, scene)
+            ]
 
 
 def _drop_tbar_pins(symbols: list[Symbol], scene: Scene) -> None:
@@ -550,9 +582,17 @@ def _find_pins(scene: Scene, index: GridIndex, profile: Profile) -> dict[int, Pi
         s
         for s in scene.shapes
         if _is_pin_like(s, profile, scene.wires, wires)
-        and not _in_cross(s, scene, index)
+        and (
+            not _in_cross(s, scene, index)
+            # Eagle's diode: a lead crosses its triangle's base, but no "+" ends on a wire.
+            or (
+                profile.pins_of_one_width and any(_on_wire(p, scene.wires, wires) for p in s.points)
+            )
+        )
         and not _under_leads(s, scene, index)
     ]
+    if profile.pins_of_one_width:
+        lines = _of_pin_width(lines, scene, wires)
     if profile.fields_follow_symbol:
         # Pieces of one pin are drawn with no text at all between them.
         chains = _chains(lines, scene, index, sorted(t.seq for t in scene.fields))
@@ -604,6 +644,11 @@ def _find_pins(scene: Scene, index: GridIndex, profile: Profile) -> dict[int, Pi
                 a_inner = wired_b
             elif profile.flags_on_pins:
                 a_inner = _flag_on_tip(chain, a, b, scene, index)
+            elif not profile.fields_follow_symbol:
+                # A label straight on the tip, where the pin starts on no body's outline.
+                at_a, at_b = (_on_label(p, scene) for p in (a, b))
+                if at_a != at_b and _contacts(a if at_b else b, {chain[0].id}, scene, index)[1]:
+                    a_inner = at_b
             if a_inner is None:
                 continue
         pin = Pin(chain[0].id, (a, b) if a_inner else (b, a))
@@ -616,6 +661,22 @@ def _find_pins(scene: Scene, index: GridIndex, profile: Profile) -> dict[int, Pi
     if profile.fields_follow_symbol:
         return _without_bodies(pins, scene, index, breaks)
     return _continued_pins(pins, scene, index, wires, profile)
+
+
+def _on_label(end: Point, scene: Scene) -> bool:
+    return any(
+        geometry.bbox_gap((*end, *end), label.bbox) <= LABEL_ON_TIP for label in scene.labels
+    )
+
+
+def _of_pin_width(lines: list[Shape], scene: Scene, wires: GridIndex) -> list[Shape]:
+    """The lines as wide as those on the page's wires, its pins, or on a wire themselves."""
+    wired = {s.id for s in lines if any(_on_wire(p, scene.wires, wires) for p in s.points)}
+    widths = Counter(round(s.width, 2) for s in lines if s.id in wired)
+    if not widths:
+        return lines
+    usual = widths.most_common(1)[0][0]
+    return [s for s in lines if s.id in wired or abs(s.width - usual) <= WIDTH_ROUNDING]
 
 
 def _under_leads(line: Shape, scene: Scene, index: GridIndex) -> bool:
@@ -996,6 +1057,14 @@ def _flag_on_tip(chain, a: Point, b: Point, scene: Scene, index: GridIndex) -> b
     size_a, size_b = (_body_size(e, ids, scene, index) for e in (a, b))
     if min(size_a, size_b) > 0 and max(size_a, size_b) >= BODY_OVER_FLAG * min(size_a, size_b):
         return size_a > size_b
+    ring = any(
+        scene.shapes[j].closed and len(scene.shapes[j].points) > FLAG_POINTS
+        for end in (a, b)
+        for j in index.near(end, TOUCH)
+    )
+    if (size_a > 0) != (size_b > 0) and not ring:  # a body drawn as four lines
+        side = _body_size(b if size_a else a, ids, scene, index, closed=False)
+        return size_a == 0 if side >= BODY_OVER_FLAG * max(size_a, size_b) else None
     if min(size_a, size_b) > 0:
         # Compact connectors can be under 3x a net port flag's width: tell a real
         # part body by the other pins or internal markings attached to its outline.
@@ -1027,15 +1096,22 @@ def _flag_on_tip(chain, a: Point, b: Point, scene: Scene, index: GridIndex) -> b
     return None
 
 
-def _body_size(end: Point, own: set[int], scene: Scene, index: GridIndex) -> float:
-    """The size of the largest closed outline this end lands on, 0 if none."""
+def _body_size(
+    end: Point, own: set[int], scene: Scene, index: GridIndex, closed: bool = True
+) -> float:
+    """The size of the largest closed outline this end lands on, or, unless `closed`, of
+    the longest line it lands on partway, 0 if none."""
     width = max(scene.shapes[i].width for i in own)
     best = 0.0
     for j in index.near(end, 1.0):
         other = scene.shapes[j]
-        if j in own or not other.closed:
+        if j in own or other.closed != closed:
             continue
         tol = (width + other.width) / 2 + TOUCH
+        if not closed and any(
+            geometry.distance(end, p) <= tol for p in (other.points[0], other.points[-1])
+        ):
+            continue
         if any(
             geometry.distance_to_segment(end, seg) <= tol for seg in geometry.segments(other.points)
         ):
@@ -1124,6 +1200,9 @@ def _group(
                         # the body, which pins of two parts meeting never look like.
                         uf.union(shape.id, j)
                         stubs.add(id(pins[j]))
+                    elif apart is None and not pin and geometry.is_interior(v, pins[j].line, TOUCH):
+                        # The tip of a diode's triangle lies on the lead that crosses it.
+                        uf.union(shape.id, j)
                     continue
                 if not pin and apart is not None and not _drawn_together(shape, other, apart):
                     continue
@@ -1168,7 +1247,7 @@ def _group(
         own = [p for p in own.values() if id(p) not in stubs]
         # A line that ends inside the body is drawing, not a pin, unless all the part's
         # are drawn so, each from its name inside to the edge, where it connects.
-        outward = [p for p in own if not _in_body(p, body)]
+        outward = [p for p in own if not _in_body(p, body, scene)]
         if not outward and len(own) >= INWARD_PINS:
             for pin in own:
                 pin.line = pin.line[::-1]
@@ -1613,7 +1692,7 @@ def _sides(box: BBox) -> tuple[float, float]:
     return box[2] - box[0], box[3] - box[1]
 
 
-def _in_body(pin: Pin, body: list[Shape]) -> bool:
+def _in_body(pin: Pin, body: list[Shape], scene: Scene) -> bool:
     """Whether the pin ends inside the body, as a line of drawing does. A closed
     outline the pin starts on counts by its shape, the rest of the body by its box:
     a pin leaving the slanted side of a triangle ends within the triangle's box."""
@@ -1629,7 +1708,17 @@ def _in_body(pin: Pin, body: list[Shape]) -> bool:
     if any(geometry.in_polygon(pin.at, s.points) for s in starts_on):
         return True
     rest = [s.bbox for s in body if s.id not in {t.id for t in starts_on}]
-    return bool(rest) and _inside(pin.at, geometry.union_bboxes(rest))
+    if not rest:
+        return False
+    box = geometry.union_bboxes(rest)
+    # Along the side of the box, short of its corner: a hook at the bar of a Schottky diode.
+    way = geometry.unit(*pin.line)
+    beyond = dot(pin.at, way) - geometry.extent(box, way)[1]
+    return _inside(pin.at, box) or (
+        beyond < -TOUCH
+        and geometry.in_bbox(pin.at, grown(box, TOUCH))
+        and not fields.number_printed(pin, scene)
+    )
 
 
 def _inside(p: Point, box: BBox) -> bool:

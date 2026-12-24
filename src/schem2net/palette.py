@@ -12,7 +12,7 @@ import statistics
 from collections import Counter
 from dataclasses import replace
 
-from schem2net import geometry
+from schem2net import geometry, ingest
 from schem2net.primitives import Color, Page, Path, Text
 from schem2net.profile import Profile
 from schem2net.refdes import is_common_ref
@@ -30,28 +30,36 @@ def ungreyed(page: Page, profile: Profile) -> Page | None:
     """A page printed in greyscale, in its generator's colours again: each prints as a grey
     of its own, Altium's navy as 14 and its maroon as 38. None unless the greys of the wires
     and of another role are there."""
-    greys = {
-        c: sum(w * v for w, v in zip(LUMA, c, strict=True))
-        for colours in profile.colors.values()
-        for c in colours
-        if len(set(c)) > 1
-    }
-    inks = {ink for p in page.paths for ink in (p.stroke, p.fill) if ink and len(set(ink)) == 1}
-    back = {}
-    for ink in inks | {t.color for t in page.texts if t.color and len(set(t.color)) == 1}:
-        off, colour = min((abs(grey - ink[0]), c) for c, grey in greys.items())
-        if off <= 1:  # rounding
-            back[ink] = colour
-    drawn = {back[ink] for ink in inks if ink in back}
-    if len(drawn) < 2 or not any(profile.is_("wire", c) for c in drawn):
+
+    def restored(inks: set[Color | None], roles: tuple[str, ...]) -> dict[Color, Color]:
+        """The colour of these roles that prints as each grey, which may be that grey itself."""
+        greys = {
+            c: sum(w * v for w, v in zip(LUMA, c, strict=True))
+            for role in roles
+            for c in profile.colors.get(role, ())
+        }
+        back = {}
+        for ink in inks:
+            if ink and len(set(ink)) == 1:
+                off, colour = min((abs(grey - ink[0]), c) for c, grey in greys.items())
+                if off <= 1:  # rounding
+                    back[ink] = colour
+        return back
+
+    # Apart, as KiCad's labels print like its buses.
+    drawn = {ink for p in page.paths for ink in (p.stroke, p.fill)}
+    lines = restored(drawn, (*ingest.LINE_ROLES, "label_anchor"))
+    words = restored({t.color for t in page.texts}, ingest.TEXT_ROLES)
+    found = {c for c in lines.values() if len(set(c)) > 1}
+    if len(found) < 2 or not any(profile.is_("wire", c) for c in found):
         return None
     return replace(
         page,
         paths=[
-            replace(p, stroke=back.get(p.stroke, p.stroke), fill=back.get(p.fill, p.fill))
+            replace(p, stroke=lines.get(p.stroke, p.stroke), fill=lines.get(p.fill, p.fill))
             for p in page.paths
         ],
-        texts=[replace(t, color=back.get(t.color, t.color)) for t in page.texts],
+        texts=[replace(t, color=words.get(t.color, t.color)) for t in page.texts],
     )
 
 

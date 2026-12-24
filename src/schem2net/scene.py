@@ -7,6 +7,7 @@ import re
 from collections import Counter, defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
+from itertools import dropwhile
 from typing import Literal
 
 from schem2net import fills, geometry, strokes
@@ -19,7 +20,8 @@ LABEL_OUTLINE_MAX_HEIGHT = 4.0  # mm, across the text direction
 LABEL_RISE = 0.6  # text heights between a label laid on a wire and the wire
 DESCENT = 0.32  # text heights a tail or an underscore reaches below the baseline
 LABEL_UNDER = 0.9  # share of the label's length the wire runs under
-ANCHOR_REACH = 1.5  # mm between a label's anchor dot and its name, or its wire's end
+ANCHOR_REACH = 1.5  # mm between a label's anchor and its name, or its wire's end
+HAIRLINE = 0.1  # mm; wider than the "+" that marks an anchor, narrower than any part's line
 LABEL_END = 0.5  # mm between a wire's open end and the label set at it
 LABEL_AHEAD = 2.6  # mm, a grid step, between a wire's open end and a name in line with it
 LABEL_TRUE = 0.15  # text heights by which that name's baseline may miss the wire's line
@@ -188,6 +190,10 @@ def build(page: Page, profile: Profile) -> Scene:
     paths = list(first.values())
     crosses, scene.no_connects = _no_connect_crosses(paths)
     paths = [p for p in paths if p.seq not in crosses]
+    off_sheet = _off_sheet_connectors(paths) if profile.off_sheet_connectors else []
+    if off_sheet:
+        strokes_of = {p.seq for connector, _ in off_sheet for p in connector}
+        paths = [p for p in paths if p.seq not in strokes_of]
     drawn: list[Text] = []  # text drawn as strokes or as filled outlines
     if profile.text_font:
         drawn, used = strokes.read(paths, profile.text_font)
@@ -205,8 +211,9 @@ def build(page: Page, profile: Profile) -> Scene:
         dot_like = _drawn_with_wires(paths, page.texts, profile, _is_dot)
 
     anchors: list[Point] = []  # marks where a net label meets its wire
+    marked = _marked_texts(paths, page.texts) if profile.colors.get("label_anchor") else {}
     for path in paths:
-        if path.dashed:
+        if path.dashed or path.seq - 1 in marked:
             continue  # a note's or a frame's line: never a wire, a bus or a pin
         color = path.stroke or path.fill
         if path.seq in dot_like or (profile.is_("wire", color) and _is_dot_or_ring(path)):
@@ -236,6 +243,12 @@ def build(page: Page, profile: Profile) -> Scene:
     visible = [t for t in page.texts if t.visible] + drawn
     known = set().union(*profile.colors.values())
     joined = _join_runs(_unique_texts(visible))
+    for connector, tip in off_sheet:
+        for t in joined:
+            if connector[0].seq < t.seq < connector[-1].seq:
+                scene.labels.append(Label(t.text, "global", t.bbox, t.angle, [tip], t.seq))
+    named = {label.seq for label in scene.labels}
+    joined = [t for t in joined if t.seq not in named]
     in_pin_colour = profile.designators_in_pin_colour
     if profile.designators_in_any_colour:
         # They have the pin texts' colour where most words like one do, but for those set on
@@ -253,6 +266,7 @@ def build(page: Page, profile: Profile) -> Scene:
             if is_common_ref(t.text) and not on_pin(t.bbox)
         )
         in_pin_colour = alike[True] > alike[False]
+    numbers_in = _pin_number_role(joined, profile)
     for text in [part for t in joined for part in _two_apart(t, profile)]:
         if profile.sheet_path_prefix and text.text.startswith(profile.sheet_path_prefix):
             scene.path = name_key(text.text.removeprefix(profile.sheet_path_prefix))
@@ -265,7 +279,9 @@ def build(page: Page, profile: Profile) -> Scene:
             sheet_files.append(text)
         elif profile.is_("field", text.color):
             scene.fields.append(text)
-            if profile.is_("pin_number", text.color):  # one colour for both: let either use it
+            # One colour for both: let either use it.
+            guessed = numbers_in == "field" and PAD_NAME.match(text.text)
+            if guessed or profile.is_("pin_number", text.color):
                 scene.pin_numbers.append(text)
         elif profile.is_("pin_number", text.color):
             scene.pin_numbers.append(text)
@@ -276,7 +292,10 @@ def build(page: Page, profile: Profile) -> Scene:
         elif profile.is_("hier_label", text.color):
             label_texts["hier"].append(text)
         elif profile.is_("global_label", text.color):
-            label_texts["global"].append(text)
+            if numbers_in == "global_label" and PAD_NAME.match(text.text):
+                scene.pin_numbers.append(text)
+            if numbers_in != "global_label" or not text.text.isdigit():
+                label_texts["global"].append(text)
         elif profile.is_("bus", text.color):
             bus_texts.append(text)
         elif (
@@ -285,6 +304,10 @@ def build(page: Page, profile: Profile) -> Scene:
             and is_common_ref(text.text)
         ):
             scene.fields.append(text)  # a designator given a colour of its own
+        elif profile.names_by_layer and text.color not in known:
+            # Texts take their roles from where they sit, whatever colour their layer has.
+            scene.fields.append(text)
+            scene.pin_numbers.append(text)
         elif text.color not in known:
             recoloured.append(text)
 
@@ -293,7 +316,7 @@ def build(page: Page, profile: Profile) -> Scene:
         by_seq = {}
     label_texts = {kind: [_barred(t, by_seq) for t in texts] for kind, texts in label_texts.items()}
     bus_texts = [_barred(t, by_seq) for t in bus_texts]
-    if profile.pin_names_first:
+    if profile.pin_names_first and numbers_in != "field":  # any field may look like a number
         order = sorted([t.seq for t in visible] + [p.seq for p in page.paths])
         numbers = {t.seq for t in scene.pin_numbers}
 
@@ -313,6 +336,7 @@ def build(page: Page, profile: Profile) -> Scene:
     used = _find_sheets(scene, sheet_files, pin_outlines, bus_texts, outlines_any, by_seq)
     if anchors:
         _anchored_labels(scene, anchors, profile)
+    _to_labels(scene, [(t, marked[t.seq]) for t in scene.fields if t.seq in marked])
     wire_index = GridIndex(boxes=(geometry.bbox_of(wire) for wire in scene.wires))
     if profile.labels_in_outlines:
         # Labels share the field colour; they are the ones in an outline on a wire.
@@ -450,6 +474,22 @@ def _no_connect_crosses(paths: list[Path]) -> tuple[set[int], list[Point]]:
     return seqs, centres
 
 
+PAD_NAME = re.compile(r"^[A-Z]{0,2}\d{0,3}$")  # 7, A12, MP
+
+
+def _pin_number_role(texts: list[Text], profile: Profile) -> str | None:
+    """Where no text has the pin numbers' colour, the role whose colour they are in: that
+    of parts in KiCad's classic theme, which its global labels share, or that of fields."""
+    if not profile.colors.get("pin_number") or any(
+        profile.is_("pin_number", t.color) for t in texts
+    ):
+        return None
+    numbers = [t for t in texts if t.text.isdigit()]
+    share = {r: sum(profile.is_(r, t.color) for t in numbers) for r in ("field", "global_label")}
+    role = max(share, key=lambda r: share[r])
+    return role if share[role] else None
+
+
 def _with_wire_colour(paths: list[Path], profile: Profile) -> Profile:
     """Add the page's own wire colours: those of the lines that end on pin ends.
 
@@ -574,11 +614,22 @@ def _thick_lines(paths: list[Path], profile: Profile) -> set[int]:
     return {p.seq for p in thick if not any(on_pin(end) for s in p.subpaths for end in s)}
 
 
+def texts_last(texts: list[Text], drawing: list) -> bool:
+    """Whether most texts are drawn after nearly all the graphics, as KiCad prints them:
+    then none stands between the graphics of two parts."""
+    drawn = sorted(d.seq for d in drawing)
+    if not drawn or not texts:
+        return False
+    last = drawn[int(0.95 * (len(drawn) - 1))]
+    return sum(t.seq > last for t in texts) > 0.5 * len(texts)
+
+
 def _drawn_with_wires(paths: list[Path], texts: list[Text], profile: Profile, kind) -> set[int]:
     """Paths of one kind drawn in an unbroken run with wire-coloured ones.
 
     Wires take the colour of their net class, so colour alone misses some. A
-    generator that draws all wires in one run lets drawing order find them.
+    generator that draws all wires in one run lets drawing order find them. Lines in the
+    parts' colour at its start end the last part drawn before it.
     """
     items = sorted([(p.seq, p) for p in paths] + [(t.seq, None) for t in texts], key=lambda i: i[0])
     found, run = set(), []
@@ -587,7 +638,8 @@ def _drawn_with_wires(paths: list[Path], texts: list[Text], profile: Profile, ki
             run.append(path)
             continue
         if any(profile.is_("wire", p.stroke or p.fill) for p in run):
-            found |= {p.seq for p in run}
+            wires = dropwhile(lambda p: profile.is_("symbol", p.stroke), run)
+            found |= {p.seq for p in wires}
         run = []
     return found
 
@@ -600,6 +652,37 @@ def _is_line(path: Path) -> bool:
         and len(path.subpaths[0]) == 2
         and path.subpaths[0][0] != path.subpaths[0][1]
     )
+
+
+def _off_sheet_connectors(paths: list[Path]) -> list[tuple[list[Path], Point]]:
+    """The strokes of each of Altium's off-sheet connectors, and the point it connects at:
+    two chevrons one before the other, then, its name written between, a stub that goes on
+    from the first or the second."""
+    found = []
+    for i in range(len(paths) - 4):
+        strokes = paths[i : i + 5]
+        if len({p.stroke for p in strokes}) > 1 or not all(map(_is_line, strokes)):
+            continue
+        (a, b), (a2, c), (d, e), (d2, f), stub = (p.subpaths[0] for p in strokes)
+        size = geometry.distance(a, b)
+        same = 0.05 * size
+
+        def at(p: Point, q: Point, same: float = same) -> bool:
+            return geometry.distance(p, q) <= same
+
+        step = (d[0] - a[0], d[1] - a[1])
+        if (
+            at(a, a2)
+            and at(d, d2)
+            and same < math.hypot(*step) <= size
+            and at((b[0] + step[0], b[1] + step[1]), e)
+            and at((c[0] + step[0], c[1] + step[1]), f)
+            and abs(geometry.distance(a, c) - size) <= same < geometry.distance(b, c)
+        ):
+            ends = [q for p, q in (stub, stub[::-1]) if at(p, a) or at(p, d)]
+            if len(ends) == 1:
+                found.append((strokes, ends[0]))
+    return found
 
 
 def _is_dot_or_ring(path: Path) -> bool:
@@ -632,6 +715,16 @@ def _find_sheets(
     edge_pins = pin_outlines or [
         o for b, o in boxes if geometry.longest_side(b) <= 8.0 and (b[2] - b[0]) > 0.3
     ]
+
+    def names_above(box: BBox, top: float) -> list[Text]:
+        # Large names leave a wider gap when no letter reaches below the line.
+        return [
+            t
+            for t in scene.fields
+            if abs(t.bbox[0] - box[0]) < 1
+            and 0 <= top - t.bbox[3] < max(SHEET_TEXT_GAP, 0.75 * t.size)
+        ]
+
     used = set()
     for file in files:
         fx0, fy0, _, fy1 = file.bbox
@@ -646,27 +739,21 @@ def _find_sheets(
         if not found:
             continue
         _, box, outline = min(found, key=lambda f: f[0])
-        x0, y0, _, _ = box
-        top = min(y0, fy0)
-        # Large names leave a wider gap when no letter reaches below the line.
-        names = [
-            t
-            for t in scene.fields
-            if abs(t.bbox[0] - x0) < 1 and 0 <= top - t.bbox[3] < max(SHEET_TEXT_GAP, 0.75 * t.size)
-        ]
+        names = names_above(box, min(box[1], fy0))
         if not names:
             continue
         sheet = Sheet(names[0].text, box)
         _take_pins(sheet, [names[0]], scene, edge_pins, bus_texts, paths, not pin_outlines)
         used.add(id(outline))
-    # A sheet whose name and file are not printed is still a box with sheet pins on its
-    # edge; which page it stands for is told later, by the names of its pins.
+    # A sheet whose file is not printed is still a box with sheet pins on its edge. Without
+    # a name too, which page it stands for is told later, by the names of its pins.
     if pin_outlines:
         for box, outline in boxes:
-            unnamed = Sheet("", box)
-            if id(outline) not in used and _take_pins(
-                unnamed, [], scene, pin_outlines, bus_texts, paths
-            ):
+            if id(outline) in used:
+                continue
+            names = names_above(box, box[1])[:1]
+            sheet = Sheet(names[0].text if names else "", box)
+            if _take_pins(sheet, names, scene, pin_outlines, bus_texts, paths, True):
                 used.add(id(outline))
     return used
 
@@ -911,14 +998,37 @@ def _anchored_labels(scene: Scene, anchors: list[Point], profile: Profile) -> No
         for j, t in enumerate(texts)
         if geometry.bbox_gap((*a, *a), t.bbox) <= ANCHOR_REACH
     ]
-    taken = set()
-    for i, j in sorted(geometry.best_pairs(candidates, 2 * ANCHOR_REACH)):
-        text = texts[j]
-        scene.labels.append(
-            Label(text.text, "local", text.bbox, text.angle, [on_ends[i]], text.seq)
-        )
-        taken.add(j)
-    gone = {id(texts[j]) for j in taken}
+    pairs = sorted(geometry.best_pairs(candidates, 2 * ANCHOR_REACH))
+    _to_labels(scene, [(texts[j], on_ends[i]) for i, j in pairs])
+
+
+def _marked_texts(paths: list[Path], texts: list[Text]) -> dict[int, Point]:
+    """Where the net labels meet their nets whose place EasyEDA's older exports mark by a
+    small "+" in hairlines, drawn right after the name: by the name's place in the order."""
+    by_seq = {t.seq: t for t in texts}
+    marked = {}
+    for path in paths:
+        text = by_seq.get(path.seq - 1)
+        if text is None or path.width > HAIRLINE or [len(s) for s in path.subpaths] != [2, 2]:
+            continue
+        at, box = geometry.center(path.bbox), path.bbox
+        if (
+            all(
+                geometry.distance(geometry.center(geometry.bbox_of(s)), at) < 0.05
+                for s in path.subpaths
+            )
+            and abs((box[2] - box[0]) - (box[3] - box[1])) < 0.05
+            and geometry.bbox_gap(box, text.bbox) <= ANCHOR_REACH
+        ):
+            marked[text.seq] = at
+    return marked
+
+
+def _to_labels(scene: Scene, anchored: list[tuple[Text, Point]]) -> None:
+    """Make net labels of these texts, each at its point."""
+    for text, at in anchored:
+        scene.labels.append(Label(text.text, "local", text.bbox, text.angle, [at], text.seq))
+    gone = {id(text) for text, _ in anchored}
     scene.fields = [t for t in scene.fields if id(t) not in gone]
     scene.pin_numbers = [t for t in scene.pin_numbers if id(t) not in gone]
 

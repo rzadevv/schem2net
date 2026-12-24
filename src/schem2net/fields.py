@@ -24,6 +24,7 @@ from schem2net.refdes import (
     COMMON_PREFIXES,
     GATE,
     PART_VALUE,
+    PIN_NAME,
     REFDES,
     TWO_TERMINAL_PREFIXES,
     is_common_ref,
@@ -44,6 +45,7 @@ ORDER_SHARE = 0.8  # of them, the share that must agree
 POWER_MAX_SIZE = 8.0  # mm
 POWER_GROUND_MAX_SIZE = 12.0  # mm; allows wider shrinking-bar / chassis ground signs
 PIN_NUMBER_GAP = 2.0  # mm between a pin and its number
+PIN_NUMBER_CLOSE = 0.6  # mm; where it can be no other pin's
 MAX_OVERHANG = 1.0  # mm by which a pin number's middle may lie past the pin's end
 MAX_VALUE_WORDS = 4  # a longer text beside a part is a note, not its value
 OTHER_SIDE_COST = 0.5  # mm added for a pin number on its unusual side
@@ -205,7 +207,11 @@ def _name_power_symbols(
     """Power symbols are small, have at most one pin and a net name next to them."""
     if profile.drawn_by_part and not runs:
         _name_flags_by_order(symbols, texts, scene, profile)
-    _name_by_texts(symbols, texts, profile, runs, lambda text: _is_power_name(text, profile))
+    # Without drawing order, a part of one pin looks like one but for the pin's number.
+    drawn = symbols
+    if not runs:
+        drawn = [s for s in symbols if len(s.pins) != 1 or not number_printed(s.pins[0], scene)]
+    _name_by_texts(drawn, texts, profile, runs, lambda text: _is_power_name(text, profile))
     if profile.ground_stems and not runs:
         _name_arrows_beside(symbols, texts, scene, profile)
 
@@ -432,6 +438,17 @@ def _pieces(symbols: list[Symbol]) -> dict[int, list[int]]:
 def _could_be_power(symbol: Symbol, max_size: float = POWER_MAX_SIZE) -> bool:
     small = longest_side(symbol.bbox) <= max_size
     return not symbol.power and len(symbol.pins) <= 1 and bool(symbol.body) and small
+
+
+def number_printed(pin: Pin, scene: Scene) -> bool:
+    """Whether a number stands right over the pin's line."""
+    box, along = geometry.bbox_of(pin.line), 0 if geometry.is_horizontal(pin.line) else 1
+    return any(
+        t.text.isdigit()
+        and geometry.bbox_gap(t.bbox, box) <= PIN_NUMBER_CLOSE
+        and box[along] <= geometry.center(t.bbox)[along] <= box[along + 2]
+        for t in scene.pin_numbers
+    )
 
 
 def _is_power_name(text: Text, profile: Profile) -> bool:
@@ -1091,6 +1108,7 @@ def _name_like(word: str) -> bool:
         and any(c.isalpha() for c in word)
         and not any(c.isspace() for c in word)
         and not PART_VALUE.match(word)
+        and not PIN_NAME.match(word)
     )
 
 
@@ -1212,25 +1230,35 @@ def _number_pins(symbols: list[Symbol], scene: Scene, profile: Profile, taken: s
         part_pins = [p for s in parts for p in s.pins]
         if len(part_pins) > 2 or any(p.number for p in part_pins):
             continue
-        tips = [v for s in parts for v in _triangle_corners(s, scene)]
-        if len(part_pins) == 2 and tips:
-            # The cathode meets the triangle's tip, the anode the middle of its base.
-            order = sorted(
-                part_pins,
-                key=lambda p: min(geometry.distance(p.line[0], v) for v in tips),
-                reverse=profile.diode_pin_one_is_anode,
-            )
+        triangles = [t for s in parts for t in _diode_triangles(s, scene)]
+        tips = [] if triangles else [v for s in parts for v in _triangle_corners(s, scene)]
+        # Two that face each other, as in a bidirectional suppressor, show no cathode.
+        both_ways = len(part_pins) == 2 and _opposed(triangles)
+        triangle = triangles[0] if triangles and not both_ways else None
+        is_diode = len(part_pins) == 2 and bool(triangle or tips)
+        if is_diode:
+
+            def from_cathode(pin: Pin, triangle=triangle, tips=tips) -> list[float]:
+                if triangle:  # it points at the cathode
+                    apex, base = triangle
+                    return [geometry.distance(pin.at, apex) - geometry.distance(pin.at, base)]
+                return [round(min(geometry.distance(end, v) for v in tips), 1) for end in pin.line]
+
+            order = sorted(part_pins, key=from_cathode, reverse=profile.diode_pin_one_is_anode)
             if profile.diode_pin_names:  # pads named for the cathode and the anode
                 cathode, anode = order[::-1] if profile.diode_pin_one_is_anode else order
                 cathode.number, anode.number = profile.diode_pin_names
                 cathode.how = anode.how = "pad names"
                 continue
+        elif both_ways and not profile.hidden_pin_one_at_bottom:
+            # Turned or not, pin 1 is drawn first.
+            order = sorted(part_pins, key=lambda p: p.shape)
         else:
             down = -1 if profile.hidden_pin_one_at_bottom else 1
             order = sorted(part_pins, key=lambda p: (down * p.at[1], p.at[0]))
         for number, pin in enumerate(order, 1):
             pin.number = str(number)
-            pin.how = "polarity" if len(part_pins) == 2 and tips else "position"
+            pin.how = "polarity" if is_diode else "position"
 
     unused = [t for k, t in enumerate(numbers) if k not in used] + words
     # Texts in a colour both roles share are in both lists; each names one pin at most.
@@ -1681,16 +1709,35 @@ def _name_pins(symbols: list[Symbol], texts: list[Text], name_gap: float) -> Non
 
 
 def _triangle_corners(symbol: Symbol, scene: Scene) -> list[Point]:
-    """Corners of closed three-sided outlines, such as the body of a diode, or of three
-    lines that meet end to end, as a printer may draw one."""
+    """Corners of closed three-sided outlines, such as the body of a diode."""
     corners = []
     for i in symbol.shapes:
         shape = scene.shapes[i]
         unique = {(round(x, 2), round(y, 2)) for x, y in shape.points}
         if shape.closed and len(unique) == 3:
-            corners += list(unique)
-    if corners:
-        return corners
+            corners += sorted(unique)
+    return corners
+
+
+def _opposed(triangles: list[tuple[Point, Point]]) -> bool:
+    """Whether some of the triangles, each its tip and its base's middle, point back."""
+    ways = [geometry.unit(base, apex) for apex, base in triangles]
+    return any(geometry.dot(way, ways[0]) < 0 for way in ways)
+
+
+def _diode_triangles(symbol: Symbol, scene: Scene) -> list[tuple[Point, Point]]:
+    """The tip and the middle of the base of each triangle current runs through from one pin
+    of a two-pin part to the other: closed outlines, or one of lines that meet end to end, as
+    a printer may draw it."""
+    found = []
+    corners = _triangle_corners(symbol, scene)
+    for k in range(0, len(corners), 3):
+        for apex in corners[k : k + 3]:
+            base = geometry.center(geometry.bbox_of([c for c in corners[k : k + 3] if c != apex]))
+            if _on_axis(symbol.pins, apex, base):
+                found.append((apex, base))
+    if found:
+        return found
     lines = [
         tuple(scene.shapes[i].points) for i in symbol.shapes if len(scene.shapes[i].points) == 2
     ]
@@ -1709,13 +1756,13 @@ def _triangle_corners(symbol: Symbol, scene: Scene) -> list[Point]:
             e1 = next(p for p in first if not meet(p, apex))
             e2 = next(q for q in second if not meet(q, apex))
             base = geometry.center(geometry.bbox_of((e1, e2)))
-            if not _on_axis(symbol.pins, apex, base):
-                continue
+            if meet(apex, base) or not _on_axis(symbol.pins, apex, base):
+                continue  # both leads in one line, or no way for current through it
             for third in lines:
                 c, d = third
                 closes = (meet(c, e1) and meet(d, e2)) or (meet(c, e2) and meet(d, e1))
                 if closes:
-                    return [apex, e1, e2]
+                    return [(apex, base)]
             # Eagle may draw the base as two collinear half-segments meeting at its midpoint.
             left = any(
                 (meet(c, e1) and meet(d, base)) or (meet(d, e1) and meet(c, base)) for c, d in lines
@@ -1724,19 +1771,17 @@ def _triangle_corners(symbol: Symbol, scene: Scene) -> list[Point]:
                 (meet(c, e2) and meet(d, base)) or (meet(d, e2) and meet(c, base)) for c, d in lines
             )
             if left and right:
-                return [apex, e1, e2]
-    return corners
+                return [(apex, base)]
+    return []
 
 
 def _on_axis(pins: list[Pin], apex: Point, base: Point) -> bool:
-    """A diode's two pins start at its triangle's tip and at the middle of its base."""
+    """Whether a two-pin part's triangle has its tip and the middle of its base on the line
+    from one pin to the other: current runs through it."""
     if len(pins) != 2:
         return False
-    a, b = (p.line[0] for p in pins)
-    near = 2 * CORNER_GAP
-    return (geometry.distance(a, apex) <= near and geometry.distance(b, base) <= near) or (
-        geometry.distance(b, apex) <= near and geometry.distance(a, base) <= near
-    )
+    line = (pins[0].at, pins[1].at)
+    return all(geometry.distance_to_segment(p, line) <= 2 * CORNER_GAP for p in (apex, base))
 
 
 def _within_outline(symbol: Symbol, text: Text) -> bool:

@@ -18,7 +18,9 @@ colours and drawing order provide evidence about symbols and connectivity.
 | Output | Save the IR, export netlists or draw reports. | `ir`, `export`, `report` |
 
 An Altium Smart PDF may carry its own netlist in bookmarks. `bookmarks.read`
-provides that direct path; drawing-only evaluation explicitly disables it.
+provides that direct path. Where the bookmarks are missing, `pinlabels` uses the hidden
+texts such a PDF lays over each pin, which name its part and number, unless they do not
+sit where the parts are drawn. Drawing-only evaluation explicitly disables both.
 Otherwise the drawing goes through the stages above. Pages that fail are retained
 as issues, while other pages continue. The broad exception boundary in
 `pipeline._extract` is deliberate page isolation, not silent success.
@@ -55,7 +57,11 @@ filled outlines. Stroked text is first spelt: read as a chain of known letters i
 drawing order, of one size on one baseline, a letter's gap or a space apart. What does
 not spell, and filled text, is grouped into glyphs whose normalized shapes are matched
 against bundled tables, splitting neighbouring part values and repeated identical
-supply labels drawn in one stroke run. When `--ocr` is
+supply labels drawn in one stroke run. KiCad draws its text in a stroke font too, and lays
+an invisible copy over it, which a PDF printer drops. A document without any text whose
+strokes spell enough of KiCad's letters is taken for KiCad's, with the texts they spell:
+its letters stand edge to edge, so each says where the next one starts, and a number alone
+counts where it has the size of the page's other texts. When `--ocr` is
 passed and system `tesseract` is installed, `ocr` recovers text from raster pages
 (capped at 3200 px) and from outlined-font PDFs (both filled outlines and stroked
 vector text) by rasterizing glyph clusters directly in pure NumPy, batching them
@@ -71,7 +77,8 @@ all drawn inside its box, each from its name to the edge, they connect at the ed
 Touching free ends must not merge two component bodies. Dashed outlines, floating
 body pieces, stacked alternatives and pins continued into wires require separate
 handling. Generator drawing order helps where distance alone is ambiguous; when a
-PDF's drawing order is non-sequential, a pure-spatial reading is also tried and
+PDF's drawing order is non-sequential, or all its texts come after the graphics, a
+pure-spatial reading is also tried and
 scored against the sequential reading.
 
 `fields` assigns references and values using geometry, order and learned

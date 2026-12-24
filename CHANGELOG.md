@@ -2,6 +2,35 @@
 
 ## Unreleased
 
+- Read KiCad sheets printed through a PDF printer or a browser, which keep no text, only
+  the strokes its letters are drawn with. The strokes are spelt from the font itself
+  (NewStroke, CC0), so names, values, pin numbers and labels come out as text.
+- Read KiCad's classic colour theme, and pin numbers drawn in the colour of parts or fields.
+- Use the hidden pin labels of an Altium Smart PDF: where its bookmarks hold no netlist, the
+  labels still say which pin of which part is where. `embedded=False` ignores them.
+- Read Altium's off-sheet connectors: double chevrons beside a name join that net on every
+  sheet.
+- Read Eagle's outlined letters from a table measured on open fonts (Liberation Sans, TeX
+  Gyre Heros) instead of on schematics; letters whose holes are drawn first are read whole.
+- Eagle: texts in any layer colour are read; numbers of one digit turned a quarter are read;
+  only lines of the page's usual pin width are pins; `P$1` is a pin's name, never a part's.
+- Tell a diode's cathode by the way its triangle points, wherever its leads stop. A pair
+  that points both ways has none: its pins count in the order they are drawn, or in
+  Altium's drawings by their places.
+- Read the small "+" of EasyEDA's older exports as the place where a net label meets its
+  net, and no longer as part of the symbol it touches.
+- Join a net label with a port or power sign of its name on another sheet, in the
+  generators whose labels span sheets.
+- Drop lines drawn inside a part that were taken for pins, such as a transistor's arrow or
+  the hooks of a Schottky diode's bar.
+- `X7R`, `X5R` and other dielectrics name neither a part nor a net.
+- Read the name of a KiCad sheet symbol whose file name is hidden, so that its pins join the
+  page it stands for.
+- Give up spelling a page's strokes after the time a page may take, and read it as drawn.
+- Try the purely spatial reading also where all texts are drawn after the graphics, as
+  KiCad prints them. The two readings of a page no longer share its labels, which one could
+  take from the other.
+- Read a sheet of few wires, where its texts show that it is a schematic.
 - Read text in Eagle's stroke font as a chain of known letters in the order they are
   drawn. Names that touch or overlap are read apart (`LED11` and `LED12`, not
   `LED1?ED12`), letters over 3 mm keep their long strokes (`GND` on enlarged sheets),

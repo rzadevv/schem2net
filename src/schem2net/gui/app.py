@@ -62,6 +62,7 @@ HOW = {  # how a pin's number was found, as the IR records it
     "read": "printed",
     "row": "printed",
     "library": "part library",
+    "label": "label in the PDF",
     "unnumbered": "not shown",
 }
 SEVERITY = {"error": 2, "warn": 1, "info": 0}

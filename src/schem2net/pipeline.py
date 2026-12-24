@@ -4,6 +4,7 @@ import hashlib
 import math
 import statistics
 from dataclasses import dataclass, field, replace
+from functools import partial
 from operator import index
 from pathlib import Path
 
@@ -17,6 +18,7 @@ from schem2net import (
     library,
     palette,
     pdf,
+    pinlabels,
     profile,
     roles,
     scene,
@@ -132,13 +134,24 @@ def _seq_coherent(sc: Scene, width: float, height: float) -> bool:
 
 def _read(result: PageResult, rules: profile.Profile, pages: int) -> None:
     """The page's scene and symbols."""
-    result.scene = scene.build(result.page, rules)
+    built = scene.build(result.page, rules)
     if rules.labels_show_sheet:
-        scene.drop_sheet_references(result.scene, pages)
-    found = symbols.find(result.scene, rules)
-    if not _seq_coherent(result.scene, result.page.width, result.page.height):
-        # Non-sequential / re-saved PDF: also try pure spatial geometry and keep the
-        # reading that joins more pins cleanly.
+        scene.drop_sheet_references(built, pages)
+    labels, names = pinlabels.read(result.page)
+    labelled = labels and partial(pinlabels.apply, labels=labels, names=names, wires=built.wires)
+
+    def read(by: profile.Profile) -> tuple[scene.Scene, list]:
+        """The symbols, and the scene without the texts they took."""
+        own = replace(built, labels=list(built.labels))
+        return own, symbols.find(own, by, labelled)
+
+    result.scene, result.symbols = read(rules)
+    in_order = _seq_coherent(result.scene, result.page.width, result.page.height)
+    if not in_order or (
+        rules.fields_follow_symbol and scene.texts_last(result.scene.fields, result.scene.shapes)
+    ):
+        # Re-saved, or printed layer by layer: also try pure spatial geometry and keep
+        # the reading that joins more pins cleanly.
         spatial_rules = replace(
             rules,
             fields_follow_symbol=False,
@@ -149,20 +162,16 @@ def _read(result: PageResult, rules: profile.Profile, pages: int) -> None:
             value_before_designator=False,
             names_by_layer=False,
         )
-        nameless = result.scene.nameless
-        alt = symbols.find(result.scene, spatial_rules)
 
-        def _score(syms):
+        def _score(own, syms):
             nl = Netlister(not_nets=rules.not_power_nets)
-            nl.add_page(result.scene, syms)
+            nl.add_page(own, syms)
             res = nl.result()
             return _reading_score(res.nets, res.components, res.issues)
 
-        if _score(alt) > _score(found):
-            found = alt
-        else:
-            result.scene.nameless = nameless  # as the reading kept left it
-    result.symbols = found
+        spatial = read(spatial_rules)
+        if _score(*spatial) > _score(result.scene, result.symbols):
+            result.scene, result.symbols = spatial
 
 
 def run(
@@ -172,14 +181,25 @@ def run(
     library_dir: Path | None = None,
     ocr: bool = False,
 ) -> Extraction:
-    """Extract a design. With `embedded`, a netlist carried in the file is used as is.
+    """Extract a design. With `embedded`, a netlist carried in the file is used as is, and
+    where it only names the pins, those names are.
 
     With a region, only what lies wholly inside it is read, from the drawing. Part
     libraries are read from `library_dir`, a folder made by index-library, if given.
     With `ocr`, system tesseract recovers text on raster and outlined-font pages.
     """
     file = Path(file)
+    embedded = embedded and region is None
     doc = pdf.read(file, page_seconds=PAGE_SECONDS)
+    if not embedded:
+        for page in doc.pages:
+            if pinlabels.read(page)[0]:
+                page.texts = [t for t in page.texts if t.visible]
+    lettered = False  # its text is bare strokes, in KiCad's own font
+    if ingest.signed_by(doc) in (None, "kicad") and not any(page.texts for page in doc.pages):
+        spelt = [_lettered(page) for page in doc.pages]
+        lettered = any(spelt)
+        doc.pages = [new or page for new, page in zip(spelt, doc.pages, strict=True)]
     if region:
         if region.page > len(doc.pages):
             raise pdf.InputError(f"{file}: no page {region.page}; it has {len(doc.pages)}")
@@ -187,9 +207,9 @@ def run(
         page.paths = [p for p in page.paths if region.holds(p.bbox)]
         page.texts = [t for t in page.texts if region.holds(t.bbox)]
         doc.pages = [page]
-        embedded = False
-    generator = ingest.detect_generator(doc)
-    printed = False  # through a browser or a PDF printer, which do not say who drew it
+    generator = "kicad" if lettered else ingest.detect_generator(doc)
+    # Through a browser or a PDF printer, which do not say who drew it.
+    printed = lettered and not ingest.signed_by(doc)
     unsure = False
     if generator not in PROFILES:
         profiles = {name: profile.load(name) for name in PROFILES}
@@ -275,6 +295,15 @@ def _reading_score(nets, components, issues) -> float:
     per_part = sum(len(c.pins) for c in components) / max(len(components), 1)
     lost = sum(i.kind == "designator_without_part" for i in issues)
     return joined - per_part * lost
+
+
+def _lettered(page: Page) -> Page | None:
+    """The page with the texts its strokes spell in KiCad's font, if they do so in time."""
+    try:
+        with pdf.time_limit(PAGE_SECONDS):
+            return strokes.printed(page)
+    except TimeoutError:
+        return None
 
 
 def _in_colour(page: Page, rules: profile.Profile, role: str) -> bool:
@@ -479,6 +508,9 @@ def _read_drawing(result: PageResult, rules: profile.Profile, printed: bool, pag
     where it is in black."""
     page_rules = rules
     if roles.colourless(result.page):  # printed in black: roles from shapes
+        # Black, a label's colour in KiCad's classic theme, is here that of texts of no role.
+        labels = rules.colors.get("local_label", frozenset()) - {BLACK}
+        rules = replace(rules, colors={**rules.colors, "local_label": labels})
         result.page = roles.recolour(result.page, rules)
         # Designators and the texts beside them are told apart by colour no more.
         page_rules = replace(

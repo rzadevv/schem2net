@@ -108,3 +108,15 @@ def test_a_greyscale_print_gets_its_generators_colours_back():
     # Greys of other colours, and a page all in one ink, say nothing.
     assert palette.ungreyed(page((90, 90, 90), (30, 30, 30), (140, 140, 140)), ALTIUM) is None
     assert palette.ungreyed(page((14, 14, 14), (14, 14, 14), (14, 14, 14)), ALTIUM) is None
+
+
+def test_kicads_labels_in_grey_are_no_bus_names():
+    """They are drawn in (15, 15, 15), the grey its blue buses print as."""
+    rules = profile.load("kicad")
+    inks = (0, 132, 0), (0, 0, 132), (132, 0, 0)
+    greys = [(round(0.59 * 132),) * 3, (15, 15, 15), (round(0.3 * 132),) * 3]
+    paths = [Path(k, [[(0, k), (9, k)]], 0.2, grey, None, seq=k) for k, grey in enumerate(greys)]
+    label = Text(1, "SDA", (2, -2, 5, 0), 1.2, 0, (15, 15, 15), 4)
+    back = palette.ungreyed(Page(1, 50, 50, paths=paths, texts=[label]), rules)
+    assert [p.stroke for p in back.paths] == list(inks)
+    assert back.texts[0].color == (15, 15, 15)

@@ -5,6 +5,8 @@ import re
 # Prefix, number, optional unit: "R12", "U5A", "SW_POWER0", "Bat+1", "U$4", Eagle's
 # gates, as in "U2G1", and EasyEDA's numbered units, as in "U3.1".
 REFDES = re.compile(r"^([A-Za-z][A-Za-z_+\-$]*?)(\d+)([A-Z]|G\$?\d+|\.[1-9])?$")
+PIN_NAME = re.compile(r"^P\$\d+$")  # Eagle's own, for a pin given none; parts get U$1
+DIELECTRIC = re.compile(r"^(C0G|[XYZ][4-9][LPRSTUV])$")  # of a capacitor, as X7R: EIA RS-198
 # OrCAD numbers the units of a part split over many sheets after a dash: "U4-18". Only
 # after a usual prefix, as a library name such as XR22417-48 has the same form.
 NUMBERED_UNIT = re.compile(r"^([A-Z]{1,3})(\d+)(-\d{1,2})$")
@@ -51,7 +53,7 @@ def split_ref(text: str) -> re.Match | None:
         return numbered
     match = REFDES.match(text)
     if match:
-        return match
+        return None if PIN_NAME.match(text) or DIELECTRIC.match(text) else match
     spaced = SPACED_REF.match(text.strip())
     if spaced and spaced.group(1) in COMMON_PREFIXES:
         return spaced
@@ -67,11 +69,11 @@ UNPOP_VALUE = re.compile(r"^(?:NA|DNP|NM|NC)\((.+)\)$", re.I)
 
 
 def is_part_value(text: str) -> bool:
-    """True for bare, rated/spec-suffixed, or DNP-wrapped component values."""
+    """True for bare, rated/spec-suffixed, or DNP-wrapped component values and dielectrics."""
     s = text.strip()
     if not s:
         return False
-    if PART_VALUE.match(s) or SPEC_VALUE.match(s):
+    if PART_VALUE.match(s) or SPEC_VALUE.match(s) or DIELECTRIC.match(s):
         return True
     wrapped = UNPOP_VALUE.match(s)
     if wrapped:

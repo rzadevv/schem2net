@@ -36,7 +36,8 @@ JSON. Empty or malformed `--region` values are refused with exit code 2.
 `tesseract` on raster pages and on batched contact sheets of rasterized
 outlined-font (filled or stroked) glyph clusters when available (emitting an
 `ocr_unavailable` warning if `tesseract` is missing). Generators with their own
-native stroke-font decoder (Eagle) keep using that decoder instead of OCR.
+native stroke-font decoder (Eagle) keep using that decoder instead of OCR. KiCad sheets
+printed to PDF, which keep only the strokes of their letters, are read without OCR.
 
 JSON uses schema `schem2net/ir@0.1`: source information, components, pins, nets,
 connection evidence and issues. A pin with an unread number keeps a placeholder
@@ -89,8 +90,9 @@ design.save("board.ir.json")
 print([(part.ref, part.value) for part in design.components])
 ```
 
-By default, `extract` uses a carried Altium netlist if present. `embedded=False`
-forces geometry-based reconstruction, as the drawing-only benchmark does.
+By default, `extract` uses what an Altium Smart PDF carries: its netlist, or else the
+hidden labels that name its pins. `embedded=False` forces geometry-based reconstruction, as
+the drawing-only benchmark does.
 `pipeline.run` additionally returns per-page scenes for rendering. The HTML renderer
 supports custom net identifiers with spaces or punctuation and keeps the existing
 colours for extracted `n1`, `n2` identifiers.

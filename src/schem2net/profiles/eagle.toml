@@ -35,6 +35,7 @@ ground_stems = true  # GND's stem, ending on the wire, reads as a pin
 [pins]
 max_width = 0.6  # mm
 min_length = 0.5  # mm
+one_width = true  # a pin's width is Eagle's own, whatever its part is drawn with
 numbers_above = true  # pad numbers sit above horizontal pins
 at_body_edge = true  # many symbols draw no pin line; wires end on the outline
 name_gap = 2.6  # mm; pin names sit well inside the outline

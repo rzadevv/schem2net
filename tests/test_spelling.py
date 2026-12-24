@@ -6,7 +6,8 @@ from schem2net import strokes
 from schem2net.primitives import Path
 
 GREY = (80, 80, 80)
-PLAIN = {char: points for char, points, *_ in strokes._windows("eagle") if strokes._on_grid(points)}
+EAGLE = strokes._eagle_font("eagle")
+PLAIN = {char: points for char, points, *_ in EAGLE.windows if strokes._on_grid(points)}
 
 
 def _written(text, x, y, height, seq=0, turned=False, strange=None):
@@ -27,6 +28,12 @@ def _written(text, x, y, height, seq=0, turned=False, strange=None):
         for path in paths:
             path.subpaths = [[(b, 200 - a) for a, b in path.subpaths[0]]]
     return paths, x - height / 3
+
+
+def _spelt(paths):
+    return [
+        t.text for found in strokes._spelt(paths, EAGLE)[0] for t in strokes._eagle_texts(*found)
+    ]
 
 
 def _texts(paths):
@@ -64,9 +71,7 @@ def test_letters_tell_their_case_by_size():
 def test_marks_are_read_with_their_word():
     """CAN_H and CAN_H' are two nets; 2.2k is not 2k."""
     for text in ("CAN_H'", "2.2k", "0.1uF", "I2C/SPI"):
-        assert [t.text for t in strokes._spelt(_written(text, 10, 20, 1.6)[0], "eagle")[0]] == [
-            text
-        ]
+        assert _spelt(_written(text, 10, 20, 1.6)[0]) == [text]
 
 
 # As Eagle draws it: two uprights, the upper bar in two pieces, the lower bar.
@@ -85,8 +90,7 @@ def test_a_word_with_an_unknown_letter_is_not_read_as_a_shorter_one(strange):
     """Nor as another: the last bar of a # is a minus sign by itself."""
     for word in ("CS#", "#CS", "RESET#", "#RESET", "DATA#10", "D6#/A7"):
         paths = _written(word, 10, 20, 1.6, strange=strokes.np.asarray(strange, float))[0]
-        spelt = [t.text for t in strokes._spelt(paths, "eagle")[0]]
-        assert spelt == []
+        assert _spelt(paths) == []
 
 
 def test_an_outline_beside_a_name_keeps_its_first_side():
@@ -109,7 +113,7 @@ def test_names_further_than_a_space_apart_are_two_texts():
 
 def test_every_capital_of_the_table_is_a_text_height_tall():
     """In the font's narrow cut too, or it follows on from no other letter."""
-    tops = {(c, round(float(p[..., 1].max()), 1)) for c, p, *_ in strokes._windows("eagle")}
+    tops = {(c, round(float(p[..., 1].max()), 1)) for c, p, *_ in EAGLE.windows}
     assert {(c, top) for c, top in tops if "A" <= c <= "Z" and top != 1.0} == set()
 
 
@@ -119,5 +123,14 @@ def test_lines_that_are_no_letters_spell_nothing():
     dashes = [((10 + k * 1.6, 20), (11.067 + k * 1.6, 20)) for k in range(12)]
     for lines in (pairs, dashes):  # LV below: too few strokes to tell from drawing
         paths = [Path(k, [[a, b]], 0.15, GREY, None, seq=k) for k, (a, b) in enumerate(lines)]
-        assert strokes._spelt(paths, "eagle") == ([], set())
-    assert strokes._spelt(_written("LV", 10, 20, 1.6)[0], "eagle") == ([], set())
+        assert strokes._spelt(paths, EAGLE) == ([], set())
+    assert strokes._spelt(_written("LV", 10, 20, 1.6)[0], EAGLE) == ([], set())
+
+
+def test_single_digits_turned_a_quarter_side_by_side_are_read():
+    """The numbers at the pins below a part: together they look like one level line."""
+    paths = []
+    for k, digit in enumerate("1234"):
+        paths += _written(digit, 10, 20 + 2.5 * k, 1.4, seq=len(paths), turned=True)[0]
+    assert _texts(paths) == ["1", "2", "3", "4"]
+    assert all(t.angle == 90 for t in strokes.read(paths, "eagle")[0])

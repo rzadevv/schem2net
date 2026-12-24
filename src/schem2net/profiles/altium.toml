@@ -15,6 +15,7 @@ unnamed_ground = "GND"  # ground ports usually show no name
 
 [labels]
 span_pages = true  # in a flat design a net label joins its name on every sheet
+off_sheet_connectors = true  # double chevrons with a name, in any colour
 
 [sheets]
 file_suffixes = [".schdoc"]
