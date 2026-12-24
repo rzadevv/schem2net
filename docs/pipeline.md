@@ -49,10 +49,11 @@ heuristic choice, not an accuracy certificate.
 ## Text and identity recovery
 
 Native PDF text is preferred. Eagle exports may encode letters as strokes or
-filled outlines; `strokes` and `fills` group those primitives into glyphs and match
-normalized shapes against bundled tables, splitting neighbouring part values and
-repeated identical supply labels drawn in one stroke run. Stroke matching reuses
-prepared query shapes and compiled pairwise-distance operations. When `--ocr` is
+filled outlines. Stroked text is first spelt: read as a chain of known letters in
+drawing order, of one size on one baseline, a letter's gap or a space apart. What does
+not spell, and filled text, is grouped into glyphs whose normalized shapes are matched
+against bundled tables, splitting neighbouring part values and repeated identical
+supply labels drawn in one stroke run. When `--ocr` is
 passed and system `tesseract` is installed, `ocr` recovers text from raster pages
 (capped at 3200 px) and from outlined-font PDFs (both filled outlines and stroked
 vector text) by rasterizing glyph clusters directly in pure NumPy, batching them

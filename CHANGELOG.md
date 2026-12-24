@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Read text in Eagle's stroke font as a chain of known letters in the order they are
+  drawn. Names that touch or overlap are read apart (`LED11` and `LED12`, not
+  `LED1?ED12`), letters over 3 mm keep their long strokes (`GND` on enlarged sheets),
+  and letters keep their case.
 - Read more of the drawing habits found in schematics published outside the tuned
   corpora:
   - Eagle: hatched areas are filled outlines; a word drawn among net names is a net
