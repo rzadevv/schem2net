@@ -308,8 +308,13 @@ def _lettered(page: Page) -> Page | None:
 
 
 def _in_colour(page: Page, rules: profile.Profile, role: str) -> bool:
-    """Whether any line of the page is in the role's colour."""
-    return any(rules.is_(role, path.stroke) for path in page.paths if path.stroke)
+    """Whether any line of the page is in the role's colour. The outline of a junction dot
+    is none: a designer who changes the wires' colour may leave the dots theirs."""
+    return any(
+        rules.is_(role, path.stroke) and not (path.subpaths and scene.is_dot_or_ring(path))
+        for path in page.paths
+        if path.stroke
+    )
 
 
 def _in_black(page: Page) -> Page:

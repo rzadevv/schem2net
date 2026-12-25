@@ -5,6 +5,8 @@
 - Read pages with many shapes much faster. The output is the same.
 - A file's reading no longer depends on the files read before it in the same process:
   stroked letters remembered from one file could change how another's were read.
+- Read a sheet whose wires are in a colour of the designer's own when only the junction
+  dots keep the generator's: the dots no longer pass for wires.
 - Read an Altium sheet printed to fit the paper at its drawn size, found from its wire
   grid, and take a pin number that lies just past the tip of a short pin.
 - Report a net that carries two names in an Eagle drawing, where a net has only one: a

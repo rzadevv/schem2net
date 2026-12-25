@@ -389,6 +389,21 @@ def test_a_page_with_no_line_in_the_wire_colour_is_known_by_it():
     assert pipeline._in_colour(page, easyeda, "wire")
 
 
+def test_a_junction_dots_outline_is_no_wire():
+    """A designer who draws the wires in black may leave the dots on them Altium's navy."""
+    from schem2net import pipeline, profile
+    from schem2net.primitives import Path as Line
+
+    altium = profile.load("altium")
+    navy = min(altium.colors["wire"])
+    wire = Line(0, [[(0, 0), (20, 0)]], 0.2, (0, 0, 0), None)
+    ring = [(10, 0.5), (10.5, 0), (10, -0.5), (9.5, 0), (10, 0.5)]
+    page = Page(1, 100, 100, paths=[wire, Line(1, [ring], 0.04, navy, navy, curved=True)])
+    assert not pipeline._in_colour(page, altium, "wire")
+    page.paths.append(Line(2, [[(0, 5), (20, 5)]], 0.2, navy, None))
+    assert pipeline._in_colour(page, altium, "wire")
+
+
 def _joined(design):
     return sorted(sorted({ref for ref, _ in net.pins}) for net in design.nets)
 

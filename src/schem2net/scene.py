@@ -214,7 +214,7 @@ def build(page: Page, profile: Profile) -> Scene:
         if path.dashed or path.seq - 1 in marked:
             continue  # a note's or a frame's line: never a wire, a bus or a pin
         color = path.stroke or path.fill
-        if path.seq in dot_like or (profile.is_("wire", color) and _is_dot_or_ring(path)):
+        if path.seq in dot_like or (profile.is_("wire", color) and is_dot_or_ring(path)):
             scene.junctions.append(geometry.center(path.bbox))
         elif profile.is_("label_anchor", color) and _is_dot(path):
             anchors.append(geometry.center(path.bbox))
@@ -691,7 +691,7 @@ def _off_sheet_connectors(paths: list[Path]) -> list[tuple[list[Path], Point]]:
     return found
 
 
-def _is_dot_or_ring(path: Path) -> bool:
+def is_dot_or_ring(path: Path) -> bool:
     """A junction dot, or the outline some generators draw around it."""
     return (
         path.curved
