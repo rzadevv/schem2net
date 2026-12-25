@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Read an Altium sheet printed to fit the paper at its drawn size, found from its wire
+  grid, and take a pin number that lies just past the tip of a short pin.
 - Report a net that carries two names in an Eagle drawing, where a net has only one: a
   text was taken for a label there, or two nets were wrongly joined.
 - Read sheets printed in black better. KiCad's, Altium's and EasyEDA's role models now see

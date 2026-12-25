@@ -28,6 +28,20 @@ def test_scale_is_found(factor):
     assert grid.scale(_page(factor), profile.load("eagle")) == pytest.approx(factor, abs=0.002)
 
 
+def test_a_weak_fit_does_not_rescale_an_altium_sheet():
+    """Over half the ends on one grid: enough for Eagle, not where fine grids are common."""
+    altium = profile.load("altium")
+    page = _page(0.7)
+    rng = random.Random(2)
+    for k in range(45):
+        x, y = rng.uniform(20, 250), rng.uniform(20, 180)
+        page.paths.append(Path(100 + k, [[(x, y), (x + rng.uniform(2, 9), y)]], 0.1, WIRE, None))
+    assert grid.scale(page, profile.load("eagle")) == pytest.approx(0.7, abs=0.002)
+    assert grid.scale(_recoloured(page, min(altium.colors["wire"])), altium) == 1.0
+    page = _recoloured(_page(0.7), min(altium.colors["wire"]))
+    assert grid.scale(page, altium) == pytest.approx(0.7, abs=0.002)
+
+
 def test_half_grid_is_not_half_scale():
     page = _page(1.0, steps=0.5)  # most ends on the 1.27 mm half grid
     page.paths += _page(1.0).paths

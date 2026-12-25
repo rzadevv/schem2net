@@ -1327,6 +1327,13 @@ def test_pin_number_overhanging_the_end_of_a_short_pin():
     assert fields._number_gap((182.4, 28.3, 194.6, 30.0), pin, True, True) is None
 
 
+def test_a_number_a_hair_past_the_tip_of_a_short_pin():
+    """An Altium "11" on a 100 mil pin: its box ends just short of the tip."""
+    pin = ((201.38, 98.75), (203.67, 98.75))
+    assert fields._number_gap((200.03, 97.35, 201.33, 98.44), pin, True, True) is not None
+    assert fields._number_gap((199.53, 97.35, 200.83, 98.44), pin, True, True) is None
+
+
 def test_pin_number_written_over_its_pin():
     """Some libraries centre the number on the pin line rather than above it."""
     number = (18.6, 112.5, 19.2, 114.5)

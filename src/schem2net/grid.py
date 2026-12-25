@@ -54,7 +54,7 @@ def scale(page: Page, profile: Profile, exported: bool = True) -> float:
     if count < MIN_ENDS or min(len(xs), len(ys)) < MIN_ENDS / 2:
         return 1.0
     # Few points agree with some spacing by chance; many cannot.
-    enough = max(MIN_AGREEMENT, 2.5 / np.sqrt(count))
+    enough = max(MIN_AGREEMENT, profile.grid_agreement, 2.5 / np.sqrt(count))
     one = int(np.argmin(np.abs(SCALES - 1.0)))
     for grid in profile.wire_grids:
         near_one = _around(one, _agreement(xs, grid), _agreement(ys, grid))

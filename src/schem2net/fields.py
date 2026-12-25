@@ -1839,7 +1839,9 @@ def _number_gap(
     along = (start + end) / 2
     overhang = max(lo - 0.5 - along, along - hi - 0.5, 0.0)
     limit = MAX_OVERHANG if overhang_ok else 0.0
-    if overhang > limit or (overhang and (end < lo or start > hi)):
+    # Its ink may fall short of the box, so a box just clear of the tip still reaches it.
+    bearing = SIDE_BEARING * (box[3] - box[1] if geometry.is_horizontal(line) else box[2] - box[0])
+    if overhang > limit or (overhang and (end < lo - bearing or start > hi + bearing)):
         return None
     gap = _side_gap(near, far, above)
     return gap + overhang if gap is not None else None

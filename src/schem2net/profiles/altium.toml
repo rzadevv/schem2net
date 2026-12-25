@@ -27,12 +27,15 @@ designators_in_any_colour = true  # a designator's colour can be changed on its 
 
 [wires]
 thick_are_buses = true  # pages are scaled to fit, so thickness is relative
+grid = 2.54  # mm; wires snap to 100 mil, and a sheet printed to fit is scaled back by it
+grid_agreement = 0.65  # finer grids are common, so a weak fit is more likely chance
 infer_colour = true  # designers often change the wire colour; learn it from what meets the pins
 
 [pins]
 max_width = 1.0   # mm; pins are told apart by colour
 min_length = 0.3  # mm
 numbers_above = true  # above horizontal pins, left of vertical ones
+numbers_overhang = true  # centred near the outer end, so on a short pin past its tip
 # Where pin numbers are hidden: parts are placed horizontally with pin 1 on the
 # left and turned counter-clockwise, which puts pin 1 at the bottom.
 hidden_one_at_bottom = true

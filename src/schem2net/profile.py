@@ -80,6 +80,7 @@ class Profile:
     wires_drawn_together: bool = False
     thick_wires_are_buses: bool = False
     wire_grids: tuple[float, ...] = ()  # mm; usual grids of wire ends, standard first
+    grid_agreement: float = 0.0  # a scale needs this agreement with the grid, where more than usual
     page_scale: float | None = None  # the exporter's fixed scale, where it has one
     infer_wire_colour: bool = False
     designators_in_any_colour: bool = False
@@ -187,6 +188,7 @@ def parse(name: str, data: dict) -> Profile:
         thick_wires_are_buses=wires.get("thick_are_buses", False),
         infer_wire_colour=wires.get("infer_colour", False),
         wire_grids=tuple(_listed(wires.get("grid", []))),
+        grid_agreement=wires.get("grid_agreement", 0.0),
         page_scale=page.get("scale"),
         designators_in_any_colour=order.get("designators_in_any_colour", False),
         designators_in_pin_colour=order.get("designators_in_pin_colour", False),

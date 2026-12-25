@@ -10,7 +10,7 @@ colours and drawing order provide evidence about symbols and connectivity.
 |---|---|---|
 | Read | Walk PDF objects and nested forms; transform paths and text into millimetres. | `pdf`, `primitives` |
 | Identify | Detect EDA conventions from metadata or colour; distinguish schematics from other pages. | `ingest`, `profile` |
-| Normalize | Recover print scale, join split text and lines, read vector glyphs (and optional OCR), infer roles in black/custom themes. | `grid`, `strokes`, `fills`, `ocr`, `roles` |
+| Normalize | Recover print scale from the wire grid, join split text and lines, read vector glyphs (and optional OCR), infer roles in black/custom themes. | `grid`, `strokes`, `fills`, `ocr`, `roles` |
 | Build scenes | Separate wires, junctions, symbol graphics, labels, sheet boxes and fields. | `scene` |
 | Reconstruct parts | Find physical pin ends, group body graphics, assign references, values and numbers. | `symbols`, `fields`, `designators` |
 | Resolve identities | Reconcile units and optionally match indexed library pins. | `fields`, `library` |
