@@ -501,10 +501,13 @@ def _with_wire_colour(paths: list[Path], profile: Profile) -> Profile:
 
     Some designers change the wire colour, so the default one finds nothing, or give each
     group of nets a colour of its own. Power signs in such a colour join nothing falsely.
+    Where the pins go on to a wire from their other ends, the lines are those of parts, as
+    a transistor's in a colour of its own, and it is a body colour.
     """
     on_pin = _pin_ends(paths, profile)
+    from_wire = _pin_ends(paths, profile, wired=True)
     known = set().union(*profile.colors.values())
-    hits = Counter()
+    hits, inner = Counter(), Counter()
     for p in paths:
         if p.fill or not p.stroke or p.stroke in known:
             continue
@@ -512,12 +515,20 @@ def _with_wire_colour(paths: list[Path], profile: Profile) -> Profile:
             if not all(map(geometry.is_axis_aligned, geometry.segments(sub))):
                 continue  # as a resistor's zigzag, which its leads end on too
             hits[p.stroke] += on_pin(sub[0]) + on_pin(sub[-1])
+            inner[p.stroke] += from_wire(sub[0]) + from_wire(sub[-1])
     found = {c for c, n in hits.items() if n >= MIN_COLOUR_HITS}
-    return replace(profile, colors={**profile.colors, "wire": profile.colors["wire"] | found})
+    bodies = {c for c in found if inner[c] > hits[c] / 2}
+    colors = {
+        **profile.colors,
+        "wire": profile.colors["wire"] | (found - bodies),
+        "symbol": profile.colors["symbol"] | bodies,
+    }
+    return replace(profile, colors=colors)
 
 
-def _pin_ends(paths: list[Path], profile: Profile) -> Callable[[Point], bool]:
-    """Tells whether a point is an end of a line that may be a pin."""
+def _pin_ends(paths: list[Path], profile: Profile, wired: bool = False) -> Callable[[Point], bool]:
+    """Tells whether a point is an end of a line that may be a pin, or with `wired`, of one
+    whose other end is a wire's."""
     pin = "pin" if profile.colors.get("pin") else "symbol"  # the colour pins are drawn in
     ends = [
         end
@@ -525,6 +536,24 @@ def _pin_ends(paths: list[Path], profile: Profile) -> Callable[[Point], bool]:
         if profile.is_(pin, p.stroke) and len(p.subpaths[0]) == 2
         for end in p.subpaths[0]
     ]
+    if wired:
+        # At a wire's end, not along it: a body in the wires' colour is met partway.
+        tips = [
+            tip
+            for p in paths
+            if profile.is_("wire", p.stroke)
+            for sub in p.subpaths
+            for tip in (sub[0], sub[-1])
+        ]
+        near = GridIndex(cell=1.0, boxes=((*tip, *tip) for tip in tips))
+        # The ends lie in pairs, two to a line.
+        ends = [
+            end
+            for k, end in enumerate(ends)
+            if any(
+                geometry.distance(ends[k ^ 1], tips[j]) < 0.05 for j in near.near(ends[k ^ 1], 0.05)
+            )
+        ]
     index = GridIndex(cell=1.0, boxes=((*end, *end) for end in ends))
     return lambda at: any(geometry.distance(at, ends[k]) < 0.05 for k in index.near(at, 0.05))
 

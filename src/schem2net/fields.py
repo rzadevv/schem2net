@@ -91,6 +91,7 @@ SUPPLY_LIKE = re.compile(
     r"^[+-]|[+-]$|^\d|GND|V(CC|DD|EE|SS|BAT|BUS|IN|OUT)|\dV\d*$|^V(?![A-Z]{1,2}\d+$)"
 )
 BARE_VOLTAGE = re.compile(r"^[+-]\d+([.,]\d+)?$")  # +5, -12
+BALL_NUMBER = re.compile(r"^[A-Z]{1,2}\d{1,2}$")  # of a pin in a grid array, as D2 or AB14
 PAD_COUNT = re.compile(r"\*\d+$")  # Eagle writes a pin on several pads as "A6*2"
 # Pins labelled by these are known by a name, not by a pad number.
 NAMED = ("name", "role")
@@ -117,13 +118,19 @@ def annotate(symbols: list[Symbol], scene: Scene, profile: Profile, runs: Runs |
         named = {id(s): s.power for s in symbols if s.power}
         # Bars and other pinless bits of one sign, each beside the next.
         pieces = _pieces([s for s in symbols if not s.pins and (s.power or _could_be_power(s))])
+        wired = [end for wire in scene.wires for end in wire]
+        landing = GridIndex(boxes=((*end, *end) for end in wired))
         for symbol in symbols:
             if not _could_be_power(symbol, max_size=POWER_GROUND_MAX_SIZE):
                 continue
             if _pin_is_ground_bar(symbol, scene):
                 symbol.pins = []
             # A part with a real pin is a component, such as a mounting hole.
-            if not _has_real_pin(symbol, scene, profile) and _looks_like_ground(symbol, scene):
+            if (
+                not _has_real_pin(symbol, scene, profile)
+                and _looks_like_ground(symbol, scene)
+                and not _wired_apart(symbol, scene, wired, landing)
+            ):
                 # A piece drawn beside it, or further along its bits, may have taken its name;
                 # one with a stem of its own, where this has one, is another sign.
                 near = [
@@ -658,6 +665,32 @@ def _pin_is_ground_bar(symbol: Symbol, scene: Scene) -> bool:
     return any(geometry.distance(end, mid) <= 0.4 for wire in scene.wires for end in wire)
 
 
+def _wired_apart(symbol: Symbol, scene: Scene, wired: list[Point], index: GridIndex) -> bool:
+    """Whether wires end at two places on one connected drawing, as on a transistor whose
+    leads are lines of its body: a sign connects at one. A wire may pass the bars of a
+    ground, though, and two signs side by side are met each at its own."""
+    segs = [(i, seg) for i in symbol.shapes for seg in geometry.segments(scene.shapes[i].points)]
+    level = {geometry.is_horizontal(seg) for _, seg in segs}
+    if len(level) == 1 and all(geometry.is_axis_aligned(seg) for _, seg in segs):
+        return False
+    joined = UnionFind()
+    for (i, a), (j, b) in itertools.combinations(segs, 2):
+        if i != j and any(
+            geometry.distance_to_segment(end, other) <= CORNER_GAP
+            for ends, other in ((a, b), (b, a))
+            for end in ends
+        ):
+            joined.union(i, j)
+    landed: dict[int, Point] = {}  # by connected drawing, the first place a wire ends on it
+    for k in sorted(index.within(grown(symbol.bbox, CORNER_GAP))):
+        for i, seg in segs:
+            if geometry.distance_to_segment(wired[k], seg) <= CORNER_GAP:
+                first = landed.setdefault(joined.find(i), wired[k])
+                if geometry.distance(first, wired[k]) > PIECE_GAP:
+                    return True
+    return False
+
+
 def _anchors(
     symbol: Symbol, scene: Scene, ends: list[Point], wired: int, index: GridIndex
 ) -> list[Point]:
@@ -756,6 +789,10 @@ def _assign_refs(
     value_words = {t.text for t in texts.texts if id(t) in values and not is_common_ref(t.text)}
     first_reach = profile.designator_first and runs
     lengths = Counter(len(split_ref(t.text)[2]) for t in texts.texts if is_common_ref(t.text))
+    balls = [_ball_numbers(s, texts, profile) for s in parts]
+    # One that two parts show, as each of several buttons its pad SW2, names no other either.
+    shown = Counter(word for own in balls for word in {texts.texts[i].text for i in own})
+    common = {i for own in balls for i in own if shown[texts.texts[i].text] > 1}
     candidates = []
 
     def _own_ref(symbol: Symbol) -> bool:
@@ -778,6 +815,8 @@ def _assign_refs(
         reach = 3 * REF_SEARCH if first_reach else REF_SEARCH
         for gap, ti in texts.near(symbol.body or symbol.bbox, reach):
             if gap > REF_SEARCH and texts.texts[ti].seq != runs.first_text(symbol):
+                continue
+            if ti in balls[si] or ti in common:
                 continue
             text = texts.texts[ti]
             if profile.colors.get("designator") and not profile.is_("designator", text.color):
@@ -964,12 +1003,14 @@ def _name_by_function(
         if len(symbol.pins) < 2:
             continue
         near = list(texts.near(symbol.body or symbol.bbox, 2 * FUNCTION_NAME_GAP))
+        balls = _ball_numbers(symbol, texts, profile)
         here = Counter(texts.texts[ti].text for _, ti in near)
         for gap, ti in near:
             text = texts.texts[ti]
             word = text.text
             if (
                 gap > FUNCTION_NAME_GAP
+                or ti in balls
                 or here[word] < times[word]
                 or not _name_like(word)
                 or word[:1].isdigit()
@@ -1831,6 +1872,28 @@ def _numbers_a_pin(symbol: Symbol, text: Text, profile: Profile, texts: _Texts) 
         if pin not in mine
         for other in others
     )
+
+
+def _ball_numbers(symbol: Symbol, texts: _Texts, profile: Profile) -> set[int]:
+    """The texts such as D2 over the pins of a part in a grid array, which do not name it:
+    at least half of its pins carry one."""
+    if len(symbol.pins) < MANY_PINS:
+        return set()
+    found = []
+    for pin in symbol.pins:
+        gaps = [
+            (gap, i)
+            for i in texts.index.within(grown(geometry.bbox_of(pin.line), PIN_NUMBER_GAP))
+            if BALL_NUMBER.match(texts.texts[i].text)
+            and (gap := _number_gap(texts.texts[i].bbox, pin.line, profile.pin_numbers_above))
+            is not None
+        ]
+        if gaps:
+            found.append(min(gaps))
+    # They sit at one distance from their pins; the part's name over a pin, farther off.
+    usual = sorted(found)[len(found) // 2][0] if found else 0.0
+    balls = {i for gap, i in found if gap <= usual + 0.5}
+    return balls if len(balls) >= max(MANY_PINS, len(symbol.pins) / 2) else set()
 
 
 def _number_gap(

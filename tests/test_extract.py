@@ -703,6 +703,89 @@ def test_a_ring_on_a_wire_with_a_free_designator_is_a_test_point():
     assert [s.ref for s in read(ring, word="TP 7")] == ["TP7"]
 
 
+def test_a_transistor_wired_at_two_leads_is_no_ground_sign():
+    """KiCad's own ground has a triangle, as a transistor's arrow; it meets a wire once."""
+    b = SceneBuilder()
+    b.shape((10, 10), (10, 11.27), (11.27, 11.27), (10, 12.54), (8.73, 11.27), (10, 11.27))
+    b.scene.wires = [((10, 10), (10, 5))]
+    assert [s.power for s in symbols.find(b.scene, KICAD)] == ["GND"]
+    b.scene.wires.append(((10, 12.54), (10, 20)))
+    assert symbols.find(b.scene, KICAD) == []
+
+
+def test_ground_signs_met_twice_stay_signs():
+    """OrCAD's bars, by which a wire ends on the end of the top one; two signs side by side,
+    read as one drawing, each on a wire of its own."""
+    b = SceneBuilder()
+    for y, half in ((10, 2.5), (10.8, 1.8), (11.6, 1.0), (12.3, 0.3)):
+        b.shape((10 - half, y), (10 + half, y))
+    b.scene.wires = [((10, 10), (10, 5)), ((12.5, 10), (12.5, 5))]
+    bars = symbols.Symbol([s.id for s in b.scene.shapes], (7.5, 10, 12.5, 12.3))
+    n = len(b.scene.shapes)
+    for x in (30, 35):
+        b.shape((x, 10), (x, 11.27), (x + 1.27, 11.27), (x, 12.54), (x - 1.27, 11.27), (x, 11.27))
+        b.scene.wires.append(((x, 10), (x, 5)))
+    pair = symbols.Symbol([n, n + 1], (28.73, 10, 36.27, 12.54))
+    ends = [end for wire in b.scene.wires for end in wire]
+    index = geometry.GridIndex(boxes=((*end, *end) for end in ends))
+    assert not fields._wired_apart(bars, b.scene, ends, index)
+    assert not fields._wired_apart(pair, b.scene, ends, index)
+
+
+def _grid_chip(balls, name=("U7", 0, -2.0), likely=0.0):
+    """The names a chip and four resistors on its left pins' tips take, where its pins carry
+    these texts and `name` is written at its place."""
+    altium = profile.load("altium")
+
+    def text(word, x, y):
+        k = len(texts)
+        texts.append(Text(k, word, (x, y - 1.4, x + len(word), y), 1.27, 0.0, (0, 0, 128), seq=k))
+
+    pins, texts = [], []
+    for k, ball in enumerate(balls):
+        left, y = k % 2 == 0, 2.54 * (k // 2)
+        edge, tip = (0, -8) if left else (20, 28)
+        pins.append(symbols.Pin(k, ((edge, y), (tip, y))))
+        if ball:
+            text(ball, edge - len(ball) - 0.5 if left else edge + 0.5, y - 0.3)
+    if name:
+        text(*name)
+    chip = symbols.Symbol([], (-8, -1, 28, 9), pins, body=(0, -1, 20, 9))
+    belief = {id(t): likely for t in texts} if likely else None
+    fields._assign_refs([chip], fields._Texts(texts), None, altium, set(), set(), belief)
+    return chip.ref
+
+
+def test_ball_numbers_name_no_part():
+    """D2 over a pin of a chip whose pins read A1 to D2 lies nearer than its name U7. On a
+    part whose other pins carry no such text, a designator over a pin stays one."""
+    balls = ["A2", "A1", "B2", "B1", "C2", "C1", "D2", "D1"]
+    assert _grid_chip(balls) == "U7"
+    assert _grid_chip([*[None] * 6, "D2", None], name=None) == "D2"
+    assert _grid_chip(balls, name=None, likely=0.9) is None  # nor as a name of any form
+    # The name over the top pin, whose own number is of another form.
+    assert _grid_chip(["A1B12", *balls[1:]], name=("J1", -3, -1.7)) == "J1"
+
+
+def test_designators_over_another_parts_pins_name_their_own():
+    """Resistors on a connector's pin tips, their names over its pins like ball numbers."""
+    rows = [2.54 * k for k in range(4)]
+    pins = [symbols.Pin(k, ((0, y), (5.08, y))) for k, y in enumerate(rows)]
+    parts = [symbols.Symbol([], (-10, -2, 5.08, 10), pins, body=(-10, -2, 0, 10))]
+    texts = [Text(9, "J1", (-8, -4, -6, -2.6), 1.27, 0.0, (0, 0, 128), seq=9)]
+    for k, y in enumerate(rows):
+        leads = [((6.35, y), (5.08, y)), ((11.43, y), (12.7, y))]
+        both = [symbols.Pin(j, lead) for j, lead in enumerate(leads)]
+        parts.append(
+            symbols.Symbol([], (5.08, y - 1, 12.7, y + 1), both, body=(6.35, y - 1, 11.43, y + 1))
+        )
+        texts.append(
+            Text(k, f"R{k + 1}", (3.6, y - 1.9, 5.6, y - 0.6), 1.27, 0.0, (0, 0, 128), seq=k)
+        )
+    fields._assign_refs(parts, fields._Texts(texts), None, KICAD, set(), set())
+    assert [p.ref for p in parts] == ["J1", "R1", "R2", "R3", "R4"]
+
+
 def test_fusions_colours_are_eagles():
     eagle = profile.load("eagle")
     assert eagle.is_("wire", (0, 146, 146)) and eagle.is_("symbol", (245, 124, 16))

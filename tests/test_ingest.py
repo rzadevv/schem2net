@@ -41,6 +41,18 @@ def test_board_prints_and_tables_are_not_schematics():
     assert ingest.page_kind(page_with(50, 1000)) == "table"
 
 
+def test_an_eagle_boards_printed_path_tells_it_from_a_schematic():
+    def printed(text):
+        page = page_with(400, 200)
+        page.texts += [
+            Text(k, c, (k, 90, k + 1, 91), 1.0, 0.0, (0, 0, 0)) for k, c in enumerate(text)
+        ]
+        return ingest.is_board_print(page)
+
+    assert printed("f=2.50 D:\\eagle\\Radio v15.brd") and printed("/home/me/radio.brdR1")
+    assert not printed("/home/me/radio.sch") and not printed("see radio.brd")
+
+
 def test_region():
     region = pipeline.Region.parse("2:150,100,10,20")
     assert region.page == 2 and region.box == (10, 20, 150, 100)

@@ -4,6 +4,10 @@
 
 - Keep an Altium port and a net label of the same name apart, as Altium does. They were
   joined, which could short the part between them.
+- Name no chip in a grid array after one of its ball numbers, such as D2.
+- Take no transistor wired at two of its leads for a ground sign, which joined its nets.
+- Tell parts an Altium or EasyEDA designer drew in a colour of their own from wires.
+- Skip a printed Eagle board, known by the path below it, and say so.
 - Read Eagle sheets in the teal and orange of Autodesk Fusion.
 - Read test points (TP1) drawn as a ring or diamond on a wire, whose one pin has no length.
 - Read Altium parts that keep the colours of EasyEDA's library, from which they came.

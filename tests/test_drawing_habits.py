@@ -358,6 +358,25 @@ def test_a_bodys_own_colour_is_no_wire_colour():
     assert built.wires == []
 
 
+def test_straight_lines_of_parts_in_a_colour_of_their_own_are_no_wires():
+    """A transistor's channel ends on its black pins, which go on to navy wires. Where the
+    pins end there, as on a wire, the colour is the designer's own for wires."""
+    ink, navy, blue, paths = (0, 0, 0), min(ALTIUM.colors["wire"]), (31, 73, 125), []
+    for x in range(20, 80, 10):
+        paths += [_line((x, 22), (x + 4, 22), 0, blue), _line((x, 22), (x, 17), 0, ink)]
+    leads = [_line((x, 17), (x, 10), 0, navy) for x in range(20, 80, 10)]
+
+    def built(paths):
+        paths = [replace(p, seq=k) for k, p in enumerate(paths)]
+        return scenes.build(Page(1, 297, 210, paths=paths, texts=[]), ALTIUM).wires
+
+    assert len(built(paths)) == 6
+    # Nor do bodies in navy, met partway along, make the wires' own colour theirs.
+    plates = [_line((x - 2, 17), (x + 2, 17), 0, navy) for x in range(20, 80, 10)]
+    assert {((x, 22), (x + 4, 22)) for x in range(20, 80, 10)} <= set(built([*paths, *plates]))
+    assert sorted(built([*paths, *leads])) == [((x, 17), (x, 10)) for x in range(20, 80, 10)]
+
+
 def test_a_thick_line_that_ends_on_a_pin_is_a_supplys():
     ink, body = min(EASYEDA.colors["wire"]), (135, 0, 0)
     wires = [_line((20, 10 + 5 * k), (40, 10 + 5 * k), k, ink, 0.25) for k in range(6)]

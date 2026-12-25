@@ -1,5 +1,6 @@
 """Stage 1: identify the generator and the kind of each page."""
 
+import re
 from collections import Counter
 from dataclasses import replace
 from typing import Literal
@@ -32,6 +33,7 @@ PageKind = Literal["vector", "raster", "empty", "board", "table"]
 # draw their lettering as strokes, so they have almost no text; parts lists and
 # other tables are almost all text.
 BOARD_TEXT_RATIO = 0.1
+BOARD_PATH = re.compile(r"[\\/][^\\/\n]+\.brd(?![a-z])")  # as C:\boards\radio.brd
 TABLE_TEXT_RATIO = 5.0
 
 
@@ -173,6 +175,12 @@ def has_wires(page: Page, rules) -> bool:
         if rules.is_("wire", p.stroke) and not p.fill and p.subpaths and len(p.subpaths[0]) >= 2
     )
     return wires >= MIN_WIRES and sum(t.visible for t in page.texts) >= MIN_TEXTS
+
+
+def is_board_print(page: Page) -> bool:
+    """Whether the page shows the path of an Eagle board, which Eagle prints below it. The
+    path may be set letter by letter; a note that names a board's file gives no path."""
+    return bool(BOARD_PATH.search("".join(t.text for t in page.texts)))
 
 
 def page_kind(page: Page, text_as_strokes: bool = False) -> PageKind:
