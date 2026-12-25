@@ -601,6 +601,13 @@ class _Table:
 _TABLES: dict[int, tuple[list, _Table]] = {}
 
 
+def forget() -> None:
+    """Drop the shapes remembered from the last file, so that a reading depends on its
+    own file alone: shapes are remembered rounded, and two that round alike can differ."""
+    for _, table in _TABLES.values():
+        table.seen.clear()
+
+
 def _prepared(shapes: list[tuple[str, Shape]]) -> _Table:
     """The table ready for matching, made once for each list of shapes."""
     entry = _TABLES.get(id(shapes))

@@ -2,7 +2,7 @@
 
 import pytest
 
-from schem2net import strokes
+from schem2net import pipeline, strokes
 from schem2net.primitives import Path
 
 GREY = (80, 80, 80)
@@ -134,3 +134,23 @@ def test_single_digits_turned_a_quarter_side_by_side_are_read():
         paths += _written(digit, 10, 20 + 2.5 * k, 1.4, seq=len(paths), turned=True)[0]
     assert _texts(paths) == ["1", "2", "3", "4"]
     assert all(t.angle == 90 for t in strokes.read(paths, "eagle")[0])
+
+
+def test_remembered_letters_do_not_outlive_the_file(tmp_path, monkeypatch, pdf_builder):
+    """Shapes are remembered rounded; one file's must not decide another's letters."""
+    table = [("l", [((0, 0), (0, 1))]), ("r", [((0.02, 0), (0.02, 1))])]
+
+    def read(x):
+        return strokes.match([((x, 0), (x, 1))], table)
+
+    assert read(0.0096) == "l"
+    assert read(0.0104) == "l"  # rounds alike, so remembered
+    strokes.forget()
+    assert read(0.0104) == "r"
+
+    forgot = []
+    monkeypatch.setattr(strokes, "forget", lambda: forgot.append(True))
+    blank = pdf_builder()
+    blank.line((10, 10), (20, 10))
+    pipeline.extract(blank.save(tmp_path / "blank.pdf"))
+    assert forgot

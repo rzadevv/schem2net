@@ -190,6 +190,7 @@ def run(
     """
     file = Path(file)
     embedded = embedded and region is None
+    strokes.forget()
     doc = pdf.read(file, page_seconds=PAGE_SECONDS)
     if not embedded:
         for page in doc.pages:
