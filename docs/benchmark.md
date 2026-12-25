@@ -2,7 +2,12 @@
 
 ## Evidence and current status
 
-The latest [frozen independent evaluation](independent-evaluation-2026-12-24.md) read 63
+The latest [frozen independent evaluation](independent-evaluation-2026-12-25.md) read 54
+designs in 52 source groups across four generators, OrCAD not among them. Drawing-only pin
+accuracy was 68.54% for candidate `793e628` and 65.73% for `f70be25`, but silent errors rose
+from 0.79% to 0.97% of pins, so the protocol's first condition failed and no gain is claimed.
+
+The [December 24 evaluation](independent-evaluation-2026-12-24.md) read 63
 designs in 61 source groups across four generators, OrCAD not among them. Drawing-only pin
 accuracy was 75.15% for candidate `053b2b3` and 74.41% for `325eda3`, a gain not shown to
 differ from none; silent errors fell from 1.10% to 0.56% of pins.
@@ -108,6 +113,8 @@ share of them that point at something wrong.
 | G | Newer Olimex and SparkFun boards, KiCad and Eagle, held out whole | The schematic the PDF sits beside |
 | W | Schematics of all five generators from repositories no earlier corpus used, for development | The source the PDF sits beside |
 | I | The same search, other owners, held out whole; read once on 24 December 2026, now spent | The source the PDF sits beside |
+| J | A further registered search, owners set aside, held out whole; read once on 25 December 2026, now spent | The source the PDF sits beside |
+| K | The other owners of the same search, for development | The source the PDF sits beside |
 
 Manifests (`bench/corpus_*.toml`) store references only: a repository URL and
 commit, or a demo that ships with KiCad.

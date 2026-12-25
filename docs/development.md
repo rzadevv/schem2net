@@ -104,6 +104,10 @@ The [December 24 evaluation](independent-evaluation-2026-12-24.md) follows the s
 with its own [freeze](evaluation-freeze-i.json) and [results](../bench/results_i.json).
 Corpus I is spent too.
 
+The [December 25 evaluation](independent-evaluation-2026-12-25.md) has its own
+[freeze](evaluation-freeze-j.json) and [results](../bench/results_j.json). Corpus J is
+spent too.
+
 The [release evaluation](release-2026-11-05.md) identifies the candidate, initial
 and recent baselines, 63 verified new designs, source-group intervals, adverse
 cases and failed/inconclusive gates. Its [registered protocol](release-2026-11-05-protocol.md),
