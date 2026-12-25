@@ -92,6 +92,7 @@ class Profile:
     labels_on_wires: bool = False  # a field-coloured name laid along a wire is its label
     labels_hang: bool = False  # an upright label turned to stay readable hangs from its wire
     labels_show_sheet: bool = False  # "NAME/2": the sheet the net goes on to
+    one_name_per_net: bool = False  # two different labels on one net: something is misread
     text_font: str | None = None
     texts_by_shape: bool = True  # texts in colours of no role take a role learned from shape
     not_power_nets: frozenset[str] = frozenset()
@@ -197,6 +198,7 @@ def parse(name: str, data: dict) -> Profile:
         labels_on_wires=labels.get("on_wires", False),
         labels_hang=labels.get("hang", False),
         labels_show_sheet=labels.get("sheet_reference", False),
+        one_name_per_net=labels.get("one_name", False),
         text_font=text.get("font"),
         texts_by_shape=text.get("by_shape", True),
         not_power_nets=frozenset(power.get("not_nets", [])),

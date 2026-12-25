@@ -684,6 +684,27 @@ def test_signal_aliases_on_one_net_do_not_imply_a_supply_conflict():
 
 
 @pytest.mark.parametrize(
+    "one_name,second,flagged",
+    [
+        (True, "SCL", True),
+        (True, "sda", False),
+        (True, "D[0..7]", False),
+        (True, "+3V3", False),  # a supply symbol on a named net is not a second name
+        (False, "SCL", False),
+    ],
+)
+def test_two_labels_on_a_net_are_flagged_where_nets_have_one_name(one_name, second, flagged):
+    netlister = Netlister(case_blind=True, one_name=one_name)
+    netlister.names = {("l", 1, 0): "SDA", ("l", 1, 1): second}
+    netlister.join(("l", 1, 0), ("l", 1, 1), "exact")
+    found = netlister.result()
+    assert [i.detail for i in found.issues if i.kind == "net_names_merged"] == (
+        ["SCL and SDA"] if flagged else []
+    )
+    assert profile.load("eagle").one_name_per_net and not profile.load("kicad").one_name_per_net
+
+
+@pytest.mark.parametrize(
     "first,second,conflict",
     [
         ("+5V", "5v", False),

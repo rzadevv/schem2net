@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Report a net that carries two names in an Eagle drawing, where a net has only one: a
+  text was taken for a label there, or two nets were wrongly joined.
 - Read sheets printed in black better. KiCad's, Altium's and EasyEDA's role models now see
   what is drawn before and after each line and text, and KiCad's and Altium's learned from
   more designs: on development designs they never saw, pins read right in black rise from

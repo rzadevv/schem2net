@@ -346,6 +346,7 @@ def _extract(
         rules.colors.get("designator", frozenset()),
         rules.names_case_blind,
         rules.not_power_nets,
+        rules.one_name_per_net,
     )
     for result in pages:
         if result.page.read_error:

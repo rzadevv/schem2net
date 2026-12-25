@@ -44,7 +44,7 @@ WEIGHTS = {
 }
 LONE_PIN_CONFIDENCE = 0.5
 # Consistency checks: a net that fails one is capped at this confidence.
-MERGED_POWER_CONFIDENCE = 0.4  # two power names on one net: a short somewhere
+MERGED_POWER_CONFIDENCE = 0.4  # two names that cannot share a net: something there is misread
 DUPLICATE_PIN_CONFIDENCE = 0.6  # a pin number used twice in one part
 DUPLICATE_REF_CONFIDENCE = 0.6  # one designator on two parts: a copy, or a misread
 PIECE_GAP = 0.5  # mm; parts of one designator this close are pieces of one drawing
@@ -53,6 +53,15 @@ UNANNOTATED = re.compile(r"^[A-Za-z]{1,4}\?+[A-Z]?$")  # R?, U?A: a part not yet
 # ground. Names such as VCC and VDD may intentionally alias the same rail.
 VOLTAGE_NAME = re.compile(r"[+-]?(?:\d+(?:\.\d+)?V|\d+V\d+)", re.I)
 RAIL_SPLIT = re.compile(r"[^A-Za-z0-9.+-]+")
+
+
+def _signal_names(keys: set[str]) -> set[str]:
+    """The names that are neither a supply's, a ground's nor a bus's."""
+    return {
+        key
+        for key in keys
+        if _rail_voltage(key) is None and "GND" not in key.upper() and not busnames.parse(key)
+    }
 
 
 def _rail_voltage(key: str) -> float | None:
@@ -82,10 +91,12 @@ class Netlister:
         designators: frozenset = frozenset(),
         case_blind: bool = False,
         not_nets: frozenset = frozenset(),
+        one_name: bool = False,
     ):
         # Net labels with one name are one net on every page, unless sheets are nested.
         self.labels_span_pages = labels_span_pages
         self.case_blind = case_blind
+        self.one_name = one_name  # a net has one name in this tool's drawings
         self.designators = designators  # the designators' own colours, where they have one
         # Names of symbols drawn like power symbols that join nothing by name, as PWR_FLAG:
         # a wire ending on one ends on something, but no net takes its name.
@@ -576,7 +587,7 @@ class Netlister:
         for node, name in self.names.items():
             if node[0] == "s":
                 power[find(node)].add(self._key(name))
-        power_issues = {}
+        merged_issues = {}
         for root, named in names.items():
             keys = {self._key(name) for name in named}
             voltages = {key: v for key in keys if (v := _rail_voltage(key)) is not None}
@@ -597,7 +608,17 @@ class Netlister:
                     pins=sorted(members[root]),
                 )
                 issues.append(issue)
-                power_issues[root] = issue
+                merged_issues[root] = issue
+            elif self.one_name and len(signals := _signal_names(keys)) > 1:
+                caps[root] = min(caps[root], MERGED_POWER_CONFIDENCE)
+                issue = Issue(
+                    kind="net_names_merged",
+                    severity="warn",
+                    detail=" and ".join(sorted(signals)),
+                    pins=sorted(members[root]),
+                )
+                issues.append(issue)
+                merged_issues[root] = issue
         # Pins on no net should carry a no-connect flag, and flagged pins should be on none.
         for node, page, symbol, pin in self.pins:
             if pin.number is None:
@@ -673,7 +694,7 @@ class Netlister:
         ordered = sorted(nets.values(), key=lambda n: (n.name is None, n.name or "", n.pins))
         for i, net in enumerate(ordered, 1):
             net.id = f"n{i}"
-        for root, issue in power_issues.items():
+        for root, issue in merged_issues.items():
             if root in nets:
                 issue.net = nets[root].id
 
