@@ -438,6 +438,107 @@ def test_altium_ground_overlapping_a_pin_is_a_separate_part():
     assert nets["VIN"].pins == [("C1", "2")]
 
 
+@pytest.mark.parametrize("apart", [20, 4])
+def test_altium_grounds_set_on_pins_are_no_pieces_of_the_parts(apart):
+    """Altium draws a sign that shows no name right before the part it is set on, with no
+    text between. It connects at its stem: not where its bars touch the next sign's, nor
+    where a wire passes their ends."""
+    black, blue, dark_red = (0, 0, 0), (0, 0, 255), (128, 0, 0)
+    b = SceneBuilder()
+    for k, x in enumerate((10, 10 + apart)):
+        for i, half in enumerate((2.54, 1.78, 1.02, 0.25)):
+            y = 14 + 0.76 * i
+            b.shape((x - half, y), (x + half, y), width=0.25, color=dark_red)
+        b.shape((x, 11.5), (x, 14), width=0.25, color=dark_red)
+        b.shape((x, 5), (x, 7.5), width=0.25, color=black)
+        b.shape((x, 9), (x, 11.5), width=0.25, color=black)
+        b.shape((x - 2, 7.9), (x + 2, 7.9), width=0.25, color=blue)
+        b.shape((x - 2, 8.6), (x + 2, 8.6), width=0.25, color=blue)
+        b.shape((x, 7.5), (x, 7.9), width=0.25, color=blue)
+        b.shape((x, 9), (x, 8.6), width=0.25, color=blue)
+        b.field(f"C{k + 1}", x + 0.5, 6)
+    b.scene.wires += [((10, 5), (7.46, 5)), ((7.46, 5), (7.46, 30))]
+
+    components, nets = netlist(b.scene, rules=ALTIUM)
+    assert {c: len(p.pins) for c, p in components.items()} == {"C1": 2, "C2": 2}
+    assert [ref for ref, _ in nets["GND"].pins] == ["C1", "C2"]
+
+
+@pytest.mark.parametrize("plates", [(0, 0, 255), (128, 0, 0)])
+def test_an_altium_part_between_a_supply_bar_and_a_ground_is_read(plates):
+    """Both ports set straight on its pins; its plates may be in the colour of ports."""
+    black, dark_red = (0, 0, 0), (128, 0, 0)
+    b = SceneBuilder()
+    b.shape((9, 2.5), (11, 2.5), width=0.25, color=dark_red)
+    b.shape((10, 5), (10, 2.5), width=0.25, color=dark_red)
+    for i, half in enumerate((2.54, 1.78, 1.02, 0.25)):
+        b.shape((10 - half, 14 + 0.76 * i), (10 + half, 14 + 0.76 * i), width=0.25, color=dark_red)
+    b.shape((10, 11.5), (10, 14), width=0.25, color=dark_red)
+    for tip, end, plate in ((5, 7.5, 7.9), (11.5, 9, 8.6)):
+        b.shape((10, tip), (10, end), width=0.25, color=black)
+        b.shape((8, plate), (12, plate), width=0.25, color=plates)
+        b.shape((10, end), (10, plate), width=0.25, color=plates)
+    b.field("C5", 10.5, 6)
+    b.scene.labels.append(Label("VDD", "local", (8.8, 0.8, 11.2, 2.1), 0.0))
+    components, nets = netlist(b.scene, rules=ALTIUM)
+    assert len(components["C5"].pins) == 2
+    assert {name: len(net.pins) for name, net in nets.items()} == {"VDD": 1, "GND": 1}
+
+
+def test_a_bar_with_no_name_beyond_it_is_no_supply():
+    """As the straight plate of a polarised capacitor, drawn in the colour of ports, whose
+    pin has no wire: a label on that pin's tip names its net."""
+    black, dark_red = (0, 0, 0), (128, 0, 0)
+    b = SceneBuilder()
+    for tip, end, plate in ((5, 7.5, 7.9), (11.5, 9, 8.6)):
+        b.shape((10, tip), (10, end), width=0.25, color=black)
+        b.shape((10, end), (10, plate), width=0.25, color=dark_red)
+    b.shape((8, 7.9), (12, 7.9), width=0.25, color=dark_red)
+    b.shape((8, 9), (9, 8.7), (10, 8.6), (11, 8.7), (12, 9), width=0.25, color=dark_red)
+    b.field("C1", 13, 6)
+    b.scene.wires.append(((10, 11.5), (30, 11.5)))
+    b.scene.labels.append(Label("SIG", "local", (10, 3.6, 13, 4.9), 0.0))
+    components, nets = netlist(b.scene, rules=ALTIUM)
+    assert len(components["C1"].pins) == 2 and "GND" not in nets
+    assert not symbols._signs_on_pins(
+        b.scene, geometry.GridIndex(boxes=(s.bbox for s in b.scene.shapes)), ALTIUM
+    )[0]
+
+
+def test_a_pin_drawn_again_as_a_stub_at_its_tip_is_one():
+    """EasyEDA's library parts, taken into Altium, draw both; the stubs come first."""
+    black = (0, 0, 0)
+    b = SceneBuilder()
+    b.shape((15.5, 10), (16, 10), width=0.25, color=black)
+    b.shape((8.5, 10), (8, 10), width=0.25, color=black)
+    b.shape((8, 10), (10, 10), width=0.25, color=black)
+    for side in (9, 11):
+        b.shape((10, 10), (10, side), width=0.25, color=black)
+        b.shape((10, side), (14, side), width=0.25, color=black)
+        b.shape((14, side), (14, 10), width=0.25, color=black)
+    b.shape((14, 10), (16, 10), width=0.25, color=black)
+    b.field("R7", 8, 12)
+    b.scene.wires += [((8, 10), (0, 10)), ((16, 10), (30, 10))]
+    components, _ = netlist(b.scene, rules=ALTIUM)
+    assert len(components["R7"].pins) == 2
+
+
+def test_an_earth_drawn_inside_a_part_is_no_ground_sign():
+    """A filter's case is drawn as an earth, where the pin starts, not on its tip."""
+    black, blue = (0, 0, 0), (0, 0, 255)
+    b = SceneBuilder()
+    b.shape((10, 10), (30, 10), (30, 30), (10, 30), (10, 10), width=0.25, color=blue)
+    b.shape((20, 30), (20, 32.5), width=0.25, color=black)
+    b.shape((20, 30), (20, 27.5), width=0.25, color=blue)
+    for i, half in enumerate((2.54, 1.78, 1.02, 0.25)):
+        y = 27.5 - 0.76 * i
+        b.shape((20 - half, y), (20 + half, y), width=0.25, color=blue)
+    b.field("FL1", 10, 8)
+    b.scene.wires.append(((20, 32.5), (20, 40)))
+    components, nets = netlist(b.scene, rules=ALTIUM)
+    assert len(components["FL1"].pins) == 1 and "GND" not in nets
+
+
 def test_wire_hop_does_not_join_the_crossed_wire():
     navy = (0, 0, 128)
     arc = [(10 + 0.5 * math.sin(math.pi * i / 8), 9.5 + i / 8) for i in range(9)]

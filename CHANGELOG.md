@@ -4,6 +4,8 @@
 
 - Keep an Altium port and a net label of the same name apart, as Altium does. They were
   joined, which could short the part between them.
+- Keep an Altium ground sign or supply bar set straight on a pin apart from the part drawn
+  next, which lost that pin or its connection.
 - Read long pad numbers over short pins, such as Eagle's P$AD22 and EasyEDA's J2-10, and
   the numbers of parts with a mark drawn on an open pin.
 - Name no chip in a grid array after one of its ball numbers, such as D2.

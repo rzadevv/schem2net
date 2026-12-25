@@ -9,7 +9,7 @@ on a resistor pin stays a separate symbol.
 import bisect
 import re
 from collections import Counter
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Collection, Iterator
 from dataclasses import dataclass, field, replace
 from itertools import pairwise
 
@@ -28,6 +28,7 @@ INWARD_PINS = 4  # leads drawn within their part's box, enough to show they are 
 LEAD_STUB = 0.4  # of a lead's length, the most its part's drawing goes straight on
 WIDTH_ROUNDING = 0.02  # mm by which the widths of a page's pins differ
 PIECE_GAP = 2.6  # mm between pieces of one drawn symbol
+SIGN_WIDTH = (1.5, 8.0)  # mm; the widest bar of a ground sign
 PIECE_MAX_SIZE = 50.0  # mm; larger drawings without pins are frames and borders
 FRAME_HOLDS = 3  # a drawing holding this many symbols is a frame
 FRAME_MIN_SIZE = 100.0  # mm, both ways; a frame spans most of the page
@@ -101,10 +102,13 @@ def find(
     """The page's named symbols. `labelled` names them by labels the file itself holds."""
     index = GridIndex(boxes=(s.bbox for s in scene.shapes))
 
-    pins = _find_pins(scene, index, profile)
+    signs, stems = (
+        _signs_on_pins(scene, index, profile) if profile.fields_follow_symbol else ({}, {})
+    )
+    pins = _find_pins(scene, index, profile, signs, stems)
     apart = _text_seqs(scene, profile) if profile.fields_follow_symbol else None
-    symbols = _merge_halves(_group(scene, index, pins, apart, profile.flags_on_pins))
-    runs = Runs(symbols, scene, profile) if profile.fields_follow_symbol else None
+    symbols = _merge_halves(_group(scene, index, pins, apart, profile.flags_on_pins, signs))
+    runs = Runs(symbols, scene, profile, signs) if profile.fields_follow_symbol else None
     if runs:
         symbols = _without_frames(runs.join_pieces(symbols))
     else:  # a frame spans all the drawing: gone first, so no piece joins it
@@ -600,7 +604,80 @@ def _crossed_interior(line: Shape, scene: Scene, index: GridIndex) -> bool:
     return False
 
 
-def _find_pins(scene: Scene, index: GridIndex, profile: Profile) -> dict[int, Pin]:
+def _signs_on_pins(
+    scene: Scene, index: GridIndex, profile: Profile
+) -> tuple[dict[int, int], dict[int, Pin]]:
+    """The lines of ground signs and supply bars set straight on a pin's tip, with no wire
+    between: a stem and three bars or more that shrink away from it, or one bar with a
+    name beyond it, in the colour of ports. With no text between it and the part drawn
+    next, a sign would pass for a piece of it. Returns the sign each line is of, by
+    its stem, and each stem as the sign's pin."""
+    pin_colours = profile.colors.get("pin", frozenset())
+    straight = {
+        s.id: s
+        for s in scene.shapes
+        if len(s.points) == 2 and geometry.is_axis_aligned(tuple(s.points))
+    }
+    # Where a pin has its wire at one end, an earth at the other is drawn inside its part.
+    wires = GridIndex(boxes=(geometry.bbox_of(seg) for seg in scene.wires))
+    tips = [
+        tip
+        for s in straight.values()
+        if s.color in pin_colours
+        for tip, inner in (s.points, s.points[::-1])
+        if not _on_wire(inner, scene.wires, wires)
+    ]
+    at_tips = GridIndex(boxes=((*tip, *tip) for tip in tips))
+    signs: dict[int, int] = {}
+    stems: dict[int, Pin] = {}
+    for stem in straight.values():
+        if stem.color in pin_colours:
+            continue
+        for end, foot in (stem.points, stem.points[::-1]):
+            if not any(geometry.distance(end, tips[i]) <= TOUCH for i in at_tips.near(end, TOUCH)):
+                continue
+            upright = not geometry.is_horizontal(tuple(stem.points))
+            away = geometry.unit(end, foot)
+            bars = []
+            for i in index.within(grown((*foot, *foot), SIGN_WIDTH[1])):
+                bar = straight.get(i)
+                if not bar or bar.color != stem.color or i == stem.id:
+                    continue
+                x, y = geometry.center(bar.bbox)
+                off = (x - foot[0], y - foot[1])
+                centred = abs(off[0] * away[1] - off[1] * away[0]) <= TOUCH
+                if geometry.is_horizontal(tuple(bar.points)) == upright and centred:
+                    bars.append((dot(off, away), longest_side(bar.bbox), i))
+            bars = sorted(b for b in bars if b[0] >= -TOUCH)
+            shrinking = bars[:1]
+            for bar in bars[1:]:
+                if bar[1] >= shrinking[-1][1]:
+                    break  # another sign's
+                shrinking.append(bar)
+            if not shrinking or shrinking[0][0] > TOUCH:
+                continue
+            beyond = (foot[0] + away[0], foot[1] + away[1])
+            supply = (
+                profile.power_names_in_labels
+                and profile.is_("local_label", stem.color)
+                and any(geometry.in_bbox(beyond, grown(t.bbox, 1.0)) for t in scene.labels)
+            )
+            if (len(shrinking) >= 3 or supply) and (
+                SIGN_WIDTH[0] <= shrinking[0][1] <= SIGN_WIDTH[1]
+            ):
+                drawn = shrinking if len(shrinking) >= 3 else bars[:1]
+                signs |= dict.fromkeys([stem.id, *(i for *_, i in drawn)], stem.id)
+                stems[stem.id] = Pin(stem.id, (foot, end))
+    return signs, stems
+
+
+def _find_pins(
+    scene: Scene,
+    index: GridIndex,
+    profile: Profile,
+    signs: Collection[int] = (),
+    stems: dict[int, Pin] | None = None,
+) -> dict[int, Pin]:
     wires = GridIndex(boxes=(geometry.bbox_of(seg) for seg in scene.wires))
     closed_boxes = [s.bbox for s in scene.shapes if s.closed]
 
@@ -624,7 +701,8 @@ def _find_pins(scene: Scene, index: GridIndex, profile: Profile) -> dict[int, Pi
     lines = [
         s
         for s in scene.shapes
-        if _is_pin_like(s, profile, scene.wires, wires)
+        if s.id not in signs
+        and _is_pin_like(s, profile, scene.wires, wires)
         and (
             not _in_cross(s, scene, index)
             # Eagle's diode: a lead crosses its triangle's base, but no "+" ends on a wire.
@@ -642,7 +720,7 @@ def _find_pins(scene: Scene, index: GridIndex, profile: Profile) -> dict[int, Pi
     else:
         chains = [[line] for line in lines]
 
-    pins = {}
+    pins = dict(stems or {})
     for chain in chains:
         a, b = _chain_ends(chain)
         a_inner = _inner_end(
@@ -655,12 +733,13 @@ def _find_pins(scene: Scene, index: GridIndex, profile: Profile) -> dict[int, Pi
             breaks,
             None,
             skip_colors=pin_only if pin_only else None,
+            signs=signs,
         )
         if a_inner is None and pin_only:
-            a_inner = _inner_end(chain, a, b, scene, index, profile, breaks, None)
+            a_inner = _inner_end(chain, a, b, scene, index, profile, breaks, None, signs=signs)
         if a_inner is None and profile.drawn_by_part:
             # Graphics drawn apart from the pin belong to another symbol.
-            a_inner = _inner_end(chain, a, b, scene, index, profile, breaks, breaks)
+            a_inner = _inner_end(chain, a, b, scene, index, profile, breaks, breaks, signs=signs)
         if a_inner is not None and profile.flags_on_pins:
             inner, outer = (a, b) if a_inner else (b, a)
             if _starts_at_flag(chain, inner, outer, scene, index):
@@ -946,11 +1025,13 @@ def _inner_end(
     breaks: list[int],
     apart: list[int] | None,
     skip_colors: frozenset | None = None,
+    signs: Collection[int] = (),
 ) -> bool | None:
-    """True if a is the end on the body, False if b is, None if the ends look alike."""
+    """True if a is the end on the body, False if b is, None if the ends look alike. The
+    `signs` set on pins say nothing of it."""
     ids = {s.id for s in chain}
-    body_a, tips_a = _contacts(a, ids, scene, index, apart, skip_colors)
-    body_b, tips_b = _contacts(b, ids, scene, index, apart, skip_colors)
+    body_a, tips_a = _contacts(a, ids, scene, index, apart, skip_colors, signs)
+    body_b, tips_b = _contacts(b, ids, scene, index, apart, skip_colors, signs)
     if body_a != body_b:
         return body_a
     if body_a:
@@ -1169,6 +1250,7 @@ def _contacts(
     index: GridIndex,
     apart: list[int] | None = None,
     skip_colors: frozenset | None = None,
+    signs: Collection[int] = (),
 ) -> tuple[bool, list[int]]:
     """Whether this end sits on body graphics, and which open shapes it meets tip to tip.
 
@@ -1181,7 +1263,7 @@ def _contacts(
     width = max(scene.shapes[i].width for i in own)
     first = scene.shapes[min(own)]
     for j in index.near(end, 1.0):
-        if j in own:
+        if j in own or j in signs:
             continue
         other = scene.shapes[j]
         if skip_colors and other.color in skip_colors:
@@ -1219,13 +1301,18 @@ def _group(
     pins: dict[int, Pin],
     apart: list[int] | None = None,
     flags_apart: bool = False,
+    signs: dict[int, int] | None = None,
 ) -> list[Symbol]:
     """Join touching graphics into symbols. Graphics with field text drawn between them
-    belong to different symbols, though a pin may follow the texts of the pin before."""
+    belong to different symbols, though a pin may follow the texts of the pin before. The
+    lines of each of the `signs` go together, and with no others."""
     uf = UnionFind()
     stubs: set[int] = set()
     for shape in scene.shapes:  # groups come out in the order of their first shape
         uf.find(shape.id)
+    signs = signs or {}
+    for i, sign in signs.items():
+        uf.union(sign, i)
     # Asked about for every pair of near shapes, so worked out once.
     flag = [flags_apart and _flag(s) for s in scene.shapes]
     lines = geometry.Polylines([s.points for s in scene.shapes])
@@ -1235,6 +1322,8 @@ def _group(
         for v in [pin.line[0]] if pin else shape.points:
             for j in index.near(v, 1.0):
                 if j in joined or (pin and pins.get(j) is pin):
+                    continue
+                if signs and signs.get(shape.id) != signs.get(j):
                     continue
                 other = scene.shapes[j]
                 tol = (shape.width + other.width) / 2 + TOUCH
@@ -1576,9 +1665,12 @@ class Runs:
     order then ties texts to symbols, and rejoins symbols drawn in pieces.
     """
 
-    def __init__(self, symbols: list[Symbol], scene: Scene, profile: Profile):
+    def __init__(
+        self, symbols: list[Symbol], scene: Scene, profile: Profile, signs: Collection[int] = ()
+    ):
         self.scene = scene
         self.profile = profile
+        self.signs = signs
         spans = sorted(
             (min(seqs), max(seqs), id(s))
             for s in symbols
@@ -1625,7 +1717,12 @@ class Runs:
             by_run.setdefault(self.run[id(s)], []).append(s)
         wires = GridIndex(boxes=(geometry.bbox_of(seg) for seg in self.scene.wires))
         for parts in by_run.values():
-            parts = [p for p in parts if p.pins or longest_side(p.bbox) <= PIECE_MAX_SIZE]
+            parts = [
+                p
+                for p in parts
+                if (p.pins or longest_side(p.bbox) <= PIECE_MAX_SIZE)
+                and p.shapes[0] not in self.signs  # whole already
+            ]
             # A piece on a wire without real pins is a power port, never part of a symbol
             # with pins. Its stem may pass for a pin drawn in the body colour.
             ports = {id(p) for p in parts if not self._real_pins(p) and self._wired(p, wires)}
@@ -1653,6 +1750,18 @@ class Runs:
                     self.scene.shapes[i].bbox for i in whole.shapes if self.scene.shapes[i].closed
                 ]
                 whole.pins = [p for p in whole.pins if not any(_inside(p.at, b) for b in outlines)]
+                # A bare line drawn over the end of a pin is no other pin.
+                bare = {id(p) for part in parts if not part.body for p in part.pins}
+                whole.pins = [
+                    p
+                    for p in whole.pins
+                    if id(p) not in bare
+                    or not any(
+                        geometry.distance(p.at, q.at) <= TOUCH
+                        and geometry.is_interior(p.line[0], q.line, TOUCH)
+                        for q in whole.pins
+                    )
+                ]
                 if len(whole.pins) > 2:
                     # Drop floating switch-actuator stems (e.g. SW_Push plunger on an open bar).
                     n_idx = GridIndex(boxes=((*pt, *pt) for pt in self.scene.no_connects))
