@@ -121,7 +121,7 @@ ISSUE_TEXT = {
     "board_page": "board drawing, skipped",
     "table_page": "table, skipped",
     "raster_page": "scanned page, skipped",
-    "pin_number_guessed": "pin numbers not shown, guessed",
+    "pin_number_guessed": "pin numbers not shown as such, guessed",
     "low_confidence_net": "net joined on weak evidence",
     "generator_guessed": "drawing tool not known, guessed",
     "page_failed": "page that could not be read",

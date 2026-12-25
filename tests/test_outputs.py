@@ -106,7 +106,9 @@ def test_the_report_lists_what_to_check_with_its_pins():
     issue = Issue(kind="pin_number_guessed", detail="D1", pins=[("D1", "1"), ("D1", "2")])
     design = Design(source=Source(file="x.pdf"), issues=[issue])
     html = report.render(Extraction(design, []))
-    assert "To check (1)" in html and "pin numbers not shown, guessed" in html and "D1" in html
+    assert (
+        "To check (1)" in html and "pin numbers not shown as such, guessed" in html and "D1" in html
+    )
 
 
 def test_a_run_that_reads_nothing_leaves_an_earlier_output_as_it_was(tmp_path, monkeypatch):
@@ -181,7 +183,7 @@ def test_guessed_pads_are_named_where_a_netlist_would_hide_them(tmp_path, monkey
     monkeypatch.setattr(pipeline, "extract", lambda *a, **k: design)
     result = CliRunner().invoke(cli.app, ["export", str(pdf)])
     assert result.exit_code == 0 and '(pin "2")' in (tmp_path / "board.net").read_text()
-    assert "2 pad numbers are not printed but guessed (D1.1, D1.2)" in result.stderr
+    assert "2 pad numbers are not printed as such but guessed (D1.1, D1.2)" in result.stderr
 
 
 def test_input_that_cannot_be_read_is_told_plainly(tmp_path):

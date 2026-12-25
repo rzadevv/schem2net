@@ -2261,6 +2261,41 @@ def test_names_and_roles_name_pins_and_number_none():
     assert (transistor[0].number, transistor[0].name) == (None, "G")
 
 
+def test_names_that_count_a_parts_pins_are_its_numbers_and_flagged():
+    """A header shows 1 to 3 inside its body as names. Two names of three count nothing,
+    and two units that both count from 1 must not be joined by their numbers."""
+    from schem2net.nets import Netlister
+
+    def read(*names, units=1):
+        pins = [
+            symbols.Pin(k, ((2, k), (0, k)), number=name, how="name" if name else None)
+            for k, name in enumerate(names)
+        ]
+        header = symbols.Symbol([], (0, 0, 4, 3), pins, ref="P1")
+        fields.names_apart([header] * units)
+        netlister = Netlister()
+        netlister.add_page(Scene(page=1), [header])
+        found = netlister.result()
+        guessed = {p for i in found.issues if i.kind == "pin_number_guessed" for p in i.pins}
+        return [p.number for p in pins], [p.name for p in pins], guessed
+
+    numbers, names, guessed = read("3", "1", "2")
+    assert numbers == names == ["3", "1", "2"]
+    assert guessed == {("P1", "1"), ("P1", "2"), ("P1", "3")}
+    assert read("1", "2", "VCC")[0] == [None, None, None]
+    assert read("1", "2", None)[0] == [None, None, None]
+    assert read("1", "2", "3", units=2)[0] == [None, None, None]
+
+
+def test_altium_sets_pin_names_further_from_the_pin():
+    """Its names begin 1.7 to 2.0 mm from the pin's inner end."""
+    altium = profile.load("altium")
+    pins = [symbols.Pin(k, ((10, 2 + 2 * k), (15, 2 + 2 * k))) for k in range(3)]
+    part = symbols.Symbol([], (0, 0, 15, 8), pins, ref="P1", body=(0, 0, 10, 8))
+    ten = Text(0, "10", (6.3, 1.2, 8.2, 2.8), 1.8, 0.0, (0, 0, 0))
+    assert fields.is_pin_name(part, ten, altium.pin_name_gap)
+
+
 def test_a_sheet_whose_name_is_not_printed_is_named_by_its_pins():
     """Its box and pins are drawn; the child page whose hierarchical labels share its
     pins' names is the one it stands for."""

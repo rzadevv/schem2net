@@ -179,7 +179,7 @@ def _say(design: Design) -> None:
         more = f" and {len(guessed) - 6} more" if len(guessed) > 6 else ""
         some = "1 pad number is" if len(guessed) == 1 else f"{len(guessed)} pad numbers are"
         typer.echo(
-            f"{some} not printed but guessed ({', '.join(guessed[:6])}{more}); "
+            f"{some} not printed as such but guessed ({', '.join(guessed[:6])}{more}); "
             "exported netlists use them as real pads, so check them before laying out a board.",
             err=True,
         )

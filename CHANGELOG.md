@@ -5,6 +5,10 @@
 - Read pages with many shapes much faster. The output is the same.
 - A file's reading no longer depends on the files read before it in the same process:
   stroked letters remembered from one file could change how another's were read.
+- Find the pin names inside Altium parts where Altium sets them, 1.7 to 2.0 mm from the
+  pin: names of two characters on headers were missed.
+- Number the pins of a part whose names count them from 1, as on many Altium and EasyEDA
+  headers that show no numbers, and flag them as guessed. They were left as `?1`, `?2`.
 - Read a sheet whose wires are in a colour of the designer's own when only the junction
   dots keep the generator's: the dots no longer pass for wires.
 - Read an Altium sheet printed to fit the paper at its drawn size, found from its wire

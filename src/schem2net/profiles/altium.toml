@@ -32,6 +32,7 @@ grid_agreement = 0.65  # finer grids are common, so a weak fit is more likely ch
 infer_colour = true  # designers often change the wire colour; learn it from what meets the pins
 
 [pins]
+name_gap = 2.0  # names are set 1.7 to 2.0 mm from the pin's inner end
 max_width = 1.0   # mm; pins are told apart by colour
 min_length = 0.3  # mm
 numbers_above = true  # above horizontal pins, left of vertical ones

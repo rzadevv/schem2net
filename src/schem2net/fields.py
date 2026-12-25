@@ -1328,10 +1328,19 @@ def _apply_pin_roles(symbols: list[Symbol], packages: dict[str, dict[str, str]])
 def names_apart(symbols: list[Symbol]) -> None:
     """A pin known by the name drawn beside it, or by a transistor's role, shows no pad
     number: the name is kept as its name and its number left unknown, for a netlist
-    that a board is read with must not give it a pad that may not exist."""
+    that a board is read with must not give it a pad that may not exist. Names that count
+    a part's pins from 1, as on a header, are taken for its numbers, and flagged; not
+    where the part has other units, whose numbers they may repeat. Takes every page's
+    symbols at once."""
+    drawn = Counter(symbol.ref for symbol in symbols)
     for symbol in symbols:
+        named = [pin.number for pin in symbol.pins if pin.how == "name"]
+        count = [str(k) for k in range(1, len(symbol.pins) + 1)]
+        counted = drawn[symbol.ref] == 1 and len(named) > 1 and sorted(named) == sorted(count)
         for pin in symbol.pins:
-            if pin.how in NAMED:
+            if counted:
+                pin.name = pin.number
+            elif pin.how in NAMED:
                 pin.name, pin.number, pin.how = pin.number, None, None
 
 

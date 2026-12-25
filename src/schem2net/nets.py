@@ -833,13 +833,14 @@ def _apart(parts: list[tuple]) -> list[set[int]]:
 
 
 def _doubtful(pin, symbol) -> bool:
-    """A number guessed where libraries number alike-looking parts either way: a diode's
-    end where the generator has no rule for which is 1, a three-pin part's ends, or the
-    ends of a two-pin part other than a resistor, capacitor, inductor, fuse or ferrite,
-    such as a connector, whose order matters."""
+    """A number taken from a pin's name, on a part whose names count its pins, or guessed
+    where libraries number alike-looking parts either way: a diode's end where the
+    generator has no rule for which is 1, a three-pin part's ends, or the ends of a
+    two-pin part other than a resistor, capacitor, inductor, fuse or ferrite, such as a
+    connector, whose order matters."""
     if pin.number is None:
         return False
-    if pin.how == "polarity":
+    if pin.how in ("name", "polarity"):
         return True
     if pin.how != "position":
         return False
