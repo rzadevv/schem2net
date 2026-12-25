@@ -2,75 +2,108 @@
 
 <p align="center"><a href="https://github.com/rzadevv/schem2net/actions/workflows/ci.yml"><img src="https://github.com/rzadevv/schem2net/actions/workflows/ci.yml/badge.svg" alt="CI status"></a></p>
 
-schem2net reads a vector schematic PDF and gives back the circuit: the parts, their pins
-and the nets that join them. It works from what the PDF draws (paths, text and drawing
-order), so it needs none of the original design files. It writes JSON, a KiCad netlist and
-an HTML report that lays every result over the page and marks what it is unsure of.
+**Turn a schematic PDF back into a netlist.** schem2net reads the lines and text of a vector
+PDF drawn by KiCad, Altium, Eagle, EasyEDA or OrCAD, and gives back the parts, their pins
+and the nets that join them. It needs none of the original design files, and it runs on your
+own machine.
 
-Recognising symbols is only part of the problem. Crossing wires may or may not connect,
-labels join distant sheets, and a number beside a pin may name another pad.
+![A schematic PDF read by schem2net: nets highlighted over the drawing, a guessed pad to check, and the KiCad netlist](docs/media/demo.gif)
 
-It is experimental. Check an extracted netlist against the drawing before you design or
-build hardware from it.
+It writes:
 
-## How well it reads
+- a **KiCad netlist**, to start a board or compare with one;
+- **JSON** with every part, pin and net, the evidence for each net and a list of issues;
+- an **HTML report** that draws the result over the page and marks what it is unsure of.
 
-The latest test: 54 PDFs from repositories never used to build the reader, each read once
-after the code was frozen ([report](docs/independent-evaluation-2026-12-25.md)). Three open
-programs that do the same job read the same PDFs and were scored by the same scorer. All of
-it is from the drawing alone, with no part library and no netlist a PDF may carry.
+> [!WARNING]
+> It is experimental and makes mistakes. Check the netlist against the drawing before you
+> design or build hardware from it. [How accurate it is](#how-accurate-it-is) depends mostly
+> on the tool that drew the sheet.
 
-| Program | Pins read right | Nets exactly right |
-|---|---:|---:|
-| schem2net `793e628` | **68.5%** | **53.5%** |
-| [SchematicNetlist](https://github.com/sphrd/SchematicNetlist) `1608393` | 42.2% | 23.1% |
-| [net-tracer](https://github.com/duntik/net-tracer) `60aa9f8` | 5.5% | 0.9% |
-| [schematic-pdf-to-json](https://github.com/ght123247/schematic-pdf-to-json) `369ac27` | 3.6% | 0.6% |
+## Quick start
 
-What to read beside that table:
-
-- Seven of the PDFs turned out to be board drawings with no schematic on them. Without
-  them, schem2net reads 77.3% of pins and SchematicNetlist 47.5%.
-- The tool that drew the sheet matters: KiCad 92.8%, Altium 73.6%, Eagle 48.9%, EasyEDA
-  27.6% (4 designs only). The panel had no OrCAD sheet.
-- Of all pins, 27% are missing from the netlist and 4.6% are on a wrong net. About 1 pin in
-  100 is on a wrong net with nothing to warn you.
-- The scorer and the adapters for the other programs were written by this project.
-  Commercial and hosted tools were not measured.
-
-## Demo
-
-![Selecting a net and inspecting a guessed-pad warning in the HTML report](docs/media/demo.gif)
-
-The report highlights an extracted net, then zooms to a guessed-pad warning in the
-[nsumo controller by Artful Bytes](https://github.com/artfulbytes/nsumo_hardware/tree/4ed17819480d61c4b71980c695a0770774c9d91b)
-([MIT notice](docs/media/NOTICE)).
-
-## Install and run
-
-Requires Python 3.11 or later. Install from the repository with
-[uv](https://docs.astral.sh/uv/):
+It needs Python 3.11 or later. Install it with [uv](https://docs.astral.sh/uv/):
 
 ```sh
 uv tool install git+https://github.com/rzadevv/schem2net
 ```
 
-Download the [nsumo schematic](https://raw.githubusercontent.com/artfulbytes/nsumo_hardware/4ed17819480d61c4b71980c695a0770774c9d91b/imgs/schematic.pdf)
-as `nsumo.pdf`, then run:
+Then try it on the schematic in the picture above:
 
 ```sh
-schem2net extract nsumo.pdf -o nsumo.ir.json
-schem2net export nsumo.ir.json -o nsumo.net
-schem2net report nsumo.pdf -o nsumo.html
+curl -Lo nsumo.pdf https://raw.githubusercontent.com/artfulbytes/nsumo_hardware/4ed17819480d61c4b71980c695a0770774c9d91b/imgs/schematic.pdf
+
+schem2net report nsumo.pdf -o nsumo.html       # see the result over the drawing
+schem2net extract nsumo.pdf -o nsumo.ir.json   # save it as JSON
+schem2net export nsumo.ir.json -o nsumo.net    # write a KiCad netlist
 ```
 
-It finds 77 components and 57 nets, and lists 13 issues to check: the pad numbers of the
-LEDs and mounting holes, which the sheet does not print and which it had to guess.
-`extract` says so on the terminal.
+It finds 77 parts and 57 nets, and lists 13 issues to check: the pad numbers of the LEDs and
+mounting holes, which the sheet does not print and which it had to guess. One net of the JSON,
+shortened:
 
-The [usage guide](docs/usage.md) covers regions, OCR for scanned pages, part libraries
-that recover unprinted pin numbers, exports, the Python interface and the desktop
-application (`schem2net-gui`, in the `gui` extra).
+```json
+{
+  "name": "IR_RECEIVER",
+  "pins": [["D5", "1"], ["U1", "1"], ["U4", "10"]],
+  "confidence": 0.95
+}
+```
+
+From Python:
+
+```python
+from schem2net.pipeline import extract
+
+design = extract("nsumo.pdf")
+for net in design.nets:
+    print(net.name or net.id, net.pins)
+```
+
+The [usage guide](docs/usage.md) covers reading part of a page, OCR for scanned pages, part
+libraries that recover pin numbers the sheet does not print, and the desktop application.
+
+## How accurate it is
+
+On KiCad sheets it reads about 9 pins in 10. On Altium and Eagle sheets it misses enough that
+you should expect to finish the work by hand, and on EasyEDA sheets it is not good yet.
+
+These figures come from the [latest independent test](docs/independent-evaluation-2026-12-25.md):
+54 PDFs from repositories never used to build the reader, read once each after the code was
+frozen at `793e628`. Seven of them turned out to be board drawings with no schematic on them,
+so there was no circuit to read. The table leaves those out, except in its last row:
+
+| Drawn with | Designs | Pins read right | Nets exactly right |
+|---|---:|---:|---:|
+| KiCad | 16 | 92.8% | 88.0% |
+| Altium | 12 | 80.6% | 61.6% |
+| Eagle | 15 | 67.0% | 44.3% |
+| EasyEDA | 4 | 27.6% | 13.1% |
+| **All schematics** | **47** | **77.3%** | **61.2%** |
+| All 54 PDFs, the main result set in advance | 54 | 68.5% | 53.5% |
+
+A pin is right when its part, its number and its net all are. A net is right only when it
+holds every pin it should and no other.
+
+- **What goes wrong:** on the 47 schematics, 17.5% of pins are missing from the netlist and
+  5.1% are on a wrong net. About 1 pin in 100 is on a wrong net with nothing to warn you.
+- **How sure the figures are:** the panel is small. The 95% interval of the main result runs
+  from 55% to 79%. No OrCAD sheet was in it.
+- **Which version:** the code has changed since. The figures stand for `793e628` until a new
+  test on designs not seen before.
+
+Three other open programs read the same 54 PDFs and were scored in the same way:
+
+| Program | Pins right, 47 schematics | Pins right, all 54 |
+|---|---:|---:|
+| schem2net `793e628` | **77.3%** | **68.5%** |
+| [SchematicNetlist](https://github.com/sphrd/SchematicNetlist) `1608393` | 47.5% | 42.2% |
+| [net-tracer](https://github.com/duntik/net-tracer) `60aa9f8` | 6.2% | 5.5% |
+| [schematic-pdf-to-json](https://github.com/ght123247/schematic-pdf-to-json) `369ac27` | 4.0% | 3.6% |
+
+This project wrote the scorer and the adapters for the other programs. Commercial and hosted
+tools were not measured. All figures are from the drawing alone, with no part library and
+without the netlist some Altium PDFs carry.
 
 ## How it works
 
@@ -84,9 +117,10 @@ flowchart LR
     nets --> out[JSON, KiCad netlist,<br>HTML report]
 ```
 
-- One profile for each generator (KiCad, Altium, Eagle, EasyEDA, OrCAD) describes its
-  colours, drawing order and label rules. Where a rule cannot tell, for instance what a
-  black line is on a sheet printed without colours, small learned classifiers decide.
+- Crossing wires may or may not connect, labels join distant sheets, and a number beside a
+  pin may name another pad. One profile for each generator describes its colours, drawing
+  order and label rules, and small learned classifiers decide where a rule cannot, for
+  instance what a black line is on a sheet printed without colours.
 - Every net carries the evidence that made it and a confidence. Checks that fail (two
   supplies on one net, one designator on two parts, a wire ending on nothing) are reported
   as issues against the page.
@@ -124,10 +158,10 @@ before the reading:
 | [5 November](docs/release-2026-11-05.md) | 63 designs, mostly KiCad | 91.0% | 1.10% |
 
 The panels differ, so the rows are not a trend. Each report compares two versions on one
-panel, with confidence intervals and the conditions set in advance, and says when one
-failed: the 5 November release criteria were not met, and neither December report shows a
-gain in pin accuracy that its protocol accepts. [Benchmark](docs/benchmark.md) explains the
-development sets, which are not evidence of accuracy.
+panel and says when a condition set in advance failed: the 5 November release criteria were
+not met, and neither December report shows a gain in pin accuracy that its protocol accepts.
+[Benchmark](docs/benchmark.md) explains the development sets, which are not evidence of
+accuracy.
 
 ## Development
 
@@ -152,3 +186,6 @@ schematics; two more are tables of letter shapes built from openly licensed font
 training provenance and source notices of the learned ones still need review; see the
 [asset inventory](docs/learned-assets.md). This repository is not an approved production
 release. Package publication is disabled pending that review.
+
+The demo and the example use the [nsumo controller by Artful Bytes](https://github.com/artfulbytes/nsumo_hardware/tree/4ed17819480d61c4b71980c695a0770774c9d91b)
+([MIT notice](docs/media/NOTICE)).
