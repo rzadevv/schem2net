@@ -19,7 +19,7 @@ from schem2net import designators, fields, geometry, roles
 from schem2net.geometry import GridIndex, Segment, UnionFind, contains, dot, grown, longest_side
 from schem2net.primitives import BBox, Point
 from schem2net.profile import Profile, learned_file
-from schem2net.refdes import PART_VALUE, is_common_ref
+from schem2net.refdes import PART_VALUE, is_common_ref, split_ref
 from schem2net.scene import Scene, Shape, recover_labels
 
 TOUCH = 0.03  # mm, on top of half the stroke widths
@@ -49,6 +49,8 @@ ENTER_DEPTH = 2.54  # mm a pin crossing into a box ends inside its edge
 DRAWN_TOGETHER_GAP = 5.0  # mm between a body and pins drawn with it
 DRAWN_TOGETHER_SEQ = 3  # drawing steps between a body and pins drawn with it
 DASH_VARIATION = 1.15  # maximum length/gap ratio in a regular dashed body edge
+MARK_SIZE = (0.5, 3.5)  # mm across the ring or diamond of a test point
+MARK_NAME_GAP = 4.0  # mm from it to its designator
 BETWEEN_MAX = 60  # shapes drawn between two of a piece's own, when looking for its other pieces
 
 # A group the rules made stays whole where a learned model links its shapes this surely.
@@ -124,7 +126,48 @@ def find(
     if labelled:
         found = labelled(found)
     scene.nameless = [[p.at for p in s.pins] for s in found if s.pins and not (s.ref or s.power)]
-    return [s for s in found if s.ref or s.power]
+    found = [s for s in found if s.ref or s.power]
+    # The file's own labels, where it holds them, list every part.
+    return found if labelled else found + _test_points(found, scene)
+
+
+def _test_points(symbols: list[Symbol], scene: Scene) -> list[Symbol]:
+    """The test points drawn as a small ring or diamond centred on a wire, by a free TP
+    designator: their one pin has no length, so no line shows it."""
+    drawn = {i for s in symbols for i in s.shapes}
+    named = {s.ref for s in symbols}
+    wires = GridIndex(boxes=(geometry.bbox_of(seg) for seg in scene.wires))
+    marks: dict[tuple, Shape] = {}  # one for each place: a ring's fill may be drawn apart
+    for shape in scene.shapes:
+        centre = geometry.center(shape.bbox)
+        if (
+            shape.id not in drawn
+            and shape.closed
+            and MARK_SIZE[0] <= longest_side(shape.bbox) <= MARK_SIZE[1]
+            and _on_wire(centre, scene.wires, wires)
+        ):
+            marks.setdefault(tuple(round(v, 1) for v in centre), shape)
+    free = {
+        ref: t
+        for t in scene.fields
+        if (match := split_ref(t.text))
+        and match[1] == "TP"
+        and (ref := match[1] + match[2]) not in named
+    }
+    refs = list(free)
+    rings = list(marks.values())
+    near = [
+        (gap, k, j)
+        for k, shape in enumerate(rings)
+        for j, ref in enumerate(refs)
+        if (gap := geometry.bbox_gap(shape.bbox, free[ref].bbox)) <= MARK_NAME_GAP
+    ]
+    found = []
+    for k, j in geometry.best_pairs(near, 2 * MARK_NAME_GAP):
+        shape, centre = rings[k], geometry.center(rings[k].bbox)
+        pin = Pin(shape.id, (centre, centre), number="1", how="position")
+        found.append(Symbol([shape.id], shape.bbox, [pin], shape.bbox, ref=refs[j]))
+    return found
 
 
 def _drop_inner_pins(symbols: list[Symbol], scene: Scene) -> None:

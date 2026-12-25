@@ -3,8 +3,9 @@
 [colors]
 # A part a variant leaves out is drawn dimmed, all of it in the one grey (191, 190, 188).
 wire = [[0, 0, 128]]  # buses too, drawn thicker
-symbol = [[128, 0, 0], [0, 0, 255], [191, 190, 188]]  # part bodies and power ports
-pin = [[0, 0, 0], [191, 190, 188]]  # pins have their own colour
+# Parts taken from EasyEDA's library keep its reds: (160, 0, 0) and (136, 0, 0) for its pins.
+symbol = [[128, 0, 0], [0, 0, 255], [160, 0, 0], [191, 190, 188]]  # part bodies and power ports
+pin = [[0, 0, 0], [136, 0, 0], [191, 190, 188]]  # pins have their own colour
 field = [[0, 0, 128], [191, 190, 188]]  # designators and comments
 pin_number = [[0, 0, 0], [191, 190, 188]]  # pin names too; those sit inside the body
 local_label = [[128, 0, 0]]  # net labels, and the names of power ports
@@ -15,6 +16,7 @@ unnamed_ground = "GND"  # ground ports usually show no name
 
 [labels]
 span_pages = true  # in a flat design a net label joins its name on every sheet
+ports_apart = true  # "net labels do not connect to ports of the same name", says its manual
 off_sheet_connectors = true  # double chevrons with a name, in any colour
 
 [sheets]

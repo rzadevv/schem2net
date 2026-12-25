@@ -755,6 +755,7 @@ def _assign_refs(
     # A word that is some part's value is a value wherever it stands, as in a caption.
     value_words = {t.text for t in texts.texts if id(t) in values and not is_common_ref(t.text)}
     first_reach = profile.designator_first and runs
+    lengths = Counter(len(split_ref(t.text)[2]) for t in texts.texts if is_common_ref(t.text))
     candidates = []
 
     def _own_ref(symbol: Symbol) -> bool:
@@ -847,6 +848,10 @@ def _assign_refs(
                 cost += OTHER_SYMBOL_COST
             elif runs and profile.designator_first and runs.first_text(symbol) != text.seq:
                 cost += LATER_FIELD_COST
+            # The only number so long on the page, as DS3231 beside U9, is a part number,
+            # where U1201 has a C1201. It still names a part that has no other name.
+            if prefix in COMMON_PREFIXES and len(match[2]) >= 4 and lengths[len(match[2])] == 1:
+                cost = max(cost, min(cost + UNKNOWN_PREFIX_COST, UNPAIRED_COST - 1))
             candidates.append((cost, si, ti))
     candidates.sort()
 

@@ -92,11 +92,13 @@ class Netlister:
         case_blind: bool = False,
         not_nets: frozenset = frozenset(),
         one_name: bool = False,
+        ports_apart: bool = False,
     ):
         # Net labels with one name are one net on every page, unless sheets are nested.
         self.labels_span_pages = labels_span_pages
         self.case_blind = case_blind
         self.one_name = one_name  # a net has one name in this tool's drawings
+        self.ports_apart = ports_apart  # a port joins ports of its name, not labels or power
         self.designators = designators  # the designators' own colours, where they have one
         # Names of symbols drawn like power symbols that join nothing by name, as PWR_FLAG:
         # a wire ending on one ends on something, but no net takes its name.
@@ -265,10 +267,12 @@ class Netlister:
             node = ("l", page, li)
             key = self._key(label.text)
             self.names[node] = label.text
-            if label.kind == "global":
+            if label.kind == "global" and self.ports_apart:
+                self.join(node, ("port", key), "global_name")
+            elif label.kind == "global":
                 self.printed_pages[key].add(page)
                 self.join(node, ("global", key), "global_name")
-            else:
+            elif not (self.ports_apart and label.kind == "hier" and label.outline):
                 self.join(node, ("local", page, key), "local_name")
                 self.local_names[page].add(key)
             bus = busnames.parse(label.text)

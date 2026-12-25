@@ -1,11 +1,12 @@
-# Eagle's schematic colours: the classic palette and the one of Eagle 9.
+# Eagle's schematic colours: the classic palette, the one of Eagle 9 and that of Autodesk
+# Fusion, teal and orange.
 # Names, values, pin names and pad numbers share one colour, so their roles
 # come from where they sit.
 
 [colors]
-wire = [[0, 128, 0], [13, 171, 118]]
+wire = [[0, 128, 0], [13, 171, 118], [0, 146, 146]]
 bus = [[0, 0, 128]]  # drawn thick; wires join a bus by their names
-symbol = [[128, 0, 0], [201, 13, 12]]  # parts, pins and supply symbols
+symbol = [[128, 0, 0], [201, 13, 12], [245, 124, 16]]  # parts, pins and supply symbols
 # Names and values, pin names, labels; some boards give text layers black.
 field = [[128, 128, 128], [80, 80, 80], [0, 0, 0]]
 pin_number = [[128, 128, 128], [80, 80, 80], [0, 0, 0], [128, 0, 0], [201, 13, 12]]  # pads

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Keep an Altium port and a net label of the same name apart, as Altium does. They were
+  joined, which could short the part between them.
+- Read Eagle sheets in the teal and orange of Autodesk Fusion.
+- Read test points (TP1) drawn as a ring or diamond on a wire, whose one pin has no length.
+- Read Altium parts that keep the colours of EasyEDA's library, from which they came.
+- Prefer U9 to DS3231 as a part's designator: the only number so long on a page is a part
+  number.
 - Report a net that holds both ends of a resistor, capacitor, inductor, fuse, ferrite or
   diode: two nets were wrongly joined there.
 - Read pages with many shapes much faster. The output is the same.

@@ -353,6 +353,7 @@ def _extract(
         rules.names_case_blind,
         rules.not_power_nets,
         rules.one_name_per_net,
+        rules.ports_apart,
     )
     for result in pages:
         if result.page.read_error:
@@ -582,11 +583,17 @@ def _name_sheets(scenes: list[Scene]) -> None:
                 child.path = f"/{target_key}/"
                 unclaimed.remove(child)
                 # Upgrade matching port/local labels on the child page so Netlister
-                # links them to the parent sheet pins while keeping other labels local.
+                # links them to the parent sheet pins while keeping other labels local. Where
+                # a port has the name, a label of that name is not the sheet's way out.
                 if pins:
+                    ports = {name_key(lb.text) for lb in child.labels if lb.kind == "global"}
                     child.labels = [
                         replace(lb, kind="hier")
-                        if lb.kind in ("local", "global") and name_key(lb.text) in pins
+                        if name_key(lb.text) in pins
+                        and (
+                            lb.kind == "global"
+                            or (lb.kind == "local" and name_key(lb.text) not in ports)
+                        )
                         else lb
                         for lb in child.labels
                     ]

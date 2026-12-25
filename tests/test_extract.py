@@ -683,6 +683,100 @@ def test_signal_aliases_on_one_net_do_not_imply_a_supply_conflict():
     assert not any(i.kind == "power_nets_merged" for i in netlister.result().issues)
 
 
+def test_a_ring_on_a_wire_with_a_free_designator_is_a_test_point():
+    """Its pin has no length, so no line shows it. A ring beside the wire, with a
+    designator another part took, or by that of a part that was missed, is none."""
+    ring = [(10, 4), (11, 5), (10, 6), (9, 5), (10, 4)]
+
+    def read(points, taken=(), word="TP7"):
+        name = Text(0, word, (11, 2.5, 13.5, 3.8), 1.27, 0.0, (0, 100, 100))
+        scene = Scene(page=1, wires=[((0, 5), (20, 5))])
+        scene.shapes = [Shape(0, points, 0.2, geometry.bbox_of(points))]
+        scene.fields = [name]
+        return symbols._test_points([symbols.Symbol([], (0, 0, 1, 1), ref=r) for r in taken], scene)
+
+    (found,) = read(ring)
+    assert (found.ref, [(p.number, p.at) for p in found.pins]) == ("TP7", [("1", (10, 5))])
+    assert not read([(x, y + 1.5) for x, y in ring])
+    assert not read(ring, taken=["TP7"])
+    assert not read(ring, word="R5") and not read(ring, word="A54")
+    assert [s.ref for s in read(ring, word="TP 7")] == ["TP7"]
+
+
+def test_fusions_colours_are_eagles():
+    eagle = profile.load("eagle")
+    assert eagle.is_("wire", (0, 146, 146)) and eagle.is_("symbol", (245, 124, 16))
+
+
+def test_a_part_number_is_no_designator_where_no_other_is_as_long():
+    """DS3231 above the chip and U9 below it; R1201 beside R1202 stays one."""
+    altium = profile.load("altium")
+
+    def ref(*words):
+        pins = [symbols.Pin(k, ((0, 2 * k), (-3, 2 * k))) for k in range(4)]
+        chip = symbols.Symbol([], (-3, -1, 10, 7), pins, body=(0, -1, 10, 7))
+        places = ((0, -2.6, 5, -1.3), (0, 7.6, 3, 8.9), (60, 60, 65, 61.3))
+        texts = [
+            Text(k, word, box, 1.27, 0.0, (0, 0, 128), seq=k)
+            for k, (word, box) in enumerate(zip(words, places, strict=False))
+        ]
+        fields._assign_refs([chip], fields._Texts(texts), None, altium, set(), set())
+        return chip.ref
+
+    assert ref("DS3231", "U9") == "U9"
+    assert ref("LM358", "U1201", "C1201") == "U1201"
+    assert ref("J1201") == "J1201"  # a part with no other name keeps it
+    assert ref("ESP8266") == "ESP8266"  # its odd prefix has cost it enough already
+
+
+@pytest.mark.parametrize("ports_apart,joined", [(True, False), (False, True)])
+def test_altiums_ports_and_net_labels_of_one_name_are_apart(ports_apart, joined):
+    """Two sheets: a port on each, and on the first a net label of the ports' name."""
+    netlister = Netlister(labels_span_pages=True, ports_apart=ports_apart)
+    for page in (1, 2):
+        lines = [((0, y), (10, y)) for y in ((0, 5) if page == 1 else (0,))]
+        scene = Scene(page=page, wires=lines)
+        port = [(10, 0), (12, -1), (16, -1), (16, 1), (12, 1)]
+        scene.labels = [Label("OUT", "global", (12, -1, 16, 1), 0, outline=port)]
+        if page == 1:
+            scene.labels.append(Label("OUT", "local", (1, 3.5, 4, 4.7), 0))
+        parts = [
+            symbols.Symbol(
+                [], (-2, y, 0, y), [symbols.Pin(0, ((-2, y), (0, y)), number="1")], ref=r
+            )
+            for r, y in ((("TP1", 0), ("TP2", 5)) if page == 1 else (("TP3", 0),))
+        ]
+        netlister.add_page(scene, parts)
+    nets = [{ref for ref, _ in n.pins} for n in netlister.result().nets]
+    assert any({"TP1", "TP3"} <= n for n in nets)
+    assert any({"TP1", "TP2"} <= n for n in nets) == joined
+    assert profile.load("altium").ports_apart and not profile.load("orcad").ports_apart
+
+
+def test_a_net_label_of_a_ports_name_stays_off_a_nested_altium_sheets_way_out():
+    """The sheet's port OUT goes up to the sheet symbol; its net label OUT does not."""
+    from schem2net.pipeline import _name_sheets
+
+    def part(ref, y):
+        pin = symbols.Pin(0, ((-2, y), (0, y)), number="1")
+        return symbols.Symbol([], (-2, y, 0, y), [pin], ref=ref)
+
+    parent = Scene(page=1, wires=[((0, 0), (10, 0))])
+    parent.sheets = [Sheet("Child", (10, -5, 20, 5), [SheetPin("OUT", (10, 0))])]
+    child = Scene(page=2, wires=[((0, 0), (10, 0)), ((0, 5), (10, 5))])
+    port = [(10, 0), (12, -1), (16, -1), (16, 1), (12, 1)]
+    child.labels = [
+        Label("OUT", "global", (12, -1, 16, 1), 0, outline=port),
+        Label("OUT", "local", (1, 3.5, 4, 4.7), 0),
+    ]
+    _name_sheets([parent, child])
+    netlister = Netlister(labels_span_pages=False, ports_apart=True)
+    netlister.add_page(parent, [part("TP1", 0)])
+    netlister.add_page(child, [part("TP2", 0), part("TP3", 5)])
+    nets = sorted(sorted(ref for ref, _ in n.pins) for n in netlister.result().nets)
+    assert nets == [["TP1", "TP2"], ["TP3"]]
+
+
 @pytest.mark.parametrize(
     "ref,count,flagged",
     [("R1", 2, True), ("D1", 2, True), ("JP1", 2, False), ("R1", 4, False)],

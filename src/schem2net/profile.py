@@ -87,6 +87,7 @@ class Profile:
     designators_in_pin_colour: bool = False
     designators_outside: bool = False  # the libraries place designators outside the body
     labels_span_pages: bool = False
+    ports_apart: bool = False  # a port and a net label of one name are two nets
     off_sheet_connectors: bool = False  # nets named at double chevrons, on every sheet
     names_case_blind: bool = False  # net names differing only in case are one net
     labels_in_outlines: bool = False
@@ -194,6 +195,7 @@ def parse(name: str, data: dict) -> Profile:
         designators_in_pin_colour=order.get("designators_in_pin_colour", False),
         designators_outside=order.get("designators_outside", False),
         labels_span_pages=labels.get("span_pages", False),
+        ports_apart=labels.get("ports_apart", False),
         off_sheet_connectors=labels.get("off_sheet_connectors", False),
         names_case_blind=labels.get("case_blind", False),
         labels_in_outlines=labels.get("in_outlines", False),
