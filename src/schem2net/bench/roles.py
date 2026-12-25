@@ -38,7 +38,8 @@ def rows(job: tuple[str, Path]) -> list[Example]:
             continue
         page = grid.rescale(page, 1 / grid.scale(page, rules))
         paths = roles.drawing(page, rules)
-        path_roles = [roles.path_role(p, rules) for p in paths]
+        own = scene.own_colours(paths, rules)
+        path_roles = [roles.path_role(p, own) for p in paths]
         if path_roles.count(roles.PATH_ROLES.index("wire")) < 5:
             continue  # wires in no colour the profile knows: not an example
         texts = [t for t in page.texts if t.visible]
@@ -47,13 +48,20 @@ def rows(job: tuple[str, Path]) -> list[Example]:
             stroked, used = strokes.read(unique, rules.text_font)
             filled, _ = fills.read([p for p in unique if p.seq not in used], rules.text_font)
             texts = texts + stroked + filled
+        path_labels = np.array(path_roles)
+        text_labels = np.array([roles.text_role(t, rules) for t in texts])
+        if rules.infer_wire_colour:
+            # Where designers choose colours, a line or text in an unknown one says nothing;
+            # a filled shape is never a wire, so it stays of no role.
+            path_labels[(path_labels == len(roles.PATH_ROLES)) & [not p.fill for p in paths]] = -1
+            text_labels[text_labels == len(roles.TEXT_ROLES)] = -1
         touching = roles.contacts(paths)
         out.append(
             (
                 roles.path_features(paths, texts, touching),
-                np.array(path_roles),
+                path_labels,
                 roles.text_features(texts, paths, path_roles),
-                np.array([roles.text_role(t, rules) for t in texts]),
+                text_labels,
                 touching,
             )
         )
@@ -67,7 +75,7 @@ def train(examples: dict[str, list[list[Example]]]) -> dict[str, np.ndarray]:
     for generator, designs in examples.items():
         pages = [page for design in designs for page in design]
         first = fit([(e[0], e[1]) for e in pages])
-        second = fit([(np.hstack([e[0], g]), e[1]) for e, g in _guesses(designs)])
+        second = fit([(roles.second_features(e[0], g), e[1]) for e, g in _guesses(designs)])
         texts = fit([(e[2], e[3]) for e in pages if len(e[3])])
         for kind, model in (("paths", first), ("paths2", second), ("texts", texts)):
             for name, value in model.items():
@@ -96,6 +104,7 @@ def fit(examples: list[tuple[np.ndarray, np.ndarray]]) -> dict[str, np.ndarray]:
 
     x = np.concatenate([f for f, _ in examples])
     y = np.concatenate([labels for _, labels in examples])
+    x, y = x[y >= 0], y[y >= 0]
     classes = np.array(sorted({int(c) for c in y}))
     if len(classes) == 1:
         trees, baseline = [], np.zeros(1)

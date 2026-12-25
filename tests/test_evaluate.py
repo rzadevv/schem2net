@@ -236,6 +236,21 @@ def test_learn_dev_designs_filters_split_source_and_missing_corpora(tmp_path, mo
     ]
 
 
+def test_learn_reads_the_listed_dev_designs_as_their_generator(tmp_path, monkeypatch):
+    projects = [SimpleNamespace(name="board"), SimpleNamespace(name="unseen")]
+    loaded = SimpleNamespace(
+        projects=projects,
+        build_dir=lambda p: tmp_path / p.name,
+        fold=lambda p: 2,
+        in_split=lambda p, split: split == "dev" and p.name == "board",
+    )
+    monkeypatch.setattr(learn.corpora, "load", lambda _name, _dir: loaded)
+    (tmp_path / "list.txt").write_text("# why\nw board kicad\nw unseen kicad\n")
+
+    kind = learn.Kind("", lambda d: d, lambda r, o, w: "", listed="list.txt")
+    assert learn.dev_designs(kind, tmp_path) == [(("kicad", tmp_path / "board"), 2)]
+
+
 def test_learn_dispatches_uniformly_with_and_without_folds(tmp_path, monkeypatch):
     monkeypatch.setattr(learn, "ProcessPoolExecutor", _DirectPool)
     monkeypatch.setattr(learn.corpora, "FOLDS", 2)

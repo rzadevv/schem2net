@@ -27,6 +27,22 @@ taken from it. The second table holds coarse measurements of each letter, no out
 replaces one measured on development schematics, so the entry for `eagle_fills.json` below
 describes the frozen candidate only.
 
+`roles.npz` has since been retrained in part (SHA-256
+`7a0be789e0c2fa62ca854ff7c209fb1c5d543e7ef3721ef4e3842ce711c17dfc`).
+`schem2net build-models roles`, run on 2026-12-25, learned from the colour pages
+of the dev splits of corpora A, B, C, E and F, and for KiCad and Altium from the
+46 designs of W and K dev in `bench/learn_roles.txt`. The manifests give each of
+those a licence that allows commercial use; some are ShareAlike or copyleft, so
+the open question about such inputs covers them too.
+
+| Arrays in the file | From |
+|---|---|
+| `kicad.paths`, `kicad.paths2`, `altium.*`, `easyeda.*` | that run |
+| `kicad.black_texts` | that run, where it is named `kicad.texts` |
+| `kicad.texts`, `eagle.*`, `orcad.*` | `d4e0b64`, array for array: the new ones did no better |
+
+So a new run alone does not reproduce the file.
+
 ## What can be established
 
 All five assets are byte-identical in the initial audit baseline, recent baseline

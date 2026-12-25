@@ -45,8 +45,8 @@ unknown keys fail validation. Where designers recolour nets and bodies (Altium, 
 the page's own colours are learned from the lines that meet pins. Export/print styles
 may lose colour or generator metadata. A greyscale print still tells the generator's
 colours apart, each by the grey it prints as, and they are worked out from that; for one
-in black alone `roles` uses learned path/text features to
-infer those roles. Unknown
+in black alone `roles` infers those roles from each line's and
+text's shape, contacts and drawing order, with learned models. Unknown
 profiles are tried as alternatives and the selected guess is reported. This is a
 heuristic choice, not an accuracy certificate.
 

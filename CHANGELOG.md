@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Read sheets printed in black better. KiCad's, Altium's and EasyEDA's role models now see
+  what is drawn before and after each line and text, and KiCad's and Altium's learned from
+  more designs: on development designs they never saw, pins read right in black rise from
+  62% to 82% (KiCad) and from 52% to 74% (Altium).
 - Read KiCad sheets printed through a PDF printer or a browser, which keep no text, only
   the strokes its letters are drawn with. The strokes are spelt from the font itself
   (NewStroke, CC0), so names, values, pin numbers and labels come out as text.

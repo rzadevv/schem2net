@@ -1,12 +1,13 @@
 """Roles of paths and texts on pages printed without colour."""
 
 from dataclasses import replace
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
 
 from schem2net import designators, fields, geometry, nets, pipeline, profile, roles, scene, symbols
-from schem2net.primitives import Page, Path, Text
+from schem2net.primitives import Document, Page, Path, Text
 
 GREY = (60, 60, 60)
 
@@ -448,7 +449,7 @@ def test_text_features_identifies_texts_inside_closed_symbol_bodies():
         Text(4, "OUTSIDE", (62, 2, 68, 4), 1.0, 0.0, (0, 0, 0), 4),
     ]
     features = roles.text_features(texts, paths, path_roles)
-    assert features[:, -1].tolist() == [1.0, 0.0, 0.0, 0.0]
+    assert features[:, 15].tolist() == [1.0, 0.0, 0.0, 0.0]
 
 
 def test_multi_unit_role_part_reads_package_from_later_unit(monkeypatch):
@@ -505,3 +506,76 @@ def test_a_text_of_no_role_on_a_black_page_is_no_label(monkeypatch):
     kicad = profile.load("kicad")
     pipeline._read_drawing(pipeline.PageResult(_page((0, 0, 0))), kicad, False, 1)
     assert kicad.is_("local_label", (0, 0, 0)) and not seen[0].is_("local_label", (0, 0, 0))
+
+
+def test_a_path_is_told_how_far_the_texts_drawn_around_it_are():
+    line = Path(1, [[(0, 0), (10, 0)]], 0.2, (0, 0, 0), None, seq=2)
+    after = Text(1, "R1", (10, 3, 12, 5), 2.0, 0.0, (0, 0, 0), 3)
+    features = roles.path_features([line], [after])
+    # No text before it; one drawn right after it, 3 mm away.
+    assert features[0, roles.FIRST_COLUMNS :].tolist() == [roles.FAR, 99, 3.0, 1]
+
+
+def test_columns_added_to_a_paths_features_go_after_the_guesses():
+    base = np.arange(roles.FIRST_COLUMNS + 2, dtype=float)[None, :]
+    rows = roles.second_features(base, np.full((1, 3), -1.0))[0]
+    first = roles.FIRST_COLUMNS
+    assert rows[:first].tolist() == list(range(first))
+    assert rows[first:].tolist() == [-1, -1, -1, first, first + 1]
+
+
+def _altium_page_with_magenta_wires():
+    """Six wires in a colour of the designer's own, each ending on a pin, a symbol line,
+    a line in another unknown colour, a label, and a text in an unknown colour."""
+    magenta, black, red, green = (255, 0, 255), (0, 0, 0), (128, 0, 0), (0, 255, 0)
+    lines = [(magenta, [(10, y), (30, y)]) for y in range(10, 70, 10)]
+    lines += [(black, [(30, y), (35, y)]) for y in range(10, 70, 10)]
+    lines += [(red, [(35, 10), (35, 60)]), (green, [(50, 80), (60, 80)])]
+    page = Page(1, 100, 100)
+    page.paths = [
+        Path(i, [line], 0.2, colour, None, seq=i) for i, (colour, line) in enumerate(lines)
+    ]
+    page.texts = [
+        Text(20, "NET", (12, 8, 18, 10), 2.0, 0.0, red, 20),
+        Text(21, "NOTE", (50, 76, 58, 78), 2.0, 0.0, green, 21),
+    ]
+    return page
+
+
+def test_learned_rows_take_a_pages_own_colours_and_skip_unknown_ones(monkeypatch):
+    from schem2net.bench import roles as learning
+
+    page = _altium_page_with_magenta_wires()
+    monkeypatch.setattr(learning.pdf, "read", lambda _file: Document([page], {}))
+    [(_, path_labels, _, text_labels, _)] = learning.rows(("altium", "unused.pdf"))
+
+    wire, pin, symbol = (roles.PATH_ROLES.index(r) for r in ("wire", "pin", "symbol"))
+    assert path_labels.tolist() == [wire] * 6 + [pin] * 6 + [symbol, -1]
+    assert text_labels.tolist() == [roles.LOCAL_LABEL, -1]
+
+
+def test_texts_in_unknown_colours_are_judged_beside_the_pages_own_wires(monkeypatch):
+    seen = []
+    monkeypatch.setattr(
+        roles, "text_features", lambda texts, _paths, path_roles: seen.extend(path_roles) or texts
+    )
+    model = SimpleNamespace(scores=lambda rows, kinds: np.zeros((len(rows), len(kinds) + 1)))
+    page = _altium_page_with_magenta_wires()
+    roles.name_unknown_texts(page, profile.load("altium"), (None, None, model))
+
+    assert seen.count(roles.PATH_ROLES.index("wire")) == 6
+
+
+def test_black_pages_may_have_a_text_model_of_their_own(tmp_path):
+    nodes = ("baseline", "starts", "depths", "feature", "threshold", "left", "right", "value")
+    arrays = {}
+    for k, kind in enumerate(("paths", "paths2", "texts", "black_texts")):
+        arrays[f"kicad.{kind}.classes"] = np.array([k])
+        arrays |= {f"kicad.{kind}.{name}": np.zeros(1) for name in nodes}
+    np.savez(tmp_path / roles.MODEL_FILE, **arrays)
+    profile.use_learned(tmp_path)
+    try:
+        _, _, themed, black = roles._models("kicad")
+    finally:
+        profile.use_learned(None)
+    assert (themed.classes[0], black.classes[0]) == (2, 3)

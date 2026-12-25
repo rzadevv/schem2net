@@ -201,9 +201,7 @@ def build(page: Page, profile: Profile) -> Scene:
         filled, used = fills.read(paths, profile.text_font)
         paths = [p for p in paths if p.seq not in used]
         drawn += filled
-    if profile.infer_wire_colour:
-        profile = _with_wire_colour(paths, profile)
-        profile = _with_body_colours(paths, profile)
+    profile = own_colours(paths, profile)
     thick = _thick_lines(paths, profile) if profile.thick_wires_are_buses else set()
     wire_like, dot_like = set(), set()
     if profile.wires_drawn_together:
@@ -488,6 +486,14 @@ def _pin_number_role(texts: list[Text], profile: Profile) -> str | None:
     share = {r: sum(profile.is_(r, t.color) for t in numbers) for r in ("field", "global_label")}
     role = max(share, key=lambda r: share[r])
     return role if share[role] else None
+
+
+def own_colours(paths: list[Path], profile: Profile) -> Profile:
+    """The profile with the page's own wire and body colours added, where the generator
+    lets designers choose them."""
+    if not profile.infer_wire_colour:
+        return profile
+    return _with_body_colours(paths, _with_wire_colour(paths, profile))
 
 
 def _with_wire_colour(paths: list[Path], profile: Profile) -> Profile:

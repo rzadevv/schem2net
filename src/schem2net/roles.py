@@ -8,6 +8,8 @@ models are learned from colour pages, where the colours themselves say what each
 path and text is. The page is then given the profile's colours and read as usual.
 """
 
+import bisect
+from collections import Counter
 from dataclasses import replace
 from functools import cache
 from itertools import pairwise
@@ -32,9 +34,13 @@ ROLE_FAMILIES = np.array([[f == g for g in dict.fromkeys(_FAMILY)] for f in _FAM
 
 TOUCH = 0.05  # mm between ends that meet
 DOT = 1.5  # mm; filled shapes smaller than this may be junction dots
+# Path columns ahead of the second pass's guesses. The shipped Eagle and OrCAD models
+# were learned with these alone, so later columns go after the guesses.
+FIRST_COLUMNS = 22
 CONTEXT = 5  # paths drawn before and after that a path is compared with
 NEAR = 3.0  # mm around a text searched for what it sits on
 ALONG_GAP = 1.0  # mm between a net label and the wire it sits on
+FAR = 20.0  # mm between two things drawn in turn, at most
 OWN_DRAWING = 1.0  # mm from a text to drawing in its own colour that goes with it
 GREY_SPREAD = 8  # an ink whose red, green and blue differ by no more than this is grey
 
@@ -99,6 +105,37 @@ def contacts(paths: list[Path]) -> list[tuple[list[int], list[int]]]:
     return out
 
 
+def _drawn_beside(items: list, others: list) -> list[tuple[int | None, int | None]]:
+    """For each item, the last of the others drawn before it and the first drawn after."""
+    order = sorted(range(len(others)), key=lambda j: others[j].seq)
+    seqs = [others[j].seq for j in order]
+    out = []
+    for item in items:
+        before = bisect.bisect_left(seqs, item.seq)
+        after = bisect.bisect_right(seqs, item.seq)
+        out.append(
+            (order[before - 1] if before else None, order[after] if after < len(order) else None)
+        )
+    return out
+
+
+def _ranks(*kinds: list) -> list[list[int]]:
+    """The place of each thing in the order all of them are drawn in."""
+    order = sorted((x.seq, a, k) for a, xs in enumerate(kinds) for k, x in enumerate(xs))
+    out = [[0] * len(xs) for xs in kinds]
+    for place, (_, a, k) in enumerate(order):
+        out[a][k] = place
+    return out
+
+
+def _in_turn(item, place: int, others: list, places: list[int], j: int | None) -> list[float]:
+    """How far off, and how many places apart in drawing order, a thing drawn in turn with
+    this one is: a part's fields come right after its lines, a number right after its pin."""
+    if j is None:
+        return [FAR, 99]
+    return [min(geometry.bbox_gap(item.bbox, others[j].bbox), FAR), min(abs(places[j] - place), 99)]
+
+
 def path_features(paths: list[Path], texts: list[Text], touching=None) -> np.ndarray:
     """One row per path, in drawing order: its shape, its contacts, its neighbours."""
     n = len(paths)
@@ -113,6 +150,8 @@ def path_features(paths: list[Path], texts: list[Text], touching=None) -> np.nda
         if p.fill and longest_side(p.bbox) < DOT:
             dots.add(k, p.bbox)
     text_index = geometry.GridIndex(cell=5.0, boxes=(t.bbox for t in texts))
+    beside = _drawn_beside(paths, texts)
+    rank, text_rank = _ranks(paths, texts)
 
     rows = []
     for k, p in enumerate(paths):
@@ -160,9 +199,15 @@ def path_features(paths: list[Path], texts: list[Text], touching=None) -> np.nda
                 alike,
                 np.log1p(run),
                 k / max(n - 1, 1),
+                *(v for j in beside[k] for v in _in_turn(p, rank[k], texts, text_rank, j)),
             ]
         )
     return _matrix(rows)
+
+
+def second_features(base: np.ndarray, guesses: np.ndarray) -> np.ndarray:
+    """The second pass's rows: each path's own columns and the guesses around it."""
+    return np.hstack([base[:, :FIRST_COLUMNS], guesses, base[:, FIRST_COLUMNS:]])
 
 
 def context_features(scores: np.ndarray, touching, n: int) -> np.ndarray:
@@ -206,6 +251,31 @@ def text_features(texts: list[Text], paths: list[Path], roles: list[int]) -> np.
     body_index = geometry.GridIndex(cell=5.0, boxes=bodies)
     closed_index = geometry.GridIndex(cell=5.0, boxes=(p.bbox for p in closed))
     text_index = geometry.GridIndex(cell=5.0, boxes=(t.bbox for t in texts))
+    copies = Counter((t.text, t.bbox) for t in texts)
+    beside = _drawn_beside(texts, paths)
+    rank, path_rank = _ranks(texts, paths)
+    order = sorted(range(len(texts)), key=lambda k: rank[k])
+    place = {k: i for i, k in enumerate(order)}
+    usual = float(np.median([t.size for t in texts])) if texts else 1.0
+
+    def in_turn(k: int) -> list[float]:
+        t, out = texts[k], []
+        for j in beside[k]:  # the last path before it, the first after it
+            role = len(PATH_ROLES) if j is None else roles[j]
+            out += [float(role == r) for r in range(len(PATH_ROLES))]
+            out += _in_turn(t, rank[k], paths, path_rank, j)
+        for step in (-1, 1):  # the texts drawn before and after it
+            i = place[k] + step
+            j = order[i] if 0 <= i < len(order) else None
+            u = None if j is None else texts[j]
+            out += _in_turn(t, rank[k], texts, rank, j)
+            out += [
+                u is not None and u.text.strip().isdigit(),
+                u is not None and round(u.angle) == round(t.angle),
+                u.size / t.size if u is not None and t.size else 0.0,
+                len(u.text.strip()) if u is not None else 0,
+            ]
+        return [*out, copies[t.text, t.bbox], t.size / usual if usual else 1.0]
 
     rows = []
     for k, t in enumerate(texts):
@@ -243,6 +313,7 @@ def text_features(texts: list[Text], paths: list[Path], roles: list[int]) -> np.
                 len(others),
                 along,
                 inside,
+                *in_turn(k),
             ]
         )
     return _matrix(rows)
@@ -272,7 +343,8 @@ def recolour(page: Page, profile: Profile, models=None) -> Page:
     models = models or _models(profile.name)
     if models is None:
         return page
-    first, second, texts_model = models
+    first, second, *texts_models = models
+    texts_model = texts_models[-1]  # the one for black pages
     paths = drawing(page, profile)
     texts = [t for t in page.texts if t.visible]
     if not paths:
@@ -280,7 +352,7 @@ def recolour(page: Page, profile: Profile, models=None) -> Page:
     touching = contacts(paths)
     base = path_features(paths, texts, touching)
     guesses = context_features(first.scores(base), touching, len(paths))
-    path_roles = [int(r) for r in second.predict(np.hstack([base, guesses]))]
+    path_roles = [int(r) for r in second.predict(second_features(base, guesses))]
     text_roles = (
         [int(r) for r in texts_model.predict(text_features(texts, paths, path_roles))]
         if texts
@@ -327,7 +399,8 @@ def name_unknown_texts(page: Page, profile: Profile, models=None) -> Page:
         return page
     texts_model = models[2]
     paths = drawing(page, profile)
-    path_roles = [path_role(p, profile) for p in paths]
+    own = scene.own_colours(paths, profile)  # as training reads them
+    path_roles = [path_role(p, own) for p in paths]
     # A string the PDF splits into pieces is one text, with one role.
     groups = _runs([t for t in page.texts if t.visible])
     whole = [joined for joined, _ in groups]
@@ -455,7 +528,11 @@ def _forests(path, generator: str):
     arrays = learned_arrays(path)
     if f"{generator}.paths.classes" not in arrays:
         return None
-    return tuple(Forest(arrays, f"{generator}.{kind}") for kind in ("paths", "paths2", "texts"))
+    # Black pages may have a text model of their own, apart from the one that names the
+    # texts a designer coloured: see docs/learned-assets.md.
+    black = "black_texts" if f"{generator}.black_texts.classes" in arrays else "texts"
+    kinds = ("paths", "paths2", "texts", black)
+    return tuple(Forest(arrays, f"{generator}.{kind}") for kind in kinds)
 
 
 @cache

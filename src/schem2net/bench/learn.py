@@ -7,6 +7,7 @@ one reading of each design. Rows are read with the shipped models: a fold's mode
 sees the fold's designs, though rows of the others were read with models that had.
 """
 
+import functools
 from collections.abc import Callable
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
@@ -19,13 +20,13 @@ from schem2net.bench import designators, font, groups, roles
 
 GENERATORS = {"a": "kicad", "b": "altium", "c": "eagle", "e": "easyeda", "f": "orcad"}
 
-Design = tuple[str, Path]  # corpus name, build folder
+Design = tuple[str, Path]  # corpus name (or, for a listed design, its generator), build folder
 Rows = list[tuple[Design, object]]
 
 
 def _role_rows(design: Design):
     name, folder = design
-    return roles.rows((GENERATORS[name], folder / "schematic.pdf"))
+    return roles.rows((GENERATORS.get(name, name), folder / "schematic.pdf"))
 
 
 def _designator_rows(design: Design):
@@ -44,7 +45,7 @@ def _font_rows(design: Design):
 def _write_roles(rows: Rows, out: Path, _workers: int) -> str:
     by_generator: dict[str, list] = {}
     for (name, _), pages in rows:
-        by_generator.setdefault(GENERATORS[name], []).append(pages)
+        by_generator.setdefault(GENERATORS.get(name, name), []).append(pages)
     np.savez_compressed(out / "roles.npz", **roles.train(by_generator))
     counts = ", ".join(
         f"{g} {sum(len(e[1]) for d in designs for e in d)}" for g, designs in by_generator.items()
@@ -91,10 +92,11 @@ class Kind:
     rows: Callable[[Design], object]
     write: Callable[[Rows, Path, int], str]
     from_source: bool = False  # only designs whose Eagle or EasyEDA source places each part
+    listed: str | None = None  # a file in bench naming more designs, of mixed corpora
 
 
 KINDS = {
-    "roles": Kind("abcef", _role_rows, _write_roles),
+    "roles": Kind("abcef", _role_rows, _write_roles, listed="learn_roles.txt"),
     "designators": Kind("abcdef", _designator_rows, _write_designators),
     "groups": Kind("cde", _group_rows, _write_groups, from_source=True),
     "font": Kind("c", _font_rows, _write_font),
@@ -114,6 +116,22 @@ def dev_designs(kind: Kind, bench_dir: Path) -> list[tuple[Design, int]]:
             for p in loaded.projects
             if loaded.in_split(p, "dev") and (p.eagle or p.easyeda or not kind.from_source)
         ]
+    return out + (_listed_designs(bench_dir / kind.listed, bench_dir) if kind.listed else [])
+
+
+def _listed_designs(file: Path, bench_dir: Path) -> list[tuple[Design, int]]:
+    """The dev designs a file names, a line "corpus design generator" each, with their
+    folds."""
+    load = functools.cache(corpora.load)  # each load works the splits out anew
+    out = []
+    for line in file.read_text(encoding="utf-8").splitlines():
+        if not line or line.startswith("#"):
+            continue
+        name, design, generator = line.split()
+        loaded = load(name, bench_dir)
+        found = {p.name: p for p in loaded.projects}[design]
+        if loaded.in_split(found, "dev"):
+            out.append(((generator, loaded.build_dir(found)), loaded.fold(found)))
     return out
 
 

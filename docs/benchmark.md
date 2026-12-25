@@ -198,19 +198,39 @@ turned into filled outlines, and `kicad_font.json`, KiCad's own stroke font. See
 
 ## Roles for pages printed in black
 
-`schem2net build-models roles` learns what each path and text is from the colour pages
-of every corpus's dev split. The colours are the labels: a path in the wire
-colour is a wire, a text in the label colour a label. No truth netlist is used,
-and test boards are never read. It needs scikit-learn, one of the dev
-dependencies; the trees are written to `profiles/roles.npz`.
+`schem2net build-models roles` learns what each path and text is from colour
+pages. The colours are the labels: a path in the wire colour is a wire, a text
+in the label colour a label. A path is told apart by its shape, by what it
+touches and by what is drawn before and after it; a text by what it says, what
+it sits on and what is drawn around it. The pages are the dev splits of corpora
+A, B, C, E and F and, for KiCad and Altium, the designs of W and K dev named in
+`bench/learn_roles.txt`. No truth netlist is used, and test boards are never
+read. It needs scikit-learn, one of the dev dependencies; the trees are written
+to `profiles/roles.npz`.
 
-To see how pages printed in black fare, recolour a dev PDF's ink to black and
-read it again. With models learned without the board in question, dev pages
-keep this share of their colour pin accuracy: Eagle 98%, KiCad 78%, Altium
-50%, OrCAD 48%. Before, a black page read as nothing. Altium loses most on text:
-net labels and pin names look much alike without their colours. An OrCAD PDF does
-not say what drew it, so in black it is read as each generator in turn; two of
-corpus F's 30 designs are then taken for another one.
+KiCad's, Altium's and EasyEDA's models are learned as above. Eagle's and
+OrCAD's are earlier ones, kept because a retraining did not improve black pages.
+KiCad also keeps its earlier text model for colour pages, where it names the
+texts a designer coloured and the new one does worse. So a fresh run does not
+reproduce the shipped file: [learned assets](learned-assets.md) lists what comes
+from where.
+
+To see how pages printed in black fare, turn a PDF's ink black and read it
+again. These are the pins read right on development designs of W and K that no
+model learned from, drawing only and without a library, with the reader told
+which generator drew each page. Designs that are slow to read, or with 20 pins
+or fewer read right in colour, are left out. It is a development comparison,
+not accuracy: which generators took new models was chosen on these designs.
+
+| Generator | Designs | In colour | In black | In black, before |
+|---|---|---|---|---|
+| KiCad | 20 | 94% | 82% | 62% |
+| Altium | 27 | 80% | 74% | 52% |
+| Eagle | 18 | 78% | 64% | 64% |
+| EasyEDA | 11 | 88% | 71% | 68% |
+
+An OrCAD PDF does not say what drew it, so in black it is read as each
+generator in turn, and some designs are then taken for another one.
 
 ## Designator model
 
@@ -238,7 +258,7 @@ Four files in `profiles/` are learned from the dev splits, never from test:
 
 | File | Learned from | Made by |
 |---|---|---|
-| `roles.npz` | colour pages of A, B, C, E and F | `schem2net build-models roles` |
+| `roles.npz` | colour pages of A, B, C, E, F and, listed in `bench/learn_roles.txt`, W and K | `schem2net build-models roles` |
 | `designators.npz` | A to E, with their truth netlists | `schem2net build-models designators` |
 | `eagle_font.json` | C, with its `.sch` files | `schem2net build-models font` |
 | `groups.npz` | the Eagle designs of C and D and the EasyEDA ones of E, with their sources | `schem2net build-models groups` |
