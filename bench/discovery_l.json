@@ -1,0 +1,17 @@
+{
+ "corpora": "M (sealed, read once) and L (development: every design may be looked at)",
+ "protocol": "docs/evaluation-protocol.md",
+ "registered": "2026-12-26, committed before any repository below was looked at",
+ "why": "On corpus J, Eagle and EasyEDA sheets were read worst: 67.0% and 27.6% of pins on its schematics, the EasyEDA figure from 4 designs. Both need new designs to develop on, and a panel large enough to test them.",
+ "searches": "None new. The repositories the searches of bench/discovery_j.json returned for Eagle and EasyEDA and that GitHub's limits kept from being looked at: 930 and 719, forks and owners of any corpus still to be taken out.",
+ "order": "as in bench/discovery_j.json: repositories in order of their first result, the four size ranges taken in turn; all are looked at",
+ "rules": [
+  "Exclusions, circuits, commits and licences as in bench/discovery_h.json, the manifests of A to K, P, W and X included; forks are left out.",
+  "Pairing by the rule used for corpora J and K, with no look at any PDF.",
+  "At most two circuits of one owner. An owner is a group.",
+  "verify-corpus decides which pairs are kept, before any reading.",
+  "An owner's designs go to M where the first byte of sha256('corpus-m:' + owner) is below 102, else to L.",
+  "M is sealed: until a candidate is frozen, no design of it is opened, read, named or listed with its own figures. Its PDFs are then looked at by eye, before the reading, to list those that are no schematics.",
+  "M holds Eagle and EasyEDA only, so a reading of it says nothing of the other tools."
+ ]
+}
