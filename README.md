@@ -65,8 +65,9 @@ libraries that recover pin numbers the sheet does not print, and the desktop app
 
 ## How accurate it is
 
-On KiCad sheets it reads about 9 pins in 10. On Altium and Eagle sheets it misses enough that
-you should expect to finish the work by hand, and on EasyEDA sheets it is not good yet.
+From the drawing alone, it reads about 9 pins in 10 on KiCad sheets. On Altium and Eagle
+sheets it misses enough that you should expect to finish the work by hand, and on EasyEDA
+sheets it is not good yet.
 
 These figures come from the [latest independent test](docs/independent-evaluation-2026-12-25.md):
 54 PDFs from repositories never used to build the reader, read once each after the code was
@@ -87,6 +88,12 @@ holds every pin it should and no other.
 
 - **What goes wrong:** on the 47 schematics, 17.5% of pins are missing from the netlist and
   5.1% are on a wrong net. About 1 pin in 100 is on a wrong net with nothing to warn you.
+- **Altium is often better than the table:** a PDF exported by Altium can carry its own
+  netlist, hidden in the file, and a normal run reads it. The test ignores it on purpose. Of
+  the 70 Altium PDFs used in development 62 carry such data, and with it 96% of pins agree
+  with the board file, against 85% from the drawing alone. Those PDFs helped to build the
+  reader, and many were picked because their hidden data matched the board, so expect less
+  on yours.
 - **How sure the figures are:** the panel is small. The 95% interval of the main result runs
   from 55% to 79%. No OrCAD sheet was in it.
 - **Which version:** the code has changed since. The figures stand for `793e628` until a new
@@ -124,7 +131,7 @@ flowchart LR
 - Every net carries the evidence that made it and a confidence. Checks that fail (two
   supplies on one net, one designator on two parts, a wire ending on nothing) are reported
   as issues against the page.
-- An Altium Smart PDF may carry its own netlist; that is read directly.
+- When an Altium PDF carries its own netlist, that is read instead of the drawing.
 
 [Architecture](docs/pipeline.md) describes each stage and its modules.
 
