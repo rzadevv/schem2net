@@ -684,6 +684,25 @@ def test_signal_aliases_on_one_net_do_not_imply_a_supply_conflict():
 
 
 @pytest.mark.parametrize(
+    "ref,count,flagged",
+    [("R1", 2, True), ("D1", 2, True), ("JP1", 2, False), ("R1", 4, False)],
+)
+def test_a_part_with_both_ends_on_one_net_is_flagged(ref, count, flagged):
+    """Nobody shorts a resistor; a jumper, or two of a resistor array's pins, may be."""
+    pins = [
+        symbols.Pin(k, ((3 * k, 1), (3 * k, 0)), number=str(k + 1), how="read")
+        for k in range(count)
+    ]
+    part = symbols.Symbol([], (0, 0, 9, 2), pins, ref=ref)
+    netlister = Netlister()
+    netlister.add_page(Scene(page=1, wires=[((0, 0), (3, 0))]), [part])
+    found = netlister.result()
+    flags = [(i.detail, i.net) for i in found.issues if i.kind == "shorted_part"]
+    assert flags == ([(ref, found.nets[0].id)] if flagged else [])
+    assert (found.nets[0].confidence < 0.8) == flagged
+
+
+@pytest.mark.parametrize(
     "one_name,second,flagged",
     [
         (True, "SCL", True),

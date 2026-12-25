@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Report a net that holds both ends of a resistor, capacitor, inductor, fuse, ferrite or
+  diode: two nets were wrongly joined there.
 - Read pages with many shapes much faster. The output is the same.
 - A file's reading no longer depends on the files read before it in the same process:
   stroked letters remembered from one file could change how another's were read.

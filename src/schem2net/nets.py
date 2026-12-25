@@ -44,7 +44,7 @@ WEIGHTS = {
 }
 LONE_PIN_CONFIDENCE = 0.5
 # Consistency checks: a net that fails one is capped at this confidence.
-MERGED_POWER_CONFIDENCE = 0.4  # two names that cannot share a net: something there is misread
+MERGED_POWER_CONFIDENCE = 0.4  # names or ends that cannot share a net: something is misread
 DUPLICATE_PIN_CONFIDENCE = 0.6  # a pin number used twice in one part
 DUPLICATE_REF_CONFIDENCE = 0.6  # one designator on two parts: a copy, or a misread
 PIECE_GAP = 0.5  # mm; parts of one designator this close are pieces of one drawing
@@ -619,6 +619,22 @@ class Netlister:
                 )
                 issues.append(issue)
                 merged_issues[root] = issue
+        # A resistor or diode with both ends on one net does nothing: two nets are joined.
+        for root, pins in members.items():
+            ends = Counter(ref for ref, _ in pins)
+            shorted = [
+                r for r, n in ends.items() if n == 2 == len(components[r].pins) and _two_end(r)
+            ]
+            if shorted and root not in merged_issues:
+                caps[root] = min(caps[root], MERGED_POWER_CONFIDENCE)
+                issue = Issue(
+                    kind="shorted_part",
+                    severity="error",
+                    detail=", ".join(sorted(shorted)),
+                    pins=sorted(pins),
+                )
+                issues.append(issue)
+                merged_issues[root] = issue
         # Pins on no net should carry a no-connect flag, and flagged pins should be on none.
         for node, page, symbol, pin in self.pins:
             if pin.number is None:
@@ -830,6 +846,12 @@ def _apart(parts: list[tuple]) -> list[set[int]]:
     for i in range(len(parts)):
         found[groups.find(i)].add(i)
     return list(found.values())
+
+
+def _two_end(ref: str) -> bool:
+    """Whether the designator is of a kind of part that no one wires both ends of alike."""
+    match = REFDES.match(ref)
+    return bool(match) and match.group(1).rstrip("$") in TWO_TERMINAL_PREFIXES | {"D"}
 
 
 def _doubtful(pin, symbol) -> bool:
