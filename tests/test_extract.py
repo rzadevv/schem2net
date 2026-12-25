@@ -732,6 +732,16 @@ def test_ground_signs_met_twice_stay_signs():
     assert not fields._wired_apart(pair, b.scene, ends, index)
 
 
+def test_a_wire_drawn_along_its_stem_leaves_a_ground_sign():
+    b = SceneBuilder()
+    red = (128, 0, 0)
+    b.shape((10, 10), (10, 12.54), width=0.25, color=red)
+    for y, half in ((12.54, 1.27), (13.04, 0.76), (13.54, 0.25)):
+        b.shape((10 - half, y), (10 + half, y), width=0.25, color=red)
+    b.scene.wires = [((10, 10), (10, 4)), ((10, 10), (10, 12.54))]
+    assert [s.power for s in symbols.find(b.scene, profile.load("altium"))] == ["GND"]
+
+
 def _grid_chip(balls, name=("U7", 0, -2.0), likely=0.0):
     """The names a chip and four resistors on its left pins' tips take, where its pins carry
     these texts and `name` is written at its place."""
@@ -784,6 +794,95 @@ def test_designators_over_another_parts_pins_name_their_own():
         )
     fields._assign_refs(parts, fields._Texts(texts), None, KICAD, set(), set())
     assert [p.ref for p in parts] == ["J1", "R1", "R2", "R3", "R4"]
+
+
+def _numbers_read(rules, pins, body, words):
+    """The numbers a part's pins take from texts with these boxes."""
+    scene = Scene(page=1)
+    scene.pin_numbers = [
+        Text(k, w, box, 1.27, 0.0, (0, 0, 0), seq=k) for k, (w, box) in enumerate(words)
+    ]
+    part = symbols.Symbol([], body, [symbols.Pin(k, p) for k, p in enumerate(pins)], body, "X1")
+    fields._number_pins([part], scene, profile.load(rules), set())
+    return [p.number for p in part.pins]
+
+
+def test_numbers_outside_the_body_are_read_whatever_is_drawn_beside_it():
+    """A mark on open pins widens the drawing of a header with pins on one side; two pins
+    read the wrong way round start outside the body. Neither makes its numbers names."""
+    rows = [2.54 * k for k in range(6)]
+    numbers = ["12", "5", "31", "8", "20", "3"]  # in no order they could be counted in
+    words = [(w, (2, y - 1.8, 3, y - 0.3)) for w, y in zip(numbers, rows, strict=True)]
+    pins = [((0, y), (4, y)) for y in rows]
+    assert _numbers_read("altium", pins, (-8, -1, 7, 14), words) == numbers
+    left = [((-10, y), (-14, y)) for y in rows]
+    turned = [((8, 20), (12, 20)), ((8, 23), (12, 23))]
+    read = _numbers_read("altium", [*pins, *left, *turned], (-14, -1, 12, 24), words)
+    assert read[:6] == numbers
+
+
+@pytest.mark.parametrize("rules,word", [("eagle", "P$AD10"), ("easyeda", "J2-10")])
+def test_a_long_number_reaches_past_a_short_pins_tip(rules, word):
+    pins = [((0, y), (2.54, y)) for y in (0, 2.54, 5.08)]
+    words = [(word, (0.1, 0.7, 6.4, 2.3)), ("7", (0.1, 3.3, 1, 4.8))]
+    assert _numbers_read(rules, pins, (-8, -1, 0, 7), words) == [None, word, "7"]
+
+
+@pytest.mark.parametrize("rules", ["eagle", "easyeda"])
+def test_a_label_at_a_pins_tip_is_not_its_number(rules):
+    """A net label starts where the pin ends, and so does the number of a pin end to end
+    with it. Both stay out of a part that shows no numbers."""
+    pins = [((0, y), (2.54, y)) for y in (0, 2.54, 5.08, 7.62)]
+    words = [(f"D{k + 2}", (2.54, y - 1.8, 4.2, y - 0.3)) for k, (_, (_, y)) in enumerate(pins)]
+    assert _numbers_read(rules, pins, (-8, -1, 0, 9), words) == [None] * 4
+
+
+def test_a_round_sockets_numbers_stay_inside_it():
+    """The pins of a DIN socket reach in to contacts at different depths, whose numbers lie
+    beside the leads of others; a scrap of a pin over its tip moves no edge."""
+    ends = [(12.6, 2.5, 12.6, 0), (20.3, 10, 22.8, 10), (5, 10, 2.5, 10), (8.8, 12.7, -0.1, 12.7)]
+    ends += [(13.3, 15.2, 22.8, 15.2), (16.5, 12.7, 25.3, 12.7), (17.7, 0, 20.3, 0)]
+    pins = [((a, b), (c, d)) for a, b, c, d in ends]
+    words = [
+        ("1", (16.2, 9.1, 16.9, 10.9)),
+        ("2", (10.7, 14.1, 11.9, 16)),
+        ("3", (8.2, 9.1, 9.3, 10.9)),
+    ]
+    words += [("4", (13.8, 11.6, 15.1, 13.4)), ("5", (10.1, 11.8, 11.3, 13.6))]
+    read = _numbers_read("eagle", pins, (5, 0, 20.3, 17.7), words)
+    assert read == [None, "1", "3", "5", "2", "4", None]
+    pins = [((0, 0), (0, 3)), ((0, 2.5), (0, 3)), ((0, -8), (0, -11)), ((-5, -5), (-8, -5))]
+    words = [("1", (0.3, 0.6, 1.7, 1.9))]
+    assert "1" in _numbers_read("kicad", pins, (-5, -8, 3, 0), words)
+
+
+def test_a_label_along_the_wire_is_no_long_number():
+    pins = [((0, y), (2.54, y)) for y in (0, 2.54, 5.08)]
+    label = [("I2C_SCK", (-2, 3.3, 8.6, 4.8))]
+    assert _numbers_read("easyeda", pins, (-8, -1, 0, 7), label) == [None] * 3
+
+
+def test_a_half_read_row_goes_on_with_the_numbers_beside_it():
+    """Right-aligned numbers past the tips of stubs: 10 and 11 end where 9 does, but their
+    middles lie out of reach. A pin that shows none does not take the next one's."""
+
+    def read(*shown):
+        pins = [((0.56, 2.54 * k), (0, 2.54 * k)) for k in range(7)]
+        words = [
+            (w, (0.06 - 0.97 * len(w), 2.54 * k - 1.8, 0.06, 2.54 * k - 0.3))
+            for k, w in enumerate(shown)
+            if w
+        ]
+        return _numbers_read("eagle", pins, (0.56, -2, 9, 17), words)
+
+    assert read("7", "8", "9", "10", "11", "12", None) == ["7", "8", "9", "10", "11", "12", None]
+    assert read("7", "8", "9", None, "10", "11", "12") == ["7", "8", "9", None, None, None, None]
+
+
+def test_a_label_over_a_stub_is_not_its_number():
+    pins = [((0, y), (0.5, y)) for y in (0, 2.54, 5.08, 7.62)]
+    words = [(f"D{k + 2}", (0.25, y - 1.8, 1.9, y - 0.3)) for k, (_, (_, y)) in enumerate(pins)]
+    assert _numbers_read("easyeda", pins, (-8, -1, 0, 9), words) == [None] * 4
 
 
 def test_fusions_colours_are_eagles():

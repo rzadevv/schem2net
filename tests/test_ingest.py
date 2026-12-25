@@ -51,6 +51,22 @@ def test_an_eagle_boards_printed_path_tells_it_from_a_schematic():
 
     assert printed("f=2.50 D:\\eagle\\Radio v15.brd") and printed("/home/me/radio.brdR1")
     assert not printed("/home/me/radio.sch") and not printed("see radio.brd")
+    # A slash in another text of the page makes no path of a note.
+    page = page_with(0, 0)
+    for k, word in enumerate(("1/4W", "R1", "Board file: amp.brd")):
+        page.texts.append(Text(k, word, (0, 9 * k, 9, 9 * k + 1), 1.0, 0.0, (0, 0, 0)))
+    assert not ingest.is_board_print(page)
+    # Letter by letter, their boxes end where their ink does.
+    for angle in (0.0, 90.0):
+        page = page_with(0, 0)
+        for k, letter in enumerate("/pcb/my_amp 2.brd"):
+            head, foot = (9.4, 9.6) if letter == "_" else (7, 9.6 if letter == "p" else 9)
+            box = (2 * k, head, 2 * k + 1.6, foot)
+            if angle:  # reading up the page
+                box = (head, 90 - box[2], foot, 90 - box[0])
+            if letter != " ":
+                page.texts.append(Text(k, letter, box, 2.0, angle, (0, 0, 0)))
+        assert ingest.is_board_print(page)
 
 
 def test_region():

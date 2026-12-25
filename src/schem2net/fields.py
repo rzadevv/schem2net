@@ -46,6 +46,7 @@ POWER_MAX_SIZE = 8.0  # mm
 POWER_GROUND_MAX_SIZE = 12.0  # mm; allows wider shrinking-bar / chassis ground signs
 PIN_NUMBER_GAP = 2.0  # mm between a pin and its number
 PIN_NUMBER_CLOSE = 0.6  # mm; where it can be no other pin's
+MIN_COVER = 1.0  # mm of a pin a number past its tip covers; on a stub a label covers half
 MAX_OVERHANG = 1.0  # mm by which a pin number's middle may lie past the pin's end
 MAX_VALUE_WORDS = 4  # a longer text beside a part is a note, not its value
 OTHER_SIDE_COST = 0.5  # mm added for a pin number on its unusual side
@@ -682,7 +683,10 @@ def _wired_apart(symbol: Symbol, scene: Scene, wired: list[Point], index: GridIn
         ):
             joined.union(i, j)
     landed: dict[int, Point] = {}  # by connected drawing, the first place a wire ends on it
-    for k in sorted(index.within(grown(symbol.bbox, CORNER_GAP))):
+    box = grown(symbol.bbox, CORNER_GAP)
+    for k in sorted(index.within(box)):
+        if in_bbox(wired[k ^ 1], box):
+            continue  # a wire drawn over the sign itself, as along its stem
         for i, seg in segs:
             if geometry.distance_to_segment(wired[k], seg) <= CORNER_GAP:
                 first = landed.setdefault(joined.find(i), wired[k])
@@ -1682,10 +1686,12 @@ def _row_fit(row: list[Pin]) -> tuple[str, int, int, int] | None:
 def _fill_row(row: list[Pin], symbol: Symbol, numbers: list[Text], used: set[int]) -> None:
     """Number the pins of a row whose numbers mostly follow a progression: a pin read with
     none takes its place in it, and one read otherwise takes it where an unused text of
-    that number lies beside it."""
+    that number lies beside it. Where fewer follow it, only a pin with none beside such a
+    text does."""
     fit = _row_fit(row)
-    if fit is None or fit[3] < MIN_ROW or fit[3] < ROW_FIT * len(row):
+    if fit is None or fit[3] < MIN_ROW:
         return
+    mostly = fit[3] >= ROW_FIT * len(row)
     prefix, a, step, _ = fit
     taken = {p.number for p in symbol.pins if p.number}
     for k, pin in enumerate(row):
@@ -1693,16 +1699,21 @@ def _fill_row(row: list[Pin], symbol: Symbol, numbers: list[Text], used: set[int
         want = f"{prefix}{num}"
         if pin.number == want or num < 1 or want in taken:
             continue
-        if pin.number is None:
+        if pin.number is None and mostly:
             pin.number, pin.how = want, "row"
             taken.add(want)
+            continue
+        if pin.number and not mostly:
             continue
         beside = [
             t
             for t, text in enumerate(numbers)
             if t not in used
             and text.text == want
-            and geometry.distance_to_segment(geometry.center(text.bbox), pin.line) <= PIN_NUMBER_GAP
+            and geometry.distance_to_segment(c := geometry.center(text.bbox), pin.line)
+            <= PIN_NUMBER_GAP
+            # Beside this pin, not the next: a pin may show no number.
+            and min(row, key=lambda p, c=c: geometry.distance_to_segment(c, p.line)) is pin
         ]
         if beside:
             taken.discard(pin.number)
@@ -1904,7 +1915,8 @@ def _number_gap(
     With `above`, numbers usually sit above horizontal pins and left of vertical
     ones; mirrored symbols put them on the other side, at a small extra cost. With
     `overhang_ok`, a number on a short pin may overhang its tip a little; by how much
-    its middle does counts against it.
+    its middle does counts against it. A long one that covers half the pin always may, but
+    a label at the tip does not cover it, and one along the wire runs past both its ends.
     """
     (ax, ay), (bx, by) = line
     if geometry.is_horizontal(line):
@@ -1915,7 +1927,9 @@ def _number_gap(
         near, far = at - box[2], box[0] - at
     along = (start + end) / 2
     overhang = max(lo - 0.5 - along, along - hi - 0.5, 0.0)
-    limit = MAX_OVERHANG if overhang_ok else 0.0
+    covers = min(end, hi) - max(start, lo) >= max((hi - lo) / 2, MIN_COVER)
+    past_both = start < lo - 0.5 and end > hi + 0.5
+    limit = MAX_OVERHANG if overhang_ok or (covers and not past_both) else 0.0
     # Its ink may fall short of the box, so a box just clear of the tip still reaches it.
     bearing = SIDE_BEARING * (box[3] - box[1] if geometry.is_horizontal(line) else box[2] - box[0])
     if overhang > limit or (overhang and (end < lo - bearing or start > hi + bearing)):
@@ -2006,13 +2020,33 @@ def _inside_body(symbol: Symbol, text: Text) -> bool:
     """Inside the edge the pins start from, which markers drawn outside it do not move."""
     if len(symbol.pins) <= 2 or not symbol.body:
         return False
-    x0, y0, x1, y1 = geometry.bbox_of(p.line[0] for p in symbol.pins)
-    if x1 - x0 < 1:
-        x0, x1 = symbol.body[0], symbol.body[2]
-    if y1 - y0 < 1:
-        y0, y1 = symbol.body[1], symbol.body[3]
-    cx, cy = geometry.center(text.bbox)
-    return x0 + 0.3 <= cx <= x1 - 0.3 and y0 + 0.3 <= cy <= y1 - 0.3
+    c = geometry.center(text.bbox)
+    return all(lo + 0.3 <= c[k] <= hi - 0.3 for k, (lo, hi) in enumerate(_body_edges(symbol)))
+
+
+def _body_edges(symbol: Symbol) -> list[tuple[float, float]]:
+    """Where a part's body begins and ends, across and down: pins that point right start
+    at its right edge, most of them, as one read the wrong way round starts outside it. Of
+    lines that end at one tip the longest is the pin. A side with no pins is taken from
+    the drawing, markers beside it and all."""
+    edges = []
+    for k in (0, 1):
+        level = [p for p in symbol.pins if geometry.is_horizontal(p.line) == (k == 0)]
+        if not level:
+            starts = [p.line[0][k] for p in symbol.pins]
+            wide = max(starts) - min(starts) >= 1
+            edges.append((min(starts), max(starts)) if wide else symbol.body[k::2])
+            continue
+        by_length = sorted(level, key=lambda p: geometry.distance(*p.line))
+        level = list({(round(p.at[0], 1), round(p.at[1], 1)): p for p in by_length}.values())
+        ends = []
+        for way, side in ((-1, k), (1, k + 2)):
+            starts = Counter(
+                round(p.line[0][k], 1) for p in level if way * (p.at[k] - p.line[0][k]) > 0
+            )
+            ends.append(max(starts, key=lambda v: (starts[v], way * v), default=symbol.body[side]))
+        edges.append(tuple(ends))
+    return edges
 
 
 def _is_value(text: str) -> bool:

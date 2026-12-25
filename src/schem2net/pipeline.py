@@ -470,7 +470,8 @@ def _read_page(
     kind = ingest.page_kind(result.page, text_as_strokes=bool(region or rules.text_font))
     if kind == "board" and ingest.has_wires(result.page, rules):
         kind = "vector"  # a dense schematic, with few texts for its drawing
-    if ingest.is_board_print(result.page):
+    # Another tool's schematic may show the path of its board; one of unknown origin may not.
+    if (printed or rules.name == "eagle") and ingest.is_board_print(result.page):
         kind = "board"
     if kind == "raster" and ocr and pdf_file is not None:
         recovered = ocr_reader.read_page_text(pdf_file, result.page)

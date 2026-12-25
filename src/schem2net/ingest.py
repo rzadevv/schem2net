@@ -1,5 +1,6 @@
 """Stage 1: identify the generator and the kind of each page."""
 
+import itertools
 import re
 from collections import Counter
 from dataclasses import replace
@@ -35,6 +36,8 @@ PageKind = Literal["vector", "raster", "empty", "board", "table"]
 BOARD_TEXT_RATIO = 0.1
 BOARD_PATH = re.compile(r"[\\/][^\\/\n]+\.brd(?![a-z])")  # as C:\boards\radio.brd
 TABLE_TEXT_RATIO = 5.0
+LETTER_GAP = 3.0  # mm between letters set one by one, with a space between them
+LETTER_LAP = 0.8  # mm two of them may overlap by, or one, as _, lie clear of the next one's foot
 
 
 def signed_by(doc: Document) -> str | None:
@@ -178,9 +181,19 @@ def has_wires(page: Page, rules) -> bool:
 
 
 def is_board_print(page: Page) -> bool:
-    """Whether the page shows the path of an Eagle board, which Eagle prints below it. The
-    path may be set letter by letter; a note that names a board's file gives no path."""
-    return bool(BOARD_PATH.search("".join(t.text for t in page.texts)))
+    """Whether the page shows the path of an Eagle board, which Eagle prints below it. It
+    may be set letter by letter; a note that names a board's file is no path, nor with a
+    slash in a text elsewhere on the page."""
+    words = "".join(t.text for t in page.texts[:1])
+    for a, b in itertools.pairwise(page.texts):
+        across, up = (
+            max(a.bbox[k], b.bbox[k]) - min(a.bbox[k + 2], b.bbox[k + 2]) for k in (0, 1)
+        )  # the gaps between them
+        if round(b.angle) % 180 == 90:
+            across, up = up, across
+        follows = -LETTER_LAP <= across <= LETTER_GAP and up <= LETTER_LAP
+        words += b.text if follows else "\n" + b.text
+    return bool(BOARD_PATH.search(words))
 
 
 def page_kind(page: Page, text_as_strokes: bool = False) -> PageKind:
