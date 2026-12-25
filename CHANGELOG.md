@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Read pages with many shapes much faster. The output is the same.
 - Read an Altium sheet printed to fit the paper at its drawn size, found from its wire
   grid, and take a pin number that lies just past the tip of a short pin.
 - Report a net that carries two names in an Eagle drawing, where a net has only one: a

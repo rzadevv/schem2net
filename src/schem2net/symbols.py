@@ -49,6 +49,7 @@ ENTER_DEPTH = 2.54  # mm a pin crossing into a box ends inside its edge
 DRAWN_TOGETHER_GAP = 5.0  # mm between a body and pins drawn with it
 DRAWN_TOGETHER_SEQ = 3  # drawing steps between a body and pins drawn with it
 DASH_VARIATION = 1.15  # maximum length/gap ratio in a regular dashed body edge
+LONG_LINE = 32  # points; a polyline longer than this gets an index of its segments
 BETWEEN_MAX = 60  # shapes drawn between two of a piece's own, when looking for its other pieces
 
 # A group the rules made stays whole where a learned model links its shapes this surely.
@@ -1183,11 +1184,26 @@ def _group(
     stubs: set[int] = set()
     for shape in scene.shapes:  # groups come out in the order of their first shape
         uf.find(shape.id)
+    # Asked about for every pair of near shapes, so worked out once.
+    flag = [flags_apart and _flag(s) for s in scene.shapes]
+    lines: dict[int, tuple[list[Segment], GridIndex]] = {}
+
+    def lands_on(v: Point, j: int, tol: float) -> bool:
+        points = scene.shapes[j].points
+        if len(points) <= LONG_LINE:
+            return any(geometry.distance_to_segment(v, s) <= tol for s in geometry.segments(points))
+        if j not in lines:
+            segs = list(geometry.segments(points))
+            lines[j] = segs, GridIndex(boxes=map(geometry.bbox_of, segs))
+        segs, near = lines[j]
+        return any(geometry.distance_to_segment(v, segs[k]) <= tol for k in near.near(v, tol))
+
     for shape in scene.shapes:
         pin = pins.get(shape.id)
+        joined = {shape.id}  # found in the shape's group: nothing more to ask of them
         for v in [pin.line[0]] if pin else shape.points:
             for j in index.near(v, 1.0):
-                if j == shape.id or (pin and pins.get(j) is pin):
+                if j in joined or (pin and pins.get(j) is pin):
                     continue
                 other = scene.shapes[j]
                 tol = (shape.width + other.width) / 2 + TOUCH
@@ -1204,19 +1220,20 @@ def _group(
                         # The tip of a diode's triangle lies on the lead that crosses it.
                         uf.union(shape.id, j)
                     continue
+                x0, y0, x1, y1 = other.bbox
+                if not (x0 - tol <= v[0] <= x1 + tol and y0 - tol <= v[1] <= y1 + tol):
+                    continue  # too far from all of it to touch
+                if uf.find(shape.id) == uf.find(j):
+                    joined.add(j)
+                    continue
                 if not pin and apart is not None and not _drawn_together(shape, other, apart):
                     continue
-                if flags_apart and _flag(shape) and _flag(other):
+                if flag[shape.id] and flag[j]:
                     continue  # port flags stacked edge to edge name nets of their own
-                if not geometry.in_bbox(v, grown(other.bbox, tol)) or uf.find(shape.id) == uf.find(
-                    j
-                ):
-                    continue  # joined already, or too far from all of it to touch
                 # A pin may also end inside a filled pad it leaves.
-                if any(
-                    geometry.distance_to_segment(v, s) <= tol
-                    for s in geometry.segments(other.points)
-                ) or (pin and _pad(other) and geometry.in_polygon(v, other.points)):
+                if lands_on(v, j, tol) or (
+                    pin and _pad(other) and geometry.in_polygon(v, other.points)
+                ):
                     uf.union(shape.id, j)
         if pin or len(shape.points) != 2:
             continue
