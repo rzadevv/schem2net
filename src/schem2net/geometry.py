@@ -65,6 +65,28 @@ def segments(points: list[Point]) -> Iterator[Segment]:
     yield from pairwise(points)
 
 
+class Polylines:
+    """The segments of several polylines, found by place. A long one, a board outline or a
+    curve drawn in many pieces, gets an index of them, so a point is not tried on all."""
+
+    LONG = 32  # points
+
+    def __init__(self, lines: list[list[Point]]):
+        self.lines = lines
+        self._indexed: dict[int, tuple[list[Segment], GridIndex]] = {}
+
+    def near(self, k: int, p: Point, radius: float) -> Iterable[Segment]:
+        """The segments of line k, among them every one within `radius` of p."""
+        points = self.lines[k]
+        if len(points) <= self.LONG:
+            return segments(points)
+        if k not in self._indexed:
+            segs = list(segments(points))
+            self._indexed[k] = segs, GridIndex(boxes=map(bbox_of, segs))
+        segs, index = self._indexed[k]
+        return (segs[i] for i in index.near(p, radius))
+
+
 def bbox_of(points: Iterable[Point]) -> BBox:
     xs, ys = zip(*points, strict=True)
     return min(xs), min(ys), max(xs), max(ys)

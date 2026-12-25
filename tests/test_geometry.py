@@ -84,3 +84,15 @@ def test_union_bboxes_folds_boxes_and_rejects_empty():
     assert geometry.union_bboxes(b for b in [(0, 0, 1, 2), (2, 1, 3, 4)]) == (0, 0, 3, 4)
     with pytest.raises(TypeError):
         geometry.union_bboxes([])
+
+
+@pytest.mark.parametrize("points", [5, 200])
+def test_polylines_offer_every_segment_near_a_point(points):
+    """A short line offers all its segments, a long one those found by place."""
+    line = [(i * 1.7, (i % 3) * 4.0) for i in range(points)]
+    lines = geometry.Polylines([line])
+    for x in range(0, 8 * points, 3):
+        for y in (-1.0, 0.0, 3.0, 8.5):
+            p = (x / 4, y)
+            wanted = {s for s in geometry.segments(line) if geometry.distance_to_segment(p, s) <= 1}
+            assert wanted <= set(lines.near(0, p, 1.0))

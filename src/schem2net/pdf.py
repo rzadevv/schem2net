@@ -223,13 +223,16 @@ def _clipped_out(obj) -> bool:
         nsegs = raw.FPDFClipPath_CountPathSegments(clip, p)
         if nsegs < 2:
             continue
-        xs, ys = [], []
+        x0 = y0 = math.inf
+        x1 = y1 = -math.inf
         for s in range(nsegs):
             seg = raw.FPDFClipPath_GetPathSegment(clip, p, s)
             raw.FPDFPathSegment_GetPoint(seg, ctypes.byref(x), ctypes.byref(y))
-            xs.append(x.value)
-            ys.append(y.value)
-        if ox1 < min(xs) - eps or ox0 > max(xs) + eps or oy1 < min(ys) - eps or oy0 > max(ys) + eps:
+            x0, x1 = min(x0, x.value), max(x1, x.value)
+            y0, y1 = min(y0, y.value), max(y1, y.value)
+            if ox1 >= x0 - eps and ox0 <= x1 + eps and oy1 >= y0 - eps and oy0 <= y1 + eps:
+                break  # reaches into the clip's bounds; more points only widen them
+        else:
             return True
     return False
 

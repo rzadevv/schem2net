@@ -85,6 +85,7 @@ def contacts(paths: list[Path]) -> list[tuple[list[int], list[int]]]:
     ends = [(p.subpaths[0][0], p.subpaths[0][-1]) for p in paths]
     index = geometry.GridIndex(cell=2.0, boxes=(p.bbox for p in paths))
     boxes = [grown(geometry.bbox_of(p.subpaths[0]), TOUCH) for p in paths]
+    lines = geometry.Polylines([p.subpaths[0] for p in paths])
     out = []
     for k in range(len(paths)):
         per_end = []
@@ -96,8 +97,7 @@ def contacts(paths: list[Path]) -> list[tuple[list[int], list[int]]]:
                 if any(geometry.distance(e, f) < TOUCH for f in ends[j]):
                     meet.append(j)
                 elif any(
-                    geometry.distance_to_segment(e, s) < TOUCH
-                    for s in geometry.segments(paths[j].subpaths[0])
+                    geometry.distance_to_segment(e, s) < TOUCH for s in lines.near(j, e, TOUCH)
                 ):
                     land.append(j)
             per_end.append((meet, land))

@@ -49,7 +49,6 @@ ENTER_DEPTH = 2.54  # mm a pin crossing into a box ends inside its edge
 DRAWN_TOGETHER_GAP = 5.0  # mm between a body and pins drawn with it
 DRAWN_TOGETHER_SEQ = 3  # drawing steps between a body and pins drawn with it
 DASH_VARIATION = 1.15  # maximum length/gap ratio in a regular dashed body edge
-LONG_LINE = 32  # points; a polyline longer than this gets an index of its segments
 BETWEEN_MAX = 60  # shapes drawn between two of a piece's own, when looking for its other pieces
 
 # A group the rules made stays whole where a learned model links its shapes this surely.
@@ -1186,18 +1185,7 @@ def _group(
         uf.find(shape.id)
     # Asked about for every pair of near shapes, so worked out once.
     flag = [flags_apart and _flag(s) for s in scene.shapes]
-    lines: dict[int, tuple[list[Segment], GridIndex]] = {}
-
-    def lands_on(v: Point, j: int, tol: float) -> bool:
-        points = scene.shapes[j].points
-        if len(points) <= LONG_LINE:
-            return any(geometry.distance_to_segment(v, s) <= tol for s in geometry.segments(points))
-        if j not in lines:
-            segs = list(geometry.segments(points))
-            lines[j] = segs, GridIndex(boxes=map(geometry.bbox_of, segs))
-        segs, near = lines[j]
-        return any(geometry.distance_to_segment(v, segs[k]) <= tol for k in near.near(v, tol))
-
+    lines = geometry.Polylines([s.points for s in scene.shapes])
     for shape in scene.shapes:
         pin = pins.get(shape.id)
         joined = {shape.id}  # found in the shape's group: nothing more to ask of them
@@ -1231,9 +1219,9 @@ def _group(
                 if flag[shape.id] and flag[j]:
                     continue  # port flags stacked edge to edge name nets of their own
                 # A pin may also end inside a filled pad it leaves.
-                if lands_on(v, j, tol) or (
-                    pin and _pad(other) and geometry.in_polygon(v, other.points)
-                ):
+                if any(
+                    geometry.distance_to_segment(v, s) <= tol for s in lines.near(j, v, tol)
+                ) or (pin and _pad(other) and geometry.in_polygon(v, other.points)):
                     uf.union(shape.id, j)
         if pin or len(shape.points) != 2:
             continue
