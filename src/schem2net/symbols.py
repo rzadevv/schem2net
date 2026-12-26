@@ -1591,14 +1591,14 @@ def _join_drawn_together(symbols: list[Symbol], scene: Scene, profile: Profile) 
             # Lines taken for pins of a piece that end within the whole drawing, on no
             # wire, are drawing: an arrow's stem, the lead of a body diode.
             own = {pin.shape for pin in symbol.pins}
-            body = geometry.union_bboxes(
-                scene.shapes[i].bbox for i in symbol.shapes if i not in own
-            )
-            symbol.pins = [
-                pin
-                for pin in symbol.pins
-                if not _inside(pin.at, body) or _on_wire(pin.at, scene.wires, wires)
-            ]
+            drawing = [scene.shapes[i].bbox for i in symbol.shapes if i not in own]
+            if drawing:
+                body = geometry.union_bboxes(drawing)
+                symbol.pins = [
+                    pin
+                    for pin in symbol.pins
+                    if not _inside(pin.at, body) or _on_wire(pin.at, scene.wires, wires)
+                ]
         out.append(symbol)
     return out
 

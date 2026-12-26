@@ -47,6 +47,7 @@ from schem2net.scene import Scene, Shape, name_key, values_run
 if TYPE_CHECKING:
     from schem2net.symbols import Pin, Runs, Symbol
 
+WORDED_GATE = re.compile(r"^([A-Z]+\d+)([._]\w*[A-Z]{2}.*)$")  # U9_MCU_PWR, U2.PWR
 REF_SEARCH = 10.0  # mm around a symbol body
 PLUS_SIZE = (0.3, 2.0)  # mm; the strokes of a + in a symbol
 POLARISED = re.compile(r"^(C|BT|BAT)\d")  # of these pin 1 is the positive
@@ -1475,6 +1476,25 @@ def whole_names(
             usual = match and match.group(1).rstrip("$") in COMMON_PREFIXES
             if match and (not usual or (s.unit.startswith(".") and not dotted_units)):
                 s.ref, s.unit = s.ref + s.unit, None
+    if pad_gates:
+        _join_worded_gates([s for symbols in pages for s in symbols if s.ref])
+
+
+def _join_worded_gates(symbols: list[Symbol]) -> None:
+    """Gates called by words after their part's name, as Eagle prints them: U9_MCU_PWR and
+    U9_MCU_IO, where nothing is U9, and U2.PWR beside a U2."""
+    names = {s.ref for s in symbols}
+    gates: dict[str, set[str]] = {}
+    for name in names:
+        if (match := WORDED_GATE.match(name)) and is_common_ref(match[1]):
+            gates.setdefault(match[1], set()).add(match[2])
+    for s in symbols:
+        match = WORDED_GATE.match(s.ref)
+        if not match or match[1] not in gates:
+            continue
+        beside = match[1] in names
+        if match[2][0] == "." if beside else len(gates[match[1]]) > 1:
+            s.ref, s.unit = match.groups()
 
 
 def _number_pins(symbols: list[Symbol], scene: Scene, profile: Profile, taken: set[int]) -> None:

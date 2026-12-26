@@ -4588,3 +4588,57 @@ def test_kicad_draws_pins_in_the_order_of_their_numbers():
     ]
     other = symbols.Symbol([], (60, 0, 70, 9), shown, ref="U1")
     assert numbered(11, other)[:4] == ["1", "10", "11", "2"]
+
+
+def test_gates_called_by_words_are_their_parts():
+    def named(*refs):
+        parts = [symbols.Symbol([], (0, 0, 1, 1), [], ref=r) for r in refs]
+        fields.whole_names([parts], pad_gates=True)
+        return [s.ref for s in parts]
+
+    assert named("U9_MCU_PWR", "U9_MCU_PA-PC") == ["U9", "U9"]
+    assert named("U2.PWR", "U2") == ["U2", "U2"]
+    assert named("R1_USB", "R1_EPD", "R1") == ["R1_USB", "R1_EPD", "R1"]  # parts of their own
+    assert named("U9_MCU_PWR") == ["U9_MCU_PWR"]
+
+
+def test_a_cross_reference_box_is_a_label_without_a_wire():
+    """Eagle draws the box of a label set straight on a pin; its point tells it from a part."""
+    from schem2net.scene import _is_arrow
+
+    arrow = [(10, 1), (8.7, 0), (0, 0), (0, 2), (8.7, 2), (10, 1)]
+    assert _is_arrow(arrow)
+    assert not _is_arrow([(0, 0), (10, 0), (10, 2), (0, 2), (0, 0)])
+    assert not _is_arrow([(5 * x, 5 * y) for x, y in arrow])  # as high as a part
+
+
+def test_a_drawing_joined_from_pins_alone_does_not_fail(monkeypatch):
+    lines = [((0, 0), (2, 0)), ((2, 0), (4, 0))]
+    scene = Scene(
+        page=1,
+        shapes=[Shape(k, list(s), 0.2, geometry.bbox_of(s), k, None) for k, s in enumerate(lines)],
+    )
+    parts = [
+        symbols.Symbol([k], geometry.bbox_of(s), [symbols.Pin(k, s)]) for k, s in enumerate(lines)
+    ]
+    monkeypatch.setattr(symbols, "_woven", lambda *_: [tuple(parts)])
+    joined = symbols._join_drawn_together(parts, scene, profile.load("eagle"))
+    assert [len(s.pins) for s in joined] == [2]
+
+
+def test_short_strokes_do_not_blur_the_scale():
+    """On a page printed in black, strokes of letters may be taken for wires."""
+    from schem2net import grid
+
+    green, step = min(profile.load("eagle").colors["wire"]), 2.54 * 0.42
+    wires = [
+        ((step * a, step * b), (step * (a + 9), step * b))
+        for a in range(3, 12)
+        for b in range(4, 30, 3)
+    ]
+    strokes = [
+        ((50 + 0.37 * k, 60 + 0.53 * k), (50.4 + 0.37 * k, 60 + 0.53 * k)) for k in range(300)
+    ]
+    paths = [Path(k, [list(s)], 0.15, green, None, seq=k) for k, s in enumerate(wires + strokes)]
+    found = grid.scale(Page(1, 279.0, 216.0, paths=paths), profile.load("eagle"), exported=False)
+    assert found == pytest.approx(0.42, abs=0.005)

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Read Eagle's gates called by words, such as U9_MCU_PWR, as units of their part, and its
+  cross-reference boxes set straight on a pin as labels.
+- Find the scale of a black print whose letters are drawn as strokes; no longer lose a page
+  with a drawing made of pins alone.
 - Number the hidden pins of KiCad parts, and the ends of resistors, capacitors and
   inductors elsewhere, by the order they are drawn in.
 - Read Altium drawings in colours of the designer's own with all their texts in one ink.

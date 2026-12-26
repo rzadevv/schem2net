@@ -368,7 +368,12 @@ def build(page: Page, profile: Profile) -> Scene:
     wire_index = GridIndex(boxes=(geometry.bbox_of(wire) for wire in scene.wires))
     if profile.labels_in_outlines:
         # Labels share the field colour; they are the ones in an outline on a wire.
-        on_wires = [o for o in outlines_any if _meets_wire(o, scene.wires, wire_index)]
+        on_wires = [
+            o
+            for o in outlines_any
+            if _meets_wire(o, scene.wires, wire_index)
+            or (profile.labels_show_sheet and _is_arrow(o))
+        ]
         boxed = list(_outlined(scene.fields, on_wires))
         for text, outline in boxed:
             scene.labels.append(
@@ -1287,6 +1292,19 @@ def _meets_wire(outline: list[Point], wires: list[Segment], index: GridIndex) ->
         ):
             return True
     return False
+
+
+def _is_arrow(outline: list[Point]) -> bool:
+    """A box with one of its short sides drawn out to a point, as cross-references have:
+    five corners, of which the point is halfway up the box."""
+    corners = outline[:-1] if outline[0] == outline[-1] else outline
+    x0, y0, x1, y1 = geometry.bbox_of(corners)
+    low, along = sorted((x1 - x0, y1 - y0))
+    if len(corners) != 5 or low > LABEL_OUTLINE_MAX_HEIGHT or along <= low:
+        return False
+    middle = ((x0 + x1) / 2, (y0 + y1) / 2)
+    axis = 1 if along == x1 - x0 else 0
+    return sum(abs(c[axis] - middle[axis]) < 0.05 for c in corners) == 1
 
 
 def _outlined(texts: list[Text], outlines: list[list[Point]]):
