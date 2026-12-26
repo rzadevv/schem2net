@@ -58,6 +58,9 @@ class Page:
     images: int = 0
     too_large: bool = False  # left unread: more drawing objects than a schematic page has
     read_error: str | None = None  # ingestion failed; later stages must not read a partial page
+    to_mm: tuple[float, ...] | None = None  # the matrix from the file's points; unread: None
+    # The designator and box of each symbol, where the file's bookmarks give them.
+    marks: list[tuple[str, BBox]] = field(default_factory=list)
 
 
 @dataclass(slots=True)

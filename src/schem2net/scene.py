@@ -105,6 +105,7 @@ class Scene:
     sheets: list[Sheet] = field(default_factory=list)
     no_connects: list[Point] = field(default_factory=list)  # centres of no-connect crosses
     nameless: list[list[Point]] = field(default_factory=list)  # pin tips of each unnamed part
+    marks: list[tuple[str, BBox]] = field(default_factory=list)  # as the page's
 
 
 def name_key(text: str) -> str:
@@ -180,7 +181,7 @@ def _two_apart(text: Text, profile: Profile) -> list[Text]:
 
 def build(page: Page, profile: Profile) -> Scene:
     page = replace(page, paths=_hatching_filled(page.paths))
-    scene = Scene(page=page.number)
+    scene = Scene(page=page.number, marks=page.marks)
     outlines: dict[str, list[list[Point]]] = {"global": [], "hier": []}
     pin_outlines: list[list[Point]] = []
 

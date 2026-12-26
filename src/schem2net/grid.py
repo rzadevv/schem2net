@@ -104,7 +104,12 @@ def rescale(page: Page, factor: float) -> Page:
         for t in page.texts
     ]
     return replace(
-        page, width=page.width * factor, height=page.height * factor, paths=paths, texts=texts
+        page,
+        width=page.width * factor,
+        height=page.height * factor,
+        paths=paths,
+        texts=texts,
+        marks=[(name, box(b)) for name, b in page.marks],
     )
 
 

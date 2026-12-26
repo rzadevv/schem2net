@@ -375,7 +375,7 @@ def bench(
     bench_dir: BenchDir = Path("bench"),
     json_out: Annotated[Path | None, typer.Option("--json", help="Write metrics as JSON.")] = None,
     drawing_only: Annotated[
-        bool, typer.Option(help="Ignore netlists carried in the PDF, such as Altium bookmarks.")
+        bool, typer.Option(help="Ignore netlists and part lists carried in the PDF's bookmarks.")
     ] = False,
     workers: Annotated[int, typer.Option(help="designs read at once")] = 2,
     library_dir: LibraryOption = None,

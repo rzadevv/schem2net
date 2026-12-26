@@ -11,13 +11,22 @@ import heapq
 import itertools
 import math
 import re
-from collections import Counter
+from collections import Counter, defaultdict
 from collections.abc import Callable
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from schem2net import designators, geometry
-from schem2net.geometry import GridIndex, Segment, UnionFind, dot, grown, in_bbox, longest_side
+from schem2net.geometry import (
+    GridIndex,
+    Segment,
+    UnionFind,
+    contains,
+    dot,
+    grown,
+    in_bbox,
+    longest_side,
+)
 from schem2net.primitives import BBox, Point, Text
 from schem2net.profile import Profile
 from schem2net.refdes import (
@@ -39,6 +48,7 @@ if TYPE_CHECKING:
 
 REF_SEARCH = 10.0  # mm around a symbol body
 POWER_NAME_GAP = 2.5  # mm between a power symbol and its name
+PRINT_SCALES = (1.0, 0.5, 2.0, math.sqrt(0.5), math.sqrt(2.0))  # A-series steps
 FLAG_CLEAR = 0.5  # mm by which a flag's own name is plainly nearer than any other
 ORDER_VOTES = 3  # flags that must show which side of its mark a name is drawn
 ORDER_SHARE = 0.8  # of them, the share that must agree
@@ -72,6 +82,7 @@ FUNCTION_ODDS = -4  # order of magnitude of the model's odds; less likely words 
 LAYER_NEIGHBOURS = 6  # texts drawn either side of a name, among which other names are
 UNPAIRED_COST = 3 * REF_SEARCH + 1
 PIECE_GAP = 1.27  # mm between pieces of one drawn symbol; parts sit a grid step apart
+MARK_SLACK = 0.5  # mm a symbol may pass its bookmark's box, which is in whole points
 CORNER_GAP = 0.1  # mm between lines that meet in a drawing
 MIN_GROUND_BASE = 0.5  # mm; a ground triangle's base is a grid step or so wide
 ROW_HEAD_REACH = 2.0  # pitches past a row's end pin within which its first number sits
@@ -174,6 +185,8 @@ def annotate(symbols: list[Symbol], scene: Scene, profile: Profile, runs: Runs |
     named_by = _assign_refs(
         symbols, texts, runs, profile, values, _among_values(scene, profile), likely, ordered
     )
+    if scene.marks and (marks := _fit_marks(scene.marks, scene.fields)):
+        _refs_from_marks(symbols, marks, texts, named_by)
     _number_pins(symbols, scene, profile, {id(texts.texts[i]) for i in texts.used})
     _assign_values(symbols, texts, runs, profile.pin_name_gap, profile, named_by, values)
     if profile.pin_roles:
@@ -996,6 +1009,103 @@ def _assign_refs(
         unnamed = [p for k, p in enumerate(parts) if k not in taken]
         _name_by_function(unnamed, texts, profile, among_values, likely or {})
     return {id(parts[si]): ti for ti, si in used.items()}
+
+
+def _fit_marks(marks: list[tuple[str, BBox]], texts: list[Text]) -> list[tuple[str, BBox]]:
+    """The list's boxes at the scale the page is read at, found from where it prints their
+    names: KiCad may give them at the size drawn though the page is printed smaller. Empty
+    where most names are printed outside their boxes, as then the list is not of this print.
+    A sheet that prints none of them leaves nothing to find a scale by, or to doubt."""
+    printed = defaultdict(list)
+    for text in texts:
+        printed[text.text].append(geometry.center(text.bbox))
+    ends, known = [], 0  # of the scales at which a name falls in its box
+    for name, (x0, y0, x1, y1) in marks:
+        if len(printed.get(name, ())) == 1 and x1 > 0 and y1 > 0:
+            (x, y), known = printed[name][0], known + 1
+            low = max(x / x1, y / y1)
+            high = min(x / x0 if x0 > 0 else math.inf, y / y0 if y0 > 0 else math.inf)
+            if low <= high:
+                ends += [(low, -1), (high, 1)]  # -1 first: ends that meet overlap
+    if not known:
+        return marks
+    ends.sort()
+    depths = list(itertools.accumulate(-end for _, end in ends))
+    most = max(depths, default=0)
+    if most * 2 <= known:
+        return []
+    at = depths.index(most)
+    low, high = ends[at][0], ends[at + 1][0]
+    # The usual scales of a print first: the middle of the range is only near the true one.
+    scale = next((s for s in PRINT_SCALES if low <= s <= high), (low + high) / 2)
+    return [(name, tuple(v * scale for v in box)) for name, box in marks]
+
+
+def _refs_from_marks(
+    symbols: list[Symbol],
+    marks: list[tuple[str, BBox]],
+    texts: _Texts,
+    named_by: dict[int, int],
+) -> None:
+    """Put right the designators read by those of the file's own list of symbols, `marks`:
+    each has the box of its symbol and texts, so a part is the one whose box it fills most.
+    A part in no box keeps a name the list has for no other part: it lists every symbol, so
+    a name it lacks, such as +3V3, was misread."""
+    parts = [s for s in symbols if s.pins and not s.power]
+    index = GridIndex(cell=5.0, boxes=(box for _, box in marks))
+
+    def area(box: BBox) -> float:
+        return (box[2] - box[0] + 1) * (box[3] - box[1] + 1)  # of flat ones too
+
+    around = [
+        [m for m in index.within(s.bbox) if contains(grown(marks[m][1], MARK_SLACK), s.bbox)]
+        for s in parts
+    ]
+    if sum(map(bool, around)) * 2 < len(parts):
+        return  # most parts lie in no box: not the list of this drawing
+    # A name read and listed alike comes first: a neighbour's box may fit as closely.
+    fits = [
+        (
+            (marks[m][0] not in (part.ref, f"{part.ref}{part.unit}"))
+            + 1
+            - area(part.bbox) / area(grown(marks[m][1], MARK_SLACK)),
+            k,
+            m,
+        )
+        for k, (part, ms) in enumerate(zip(parts, around, strict=True))
+        for m in ms
+    ]
+    own = dict(geometry.best_pairs(fits, UNPAIRED_COST))
+    taken = set(own.values())
+    left = {name for m, (name, _) in enumerate(marks) if m not in taken}
+    renamed, let_go = [], []
+    for k, part in enumerate(parts):
+        if k not in own and around[k]:  # a piece of a part, apart from the rest of it
+            own[k] = min(around[k], key=lambda m: (area(marks[m][1]), m))
+        shown = f"{part.ref}{part.unit}"
+        name = marks[own[k]][0] if k in own else part.ref if left & {part.ref, shown} else None
+        # KiCad 7.0.0 to 7.0.2 list a unit as it is shown, U1A. "R?" is what every part not
+        # numbered yet is listed as. Either way, what was read stands.
+        if name in (part.ref, shown) or (name and "?" in name):
+            continue
+        if (old := named_by.pop(id(part), None)) is not None:
+            texts.used.discard(old)
+            let_go.append(old)
+        part.ref, part.unit = name, None
+        if name:
+            renamed.append(part)
+    # Once all have let go of theirs: of two that swap names, each held the other's text.
+    for part in renamed:
+        for _, ti in texts.near(part.body or part.bbox, REF_SEARCH):
+            match, text = split_ref(texts.texts[ti].text), texts.texts[ti].text
+            if text == part.ref or (match and "".join(match.group(1, 2)) == part.ref):
+                part.unit = match.group(3) if match and text != part.ref else None
+                texts.used.add(ti)
+                named_by[id(part)] = ti
+                break
+    # A text let go of that names a listed part is still no value.
+    names = {name for name, _ in marks}
+    texts.used.update(i for i in let_go if texts.texts[i].text in names)
 
 
 def _name_by_function(

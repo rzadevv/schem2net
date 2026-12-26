@@ -81,7 +81,7 @@ def _read_numbered(
 
 def _read_page(page: pdfium.PdfPage, number: int) -> Page:
     transform, width, height = _page_transform(page)
-    out = Page(number=number, width=width, height=height)
+    out = Page(number=number, width=width, height=height, to_mm=transform)
     count = raw.FPDFPage_CountObjects(page.raw)
     if count > MAX_OBJECTS:
         return Page(number=number, width=width, height=height, too_large=True)
@@ -161,7 +161,7 @@ class _TooLarge(Exception):
     pass
 
 
-def _rect_bbox(matrix: Matrix, left: float, bottom: float, right: float, top: float) -> BBox:
+def rect_bbox(matrix: Matrix, left: float, bottom: float, right: float, top: float) -> BBox:
     corners = [_apply(matrix, x, y) for x in (left, right) for y in (bottom, top)]
     xs, ys = zip(*corners, strict=True)
     return min(xs), min(ys), max(xs), max(ys)
@@ -178,7 +178,7 @@ def _chars(textpage, transform: Matrix) -> dict[int, list[tuple[str, BBox]]]:
         left, right, bottom, top = (v.value for v in sides)
         char = chr(raw.FPDFText_GetUnicode(textpage, i))
         key = ctypes.cast(obj, ctypes.c_void_p).value
-        found.setdefault(key, []).append((char, _rect_bbox(transform, left, bottom, right, top)))
+        found.setdefault(key, []).append((char, rect_bbox(transform, left, bottom, right, top)))
     return found
 
 
@@ -423,7 +423,7 @@ def _object_matrix(obj) -> Matrix:
 def _bounds(obj, matrix: Matrix) -> BBox:
     left, bottom, right, top = (ctypes.c_float() for _ in range(4))
     raw.FPDFPageObj_GetBounds(obj, *(ctypes.byref(v) for v in (left, bottom, right, top)))
-    return _rect_bbox(matrix, left.value, bottom.value, right.value, top.value)
+    return rect_bbox(matrix, left.value, bottom.value, right.value, top.value)
 
 
 def _color(getter, obj) -> Color | None:

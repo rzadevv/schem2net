@@ -87,7 +87,7 @@ KICAD_INK = {
 }
 
 
-def resistor_page(ink, label="VIN"):
+def resistor_page(ink, label="VIN", refs=("R1", "R2", "R3")):
     """Three resistors in a row at KiCad's sizes, each role in its ink: the top ends wired
     together under the label VIN, the first two bottom ends too, the third left open."""
     b = PdfBuilder(400, 300)
@@ -106,7 +106,8 @@ def resistor_page(ink, label="VIN"):
         line((x, 35.48), (x, 38.02), role="symbol")
         text("1", x - 1.2, 29.6, "pin_number")
         text("2", x - 1.2, 37.3, "pin_number")
-        text(f"R{i + 1}", x + 2, 32.48, "field")
+        if refs[i]:
+            text(refs[i], x + 2, 32.48, "field")
         text(("1k", "2k2", "4k7")[i], x + 2, 34.48, "field")
     line((30.48, 27.94), (71.12, 27.94), role="wire")
     line((30.48, 38.02), (50.8, 38.02), role="wire")

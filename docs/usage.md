@@ -90,9 +90,10 @@ design.save("board.ir.json")
 print([(part.ref, part.value) for part in design.components])
 ```
 
-By default, `extract` uses what an Altium Smart PDF carries: its netlist, or else the
-hidden labels that name its pins. `embedded=False` forces geometry-based reconstruction, as
-the drawing-only benchmark does.
+By default, `extract` uses what the file carries beside the drawing: an Altium Smart
+PDF's netlist, or else the hidden labels that name its pins, and the list of symbols in
+a KiCad PDF's bookmarks, which names the parts. `embedded=False` forces geometry-based
+reconstruction, as the drawing-only benchmark does.
 `pipeline.run` additionally returns per-page scenes for rendering. The HTML renderer
 supports custom net identifiers with spaces or punctuation and keeps the existing
 colours for extracted `n1`, `n2` identifiers.

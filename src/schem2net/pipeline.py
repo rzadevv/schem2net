@@ -285,6 +285,9 @@ def _run(
         )
     )
     carried = bookmarks.read(file, design.source) if embedded else None
+    if embedded and generator == "kicad":
+        for i, marks in bookmarks.marks(file, [p.to_mm for p in doc.pages]).items():
+            doc.pages[i].marks = marks
     if carried:
         design = carried
     elif generator in PROFILES:
