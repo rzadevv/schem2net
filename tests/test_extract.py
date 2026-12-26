@@ -2468,13 +2468,13 @@ def test_an_orcad_page(name_at):
     }
 
 
-def test_a_part_drawn_in_a_colour_of_its_own_with_inverted_pins():
-    """A designer may colour a part's outline: pins on its edge tell it is one. A circle on
-    an inverted pin is drawn with the pin, after the part's texts."""
+def test_a_part_not_fitted_and_one_with_inverted_pins():
+    """Capture greys a part not fitted, its outline alone or all of it. A circle on an
+    inverted pin is drawn with the pin, after the part's texts."""
     orcad = profile.load("orcad")
     blue, red, navy, grey = (0, 0, 255), (255, 0, 0), (0, 0, 128), (128, 128, 128)
 
-    def part(colour, bubbles, pins=2):
+    def part(colour, bubbles, pins=2, inks=(red, navy)):
         paths, texts = [], []
 
         def line(colour, *points):
@@ -2487,18 +2487,19 @@ def test_a_part_drawn_in_a_colour_of_its_own_with_inverted_pins():
             texts.append(Text(len(texts), content, box, 1.5, 0.0, colour, seq))
 
         line(colour, (20, 10), (30, 10), (30, 30), (20, 30), (20, 10))
-        text("P2", navy, 20, 7.5)
-        text("HDR", navy, 20, 31)
+        text("P2", inks[1], 20, 7.5)
+        text("HDR", inks[1], 20, 31)
         for k in range(pins):
             y = 15.0 + 5 * k
             if bubbles:
-                line(red, (30, y), (30.75, y - 0.75), (31.5, y), (30.75, y + 0.75), (30, y))
-            line(red, (31.5 if bubbles else 30, y), (37.62, y))
+                line(inks[0], (30, y), (30.75, y - 0.75), (31.5, y), (30.75, y + 0.75), (30, y))
+            line(inks[0], (31.5 if bubbles else 30, y), (37.62, y))
             text(str(k + 1), (0, 0, 0), 33, y - 2)
         scene = build_scene(Page(1, 100, 100, paths=paths, texts=texts), orcad)
         return [(s.ref, [p.number for p in s.pins]) for s in symbols.find(scene, orcad) if s.ref]
 
     assert part(blue, False) == part(grey, False) == [("P2", ["1", "2"])]
+    assert part(grey, False, inks=(grey, grey)) == [("P2", ["1", "2"])]
     assert part(blue, True) == [("P2", ["1", "2"])]
 
 
@@ -2508,13 +2509,13 @@ def test_a_resistor_not_fitted_between_a_wire_and_a_ground_sign():
     orcad = profile.load("orcad")
     blue, red, navy, grey = (0, 0, 255), (255, 0, 0), (0, 0, 128), (128, 128, 128)
 
-    def pins(colour):
+    def pins(colour, lead=red):
         paths = [
             [red, (8, 27.62), (12, 27.62), (10, 30), (8, 27.62)],
             [(128, 0, 64), (10, 5), (10, 10)],
             [colour, (10, 12.54), (11, 14), (9, 17), (11, 20), (9, 23), (10, 25.08)],
-            [red, (10, 10), (10, 12.54)],
-            [red, (10, 25.08), (10, 27.62)],
+            [lead, (10, 10), (10, 12.54)],
+            [lead, (10, 25.08), (10, 27.62)],
         ]
         seqs = [0, 1, 2, 5, 6]  # the designator and the value come after the body
         paths = [
@@ -2528,7 +2529,8 @@ def test_a_resistor_not_fitted_between_a_wire_and_a_ground_sign():
         scene = build_scene(Page(1, 100, 100, paths=paths, texts=texts), orcad)
         return [p.at for s in symbols.find(scene, orcad) if s.ref == "R1" for p in s.pins]
 
-    assert sorted(pins(blue)) == sorted(pins(grey)) == [(10, 10), (10, 27.62)]
+    for drawn in (pins(blue), pins(grey), pins(grey, lead=grey)):
+        assert sorted(drawn) == [(10, 10), (10, 27.62)]
 
 
 def test_the_fill_under_a_no_connect_cross_is_not_drawn():

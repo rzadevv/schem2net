@@ -2,11 +2,12 @@
 # its pages are printed to PDF, through PostScript, Foxit or Microsoft's printer.
 
 [colors]
+# Grey is a part not fitted, all of it but the numbers of its pins.
 wire = [[128, 0, 64], [255, 0, 255]]  # wires, and the junction dots on them
-symbol = [[0, 0, 255], [255, 0, 0]]  # part bodies; power, ground and off-page symbols are red
-pin = [[255, 0, 0]]
-field = [[0, 0, 128], [0, 0, 0]]  # designators and values; power names and other properties in black
-designator = [[0, 0, 128]]  # designators and values are navy
+symbol = [[0, 0, 255], [255, 0, 0], [128, 128, 128]]  # part bodies; power, ground and off-page symbols are red
+pin = [[255, 0, 0], [128, 128, 128]]
+field = [[0, 0, 128], [0, 0, 0], [128, 128, 128]]  # designators and values; power names and other properties in black
+designator = [[0, 0, 128], [128, 128, 128]]  # designators and values are navy
 pin_number = [[0, 0, 0], [0, 64, 128]]  # numbers black, names blue-grey
 local_label = [[255, 0, 0]]  # net aliases and off-page connector names
 note = [[128, 0, 0]]  # title block and free text

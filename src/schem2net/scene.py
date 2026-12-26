@@ -18,7 +18,6 @@ from schem2net.primitives import BBox, Color, Page, Path, Point, Text
 from schem2net.profile import Profile
 from schem2net.refdes import PART_VALUE, SUPPLY_LIKE, is_common_ref
 
-EDGE = 0.1  # mm between a body's edge and the end of a pin on it
 LABEL_OUTLINE_MAX_HEIGHT = 4.0  # mm, across the text direction
 LABEL_RISE = 0.6  # text heights between a label laid on a wire and the wire
 DESCENT = 0.32  # text heights a tail or an underscore reaches below the baseline
@@ -225,9 +224,6 @@ def build(page: Page, profile: Profile) -> Scene:
         paths = [p for p in paths if p.seq not in used]
         drawn += filled
     profile = own_colours(paths, profile)
-    if bodies := _body_colours(paths, profile):
-        symbol = profile.colors.get("symbol", frozenset()) | bodies
-        profile = replace(profile, colors={**profile.colors, "symbol": symbol})
     thick = _thick_lines(paths, profile) if profile.thick_wires_are_buses else set()
     wire_like, dot_like = set(), set()
     if profile.wires_drawn_together:
@@ -972,43 +968,6 @@ def _loops(lines: list[tuple[Point, Point]]) -> list[list[Point]]:
             points.append(q if key(p) == key(points[-1]) else p)
         loops.append(points)
     return loops
-
-
-def _body_colours(paths: list[Path], profile: Profile) -> set[Color]:
-    """Colours no role has that a designer gave parts, as grey to those not fitted: that of
-    an outline two pins or more start from, or of a zigzag from one pin's end to another's."""
-    known = set().union(*profile.colors.values())
-    drawn = [
-        p
-        for p in paths
-        if p.stroke and p.stroke not in known and [len(s) > 2 for s in p.subpaths] == [True]
-    ]
-    index = GridIndex(boxes=(p.bbox for p in drawn))
-    edges: Counter = Counter()
-    ends: dict[int, set[int]] = {}
-    for path in paths if drawn else ():
-        if not profile.is_("pin", path.stroke) or [len(s) for s in path.subpaths] != [2]:
-            continue
-        line = path.subpaths[0]
-        for near, far in (line, line[::-1]):
-            for k in index.within(geometry.grown((*near, *near), EDGE)):
-                points = drawn[k].subpaths[0]
-                if not _closed(points):
-                    for end in (0, -1):
-                        if geometry.distance(points[end], near) < EDGE:
-                            ends.setdefault(k, set()).add(end)
-                    continue
-                x0, y0, x1, y1 = drawn[k].bbox
-                beyond = (far[0] < x0, far[0] > x1, far[1] < y0, far[1] > y1)
-                gaps = (abs(near[0] - x0), abs(near[0] - x1), abs(near[1] - y0), abs(near[1] - y1))
-                edges[k] += any(b and gap < EDGE for b, gap in zip(beyond, gaps, strict=True))
-    zigzags = {
-        k
-        for k, met in ends.items()
-        if len(met) == 2
-        and not all(map(geometry.is_axis_aligned, geometry.segments(drawn[k].subpaths[0])))
-    }
-    return {drawn[k].stroke for k in zigzags | {k for k, count in edges.items() if count > 1}}
 
 
 def _closed(points: list[Point]) -> bool:

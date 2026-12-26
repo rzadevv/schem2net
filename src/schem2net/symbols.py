@@ -700,9 +700,11 @@ def _find_pins(
     # Reference designators (and external power names where fields follow symbols)
     # end one symbol's drawing and start the next.
     breaks = sorted(t.seq for t in scene.fields if _is_break(t))
-    # Ends are told by what is not in the pins' colour first: a sign set on a pin's tip may be.
-    pin_colours = profile.colors.get("pin", frozenset())
-    pin_only = pin_colours if profile.colors.get("symbol", frozenset()) - pin_colours else None
+    # Ends are told first by what is not in the pins' colour, which a sign set on a pin's tip
+    # may have. The one a part has whole, texts too, is no sign's.
+    none = frozenset()
+    pin_colours = profile.colors.get("pin", none) - profile.colors.get("designator", none)
+    pin_only = pin_colours if profile.colors.get("symbol", none) - pin_colours else None
 
     lines = [
         s
@@ -1106,24 +1108,30 @@ def _inner_end(
         return body_a
     if body_a:
         return None
-    return _inner_by_neighbours(chain[0], tips_a, tips_b, scene, profile, breaks)
+    return _inner_by_neighbours(chain[0], tips_a, tips_b, scene, profile, breaks, skip_colors)
 
 
 def _inner_by_neighbours(
-    line: Shape, tips_a: list[int], tips_b: list[int], scene: Scene, profile: Profile, breaks
+    line: Shape,
+    tips_a: list[int],
+    tips_b: list[int],
+    scene: Scene,
+    profile: Profile,
+    breaks: list[int],
+    skip_colors: frozenset | None = None,
 ) -> bool | None:
     """When neither end sits on a body, tell which end belongs to the symbol, if possible.
 
     With pins in their own colour, the inner end meets body graphics tip to tip.
     Otherwise, with parts drawn one at a time, it meets graphics drawn with it.
     """
-    pin_colour = bool(profile.colors.get("pin"))
+    pin_colour = skip_colors or profile.colors.get("pin")
     if not pin_colour and not profile.drawn_by_part:
         return None
 
     def own(tips: list[int]) -> bool:
         if pin_colour:
-            return any(not profile.is_("pin", scene.shapes[j].color) for j in tips)
+            return any(scene.shapes[j].color not in pin_colour for j in tips)
         return any(_drawn_together(line, scene.shapes[j], breaks) for j in tips)
 
     own_a, own_b = own(tips_a), own(tips_b)
