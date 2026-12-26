@@ -4303,3 +4303,229 @@ def test_a_line_that_ends_inside_the_joined_part_is_no_pin():
     b.field("Q1", 14, 12)
     (part,) = [s for s in symbols.find(b.scene, KICAD) if s.ref == "Q1"]
     assert sorted(p.at for p in part.pins) == [(4.32, 12.09), (11.94, 7.01), (11.94, 17.17)]
+
+
+def _grey(b, text, x, y):
+    """Eagle prints names, pads and signs in one grey."""
+    b.seq += 1
+    box = (x, y, x + 0.8 * len(text), y + 1.27)
+    b.scene.fields.append(Text(b.seq, text, box, 1.27, 0.0, (128, 128, 128), b.seq))
+    b.scene.pin_numbers.append(b.scene.fields[-1])
+
+
+def _bar_sign(b, x, name):
+    red = (128, 0, 0)
+    b.shape((x, 50), (x, 52.54), width=0.15, color=red)
+    b.shape((x - 1.9, 52.54), (x + 1.9, 52.54), width=0.25, color=red)
+    b.scene.wires.append(((x, 50), (x, 40)))
+    _grey(b, name, x - 1.5, 53.2)
+
+
+def test_supplies_that_differ_by_a_number_stay_apart_and_contacts_are_no_supplies():
+    profile_ = profile.load("eagle")
+    b = SceneBuilder()
+    _bar_sign(b, 20, "VCC-1")
+    _bar_sign(b, 50, "VCC-2")
+    found = symbols.find(b.scene, profile_)
+    assert sorted((s.ref, s.power) for s in found) == [(None, "VCC-1"), (None, "VCC-2")]
+
+    b = SceneBuilder()
+    _bar_sign(b, 20, "SV5-1")
+    _bar_sign(b, 50, "SV5-2")
+    found = symbols.find(b.scene, profile_)
+    assert sorted((s.ref, s.power, s.pins[0].number) for s in found) == [
+        ("SV5", None, "1"),
+        ("SV5", None, "2"),
+    ]
+
+
+@pytest.mark.parametrize("above", [("VIN", None), ("VIN", "SDA")])
+def test_a_word_over_a_contacts_pin_is_not_its_pad(above):
+    red = (128, 0, 0)
+    b = SceneBuilder()
+    for k, (y, word) in enumerate(zip((20, 30), above, strict=True), 1):
+        b.shape((20, y), (17.46, y), width=0.15, color=red)
+        outline = ((17.46, y - 0.6), (16.2, y - 0.6), (16.2, y + 0.6), (17.46, y + 0.6))
+        b.shape(*outline, width=0.25, color=red)
+        b.scene.wires.append(((20, y), (30, y)))
+        _grey(b, f"SV5-{k}", 11.5, y - 0.6)
+        if word:
+            _grey(b, word, 18, y - 1.6)
+
+    found = symbols.find(b.scene, profile.load("eagle"))
+    assert sorted((s.ref, p.number) for s in found for p in s.pins) == [("SV5", "1"), ("SV5", "2")]
+
+
+def test_a_plus_names_the_pads_of_the_part_it_is_by_and_not_of_its_neighbour():
+    red = (128, 0, 0)
+    b = SceneBuilder()
+    for x, ref, value in ((20, "C1", "10uF"), (16.6, "R1", "10k")):
+        b.shape((x - 1, 20), (x + 1, 20), (x + 1, 25), (x - 1, 25), (x - 1, 20), color=red)
+        b.shape((x, 20), (x, 17.46), width=0.15, color=red)
+        b.shape((x, 25), (x, 27.54), width=0.15, color=red)
+        b.scene.wires += [((x, 17.46), (x, 11)), ((x, 27.54), (x, 34))]
+        _grey(b, ref, x + 3.5, 21)
+        _grey(b, value, x + 3.5, 23)
+    _grey(b, "+", 18.7, 18.6)
+
+    found = symbols.find(b.scene, profile.load("eagle"))
+    pads = {s.ref: {p.number: p.at[1] for p in s.pins} for s in found}
+    assert sorted(pads.values(), key=str) == [{"+": 17.46, "-": 27.54}, {"1": 17.46, "2": 27.54}]
+
+
+def test_a_capacitors_pin_goes_on_from_its_stub_to_a_ground_sign_set_on_it():
+    """Eagle's capacitor: plates, a stub from each and a pin on the stub. The upper pin ends
+    on a wire, the lower on the tip of a ground sign's own pin."""
+    red = (128, 0, 0)
+    b = SceneBuilder()
+    for y in (21.8, 22.8):
+        plate = ((18, y), (22, y), (22, y + 0.5), (18, y + 0.5), (18, y))
+        b.shape(*plate, width=0.04, color=red)
+    for y0, y1 in ((17.5, 20), (20, 21.8), (23.3, 25.1), (25.1, 27.6), (27.6, 30.1)):
+        b.shape((20, y0), (20, y1), width=0.17, color=red)
+    b.shape((18, 30.1), (22, 30.1), width=0.25, color=red)
+    b.scene.wires.append(((20, 10), (20, 17.5)))
+    _grey(b, "C6", 23.5, 21)
+    _grey(b, "GND", 18.8, 31)
+
+    found = symbols.find(b.scene, profile.load("eagle"))
+    pins = {s.ref or s.power: sorted(p.at[1] for p in s.pins) for s in found}
+    assert pins == {"C6": [17.5, 27.6], "GND": [27.6]}
+
+
+def test_a_known_name_over_a_wire_drawn_in_pieces_is_a_label():
+    from schem2net.scene import recover_labels
+
+    def left(names, wires):
+        texts = [
+            Text(k, n, (10, 4 - k * 20, 19, 6 - k * 20), 2.0, 0.0, None)
+            for k, n in enumerate(names)
+        ]
+        scene = Scene(
+            page=1,
+            wires=wires,
+            fields=texts,
+            labels=[Label("IPSOUT", "local", (90, 90, 99, 92), 0)],
+        )
+        recover_labels(scene, [], profile.load("eagle"))
+        return [t.text for t in scene.fields]
+
+    pieces = [((8.0, 6.2), (11.5, 6.2)), ((11.5, 6.2), (30.0, 6.2)), ((11.5, 6.2), (11.5, 20.0))]
+    assert left(["IPSOUT"], pieces) == []
+    assert left(["HDMI"], pieces) == ["HDMI"]  # no net's name elsewhere: a part's
+    # Past the wire's end, and well after its start.
+    assert left(["IPSOUT"], [((2.0, 6.2), (14.0, 6.2))]) == []
+    assert left(["HDMI"], [((2.0, 6.2), (14.0, 6.2))]) == ["HDMI"]
+    apart = [((8.0, 6.2), (11.0, 6.2)), ((12.0, 6.2), (30.0, 6.2))]
+    assert left(["IPSOUT"], apart) == ["IPSOUT"]
+
+
+def test_an_easyeda_label_may_have_a_dot_of_its_own_colour():
+    olive = (51, 102, 0)
+    dot = [(9.7, 5.0), (10.0, 5.3), (10.3, 5.0), (10.0, 4.7), (9.7, 5.0)]
+    page = Page(1, 100.0, 80.0)
+    page.paths = [
+        Path(0, [[(10.0, 5.0), (40.0, 5.0)]], 0.25, (0, 136, 0), None),
+        Path(1, [dot], 0.0, None, olive, curved=True, seq=1),
+    ]
+    page.texts = [Text(2, "3.3V", (10.8, 2.9, 15.0, 4.7), 1.8, 0.0, olive)]
+    assert [(n.text, n.outline) for n in build_scene(page, profile.load("easyeda")).labels] == [
+        ("3.3V", [(10.0, 5.0)])
+    ]
+    page.texts[0].color = (131, 131, 131)
+    assert not build_scene(page, profile.load("easyeda")).labels
+
+
+def test_the_name_of_an_easyeda_sign_is_no_label_of_the_wire_below_it():
+    black, green = (0, 0, 0), (0, 136, 0)
+    page = Page(1, 100.0, 80.0)
+    page.texts = [Text(1, "+5V", (10, 3, 15, 5), 2.0, 0.0, black)]
+    wire = Path(0, [[(5.0, 5.4), (40.0, 5.4)]], 0.25, green, None)
+    page.paths = [wire, Path(2, [[(15.4, 2.0), (15.4, 5.0)]], 0.25, black, None, seq=2)]
+    page.texts[0].seq = 1
+    easyeda = profile.load("easyeda")
+    assert not build_scene(page, easyeda).labels
+    page.paths[1].stroke = green  # a wire: the text is not a sign's
+    assert [label.text for label in build_scene(page, easyeda).labels] == ["+5V"]
+
+
+def test_a_stem_between_two_wires_joins_them_in_easyeda():
+    """A ground sign's pin and its stem, which a printed page may give the wires' colour."""
+    green, red = (0, 136, 0), (153, 0, 0)
+    wire, stem = ((5.0, 5.0), (20.0, 5.0)), ((20.0, 8.8), (20.0, 6.3))
+    pin, bar = ((20.0, 6.3), (20.0, 5.0)), ((18.0, 8.8), (22.0, 8.8))
+    box = ((18.5, 5.6), (21.5, 5.6))
+
+    def joined(*lines):
+        page = Page(1, 100.0, 80.0)
+        page.paths = [
+            Path(k, [list(line)], 0.25, green if line in (wire, stem) else red, None, seq=k)
+            for k, line in enumerate(lines)
+        ]
+        return pin in build_scene(page, profile.load("easyeda")).wires
+
+    assert joined(wire, pin, stem, bar)
+    assert not joined(wire, pin, bar)  # nothing at its other end: a pin
+    assert not joined(wire, pin, stem)  # two wires a part of one line may lie between
+    assert not joined(wire, pin, stem, bar, box)  # drawn through a part, as a fuse's line
+
+
+def test_an_upright_supply_name_by_its_sign_is_no_label_of_the_wire_beside_it():
+    def labels(name, sign):
+        page = Page(1, 100.0, 80.0)
+        page.paths = [Path(0, [[(18.0, 5.0), (18.0, 40.0)]], 0.15, (0, 128, 0), None)]
+        if sign:
+            line = [(23.5, 12.0), (23.5, 18.0)] if sign is True else sign
+            page.paths.append(Path(1, [line], 0.25, (128, 0, 0), None, seq=1))
+        page.texts = [Text(2, name, (19.0, 12.0, 22.0, 24.0), 3.0, 90.0, (80, 80, 80), seq=2)]
+        return [label.text for label in build_scene(page, profile.load("eagle")).labels]
+
+    assert labels("+3V3", sign=True) == []
+    assert labels("+3V3", sign=False) == ["+3V3"]
+    assert labels("SPI2_CLK", sign=True) == ["SPI2_CLK"]
+    # A resistor's body is no sign.
+    body = [(23.5, 12.0), (25.5, 12.0), (25.5, 18.0), (23.5, 18.0), (23.5, 12.0)]
+    assert labels("+3V3", sign=body) == ["+3V3"]
+
+
+def test_the_pin_by_a_drawn_plus_is_pin_one():
+    def stroke(k, a, b):
+        return Shape(k, [a, b], 0.15, geometry.bbox_of([a, b]), k, (132, 0, 0))
+
+    leads = [((11.3, 9.0), (9.5, 9.0)), ((12.7, 9.0), (14.5, 9.0))]
+    plus = [((13.5, 7.5), (13.5, 8.0)), ((13.25, 7.75), (13.75, 7.75))]
+
+    def numbers(lines, ref="C57", own=None):
+        shapes = [stroke(k, *line) for k, line in enumerate(lines)]
+        pins = [symbols.Pin(k, leads[k]) for k in range(2)]
+        part = symbols.Symbol(list(range(own or len(lines))), (9.5, 7.5, 14.5, 10.5), pins, ref=ref)
+        fields._number_pins([part], Scene(page=1, shapes=shapes), KICAD, set())
+        return [pin.number for pin in pins]
+
+    assert numbers(leads + plus) == ["2", "1"]
+    assert numbers(leads + plus, ref="M1") == ["1", "2"]  # a meter's + is its pin 2
+    assert numbers(leads + plus, own=2) == ["1", "2"]  # a neighbour's
+    assert numbers(leads + plus[:1]) == ["1", "2"]  # a lone stroke is no plus: from the left
+
+
+def test_a_second_name_past_the_end_of_a_named_wire_is_no_label():
+    from schem2net.scene import recover_labels
+
+    wire = ((2.0, 6.2), (14.0, 6.2))
+    scene = Scene(page=1, wires=[wire], fields=[Text(0, "SCL", (12, 4, 17, 6), 2.0, 0.0, None)])
+    scene.labels = [
+        Label("I2C1_SCL", "local", (2, 4, 11, 6), 0, wire=wire),
+        Label("SCL", "local", (90, 90, 95, 92), 0),
+    ]
+    recover_labels(scene, [], profile.load("eagle"))
+    assert [t.text for t in scene.fields] == ["SCL"]
+
+
+def test_a_word_drawn_letter_by_letter_has_no_space_after_a_narrow_one():
+    def joined(gap):
+        letters = [Text(0, "1", (10.0, 5, 10.6, 7), 2.5, 0.0, None, seq=0)]
+        letters.append(Text(1, "6", (10.6 + gap, 5, 12.4, 7), 2.5, 0.0, None, seq=1))
+        return [t.text for t in _join_runs(letters)]
+
+    assert joined(0.64) == ["16"]
+    assert joined(1.0) == ["1 6"]

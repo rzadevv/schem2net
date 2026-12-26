@@ -14,7 +14,7 @@ from schem2net.geometry import GridIndex, Segment, UnionFind
 from schem2net.ir import UNNUMBERED, Component, Evidence, Issue, Net
 from schem2net.ir import Pin as PinOut
 from schem2net.primitives import Point
-from schem2net.refdes import REFDES, TWO_TERMINAL_PREFIXES, is_common_ref, split_ref
+from schem2net.refdes import REFDES, SUPPLY_LIKE, TWO_TERMINAL_PREFIXES, is_common_ref, split_ref
 from schem2net.scene import Label, Scene, name_key
 from schem2net.symbols import Pin, Symbol
 
@@ -84,6 +84,50 @@ class Result(NamedTuple):
     wire_nets: dict[tuple[int, int], str]  # (page, wire index) -> net id, for drawing
 
 
+PORT_POINTS = 6  # of a port's outline, an arrow with five corners, back to its first
+
+
+def keep_blocks_apart(
+    pages: list[tuple[str | None, Scene, list[Symbol]]], case_blind: bool
+) -> None:
+    """Write the block after a name that two blocks use and the root's pages do not, as
+    OrCAD's netlists do: a port or an alias is its own block's, and blocks meet on the
+    root's pages. A power symbol is the whole design's. `pages` come with their block,
+    None in the root."""
+
+    def key(name: str) -> str:
+        return name_key(name).upper() if case_blind else name_key(name)
+
+    def is_port(symbol: Symbol, scene: Scene) -> bool:  # an arrow; signs are strokes, triangles
+        drawn = [scene.shapes[i] for i in symbol.shapes]
+        return any(s.closed and len(s.points) >= PORT_POINTS for s in drawn)
+
+    used: dict[str, set[str | None]] = defaultdict(set)
+    for block, scene, symbols in pages:
+        for symbol in symbols:
+            if symbol.power:
+                used[key(symbol.power)].add(block if is_port(symbol, scene) else None)
+        for label in scene.labels:
+            used[key(label.text)].add(block)
+        if block is None:  # the ports of the blocks it holds are only names there
+            for text in [*scene.fields, *scene.pin_names, *scene.pin_numbers]:
+                used[key(text.text)].add(None)
+            for pin in (pin for symbol in symbols for pin in symbol.pins if pin.name):
+                used[key(pin.name)].add(None)
+    apart = {
+        name
+        for name, where in used.items()
+        if len(where) > 1 and None not in where and not SUPPLY_LIKE.search(name)
+    }
+    for block, scene, symbols in pages:
+        for symbol in symbols:
+            if symbol.power and key(symbol.power) in apart:
+                symbol.power += f"_{block}"
+        for label in scene.labels:
+            if key(label.text) in apart:
+                label.text += f"_{block}"
+
+
 class Netlister:
     def __init__(
         self,
@@ -93,12 +137,14 @@ class Netlister:
         not_nets: frozenset = frozenset(),
         one_name: bool = False,
         ports_apart: bool = False,
+        diode_ends_vary: bool = False,
     ):
         # Net labels with one name are one net on every page, unless sheets are nested.
         self.labels_span_pages = labels_span_pages
         self.case_blind = case_blind
         self.one_name = one_name  # a net has one name in this tool's drawings
         self.ports_apart = ports_apart  # a port joins ports of its name, not labels or power
+        self.diode_ends_vary = diode_ends_vary  # its libraries call either end of a diode 1
         self.designators = designators  # the designators' own colours, where they have one
         # Names of symbols drawn like power symbols that join nothing by name, as PWR_FLAG:
         # a wire ending on one ends on something, but no net takes its name.
@@ -533,7 +579,7 @@ class Netlister:
         marks: Counter = Counter()  # pins kept unnumbered so far, by part
         for node, page, symbol, pin in self.pins:
             if _doubtful(pin, symbol):
-                guessed[symbol.ref, page].append((symbol, pin))
+                guessed[symbol.ref, page].append((symbol, pin, node))
             comp = components.setdefault(
                 symbol.ref,
                 Component(ref=symbol.ref, value=symbol.value, page=page, bbox=symbol.bbox),
@@ -570,13 +616,19 @@ class Netlister:
         # Numbers the drawing does not show, guessed where libraries disagree.
         for (ref, page), drawn in guessed.items():
             symbol = drawn[0][0]
+            pins = [(ref, pin.number) for _, pin, _ in drawn]
+            # What a diode's end alone connects to is as uncertain as which end it is.
+            for _, pin, node in drawn:
+                met = members[find(node)] - {(ref, pin.number)}
+                if self.diode_ends_vary and pin.how == "polarity" and len(met) == 1:
+                    pins += met
             issues.append(
                 Issue(
                     kind="pin_number_guessed",
                     page=page,
                     detail=ref,
                     at=geometry.center(symbol.bbox),
-                    pins=[(ref, pin.number) for _, pin in drawn],
+                    pins=list(dict.fromkeys(pins)),
                 )
             )
 
@@ -800,7 +852,7 @@ def _under_label(
             best = (gap, node)
     if best:
         return best[1]
-    tips = []
+    tips = {}  # by where they are: pins stacked on one spot are one tip
     for k in near:
         seg, node = pin_lines[k]
         if geometry.is_horizontal(seg) != vertical or _slanted(seg):
@@ -808,8 +860,8 @@ def _under_label(
         end = geometry.dot(seg[1], along)
         gap = geometry.dot(seg[1], across) - base
         if -0.2 <= gap <= LABEL_TIP_GAP and min(abs(end - lo), abs(end - hi)) <= LABEL_TIP_GAP:
-            tips.append(node)
-    return tips[0] if len(tips) == 1 else None
+            tips.setdefault((round(seg[1][0], 2), round(seg[1][1], 2)), node)
+    return next(iter(tips.values())) if len(tips) == 1 else None
 
 
 def _above(label: Label) -> float:

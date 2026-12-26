@@ -951,7 +951,18 @@ def _set_on_tips(
             if crossed:
                 continue
             body, tips = _contacts(inner, {shape.id}, scene, index)
-            drawn_on = level and not any(j in pins for j in tips)
+            # A stub from the body, taken for a pin, that a longer line of the pins' own width
+            # goes on from is the drawing's: the pin is where both end.
+            drawn_on = level and not any(
+                j in pins
+                and (
+                    not profile.pins_of_one_width
+                    or geometry.distance(inner, pins[j].at) > TOUCH
+                    or geometry.distance(*pins[j].line) >= geometry.distance(inner, outer) - TOUCH
+                    or dot(geometry.unit(*pins[j].line), geometry.unit(inner, outer)) < 0.99
+                )
+                for j in tips
+            )
             if body or (drawn_on and _goes_on(shape, inner, tips, scene, index)):
                 found[shape.id] = Pin(shape.id, (inner, outer))
                 meets[shape.id] = met if level else []
@@ -1273,7 +1284,22 @@ def _flag_on_tip(chain, a: Point, b: Point, scene: Scene, index: GridIndex) -> b
         extra_a, extra_b = _extra_contacts(a), _extra_contacts(b)
         if (extra_a > 0) != (extra_b > 0):
             return extra_a > extra_b
+        # A resistor's box is as small as a flag, which points at the tip it is set on.
+        points_a, points_b = (_flag_points_at(e, chain, scene, index) for e in (a, b))
+        if points_a != points_b:
+            return points_b
     return None
+
+
+def _flag_points_at(end: Point, chain, scene: Scene, index: GridIndex) -> bool:
+    """Whether a pin ends on a corner of an outline in a colour not its own, as a flag's is
+    and the arrowhead of a potentiometer's wiper is not."""
+    return any(
+        geometry.distance(end, p) <= TOUCH
+        for shape in (scene.shapes[j] for j in index.near(end, TOUCH))
+        if shape.closed and shape.color != chain[0].color
+        for p in shape.points
+    )
 
 
 def _body_size(

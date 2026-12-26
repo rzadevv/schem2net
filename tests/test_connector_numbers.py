@@ -173,5 +173,54 @@ def test_a_plus_by_one_pin_of_a_capacitor_marks_it():
     plus = Text(0, "+", (-1.0, 6.5, -0.2, 7.5), 1.0, 0.0, None)
     far = Text(1, "+", (30.0, 6.5, 31.0, 7.5), 1.0, 0.0, None)
 
-    assert fields._by_plus([part], [plus, far]) is bottom
-    assert fields._by_plus([part], [far]) is None
+    assert fields._by_plus([part], [plus, far], [part]) is bottom
+    assert fields._by_plus([part], [far], [part]) is None
+
+
+def test_a_reference_to_another_sheet_is_no_part_of_a_name_and_a_fraction_is():
+    from schem2net.primitives import Text
+    from schem2net.scene import Scene, drop_sheet_references
+
+    ratings = ["5V/2.1A", "12V/2.5A", "10R/1.5W"]
+    names = ["3V3/5.2B", "GND/1.4C", "TX/2", "3V3/9.2B", *ratings]
+    page = Scene(page=1, fields=[Text(0, n, (0, 0, 9, 1), 1.0, 0.0, None) for n in names])
+    drop_sheet_references(page, sheets=6)
+    # Its own sheet, a bare number and a sheet the document lacks tell nothing.
+    assert [t.text for t in page.fields] == ["3V3", *names[1:]]
+
+
+def test_a_label_on_a_tip_names_the_pins_stacked_there():
+    from schem2net import nets
+    from schem2net.geometry import GridIndex, bbox_of
+    from schem2net.scene import Label
+
+    tip = ((10.0, 5.0), (10.0, 7.5))
+    lines = [(tip, "15"), (tip, "9")]
+    label = Label("GND_1", "local", (10.0, 5.9, 18.0, 7.3), 0.0)
+    args = (GridIndex(), lines, GridIndex(boxes=[bbox_of(s) for s, _ in lines]), ("w", 1))
+    assert nets._under_label(label, [], *args) == "15"
+    apart = [(tip, "15"), (((18.0, 5.0), (18.0, 7.5)), "9")]
+    args = (GridIndex(), apart, GridIndex(boxes=[bbox_of(s) for s, _ in apart]), ("w", 1))
+    assert nets._under_label(label, [], *args) is None  # at either end: which, is unknown
+
+
+@pytest.mark.parametrize("vary", [True, False])
+def test_what_a_guessed_diode_end_alone_connects_to_is_doubted_with_it(vary):
+    from schem2net.nets import Netlister
+    from schem2net.scene import Scene
+    from schem2net.symbols import Pin, Symbol
+
+    def part(ref, x, how):
+        pins = [
+            Pin(0, ((x + 1, 0.0), (x, 0.0)), "1", how),
+            Pin(1, ((x + 4, 0.0), (x + 5, 0.0)), "2", how),
+        ]
+        return Symbol([], (x, -1, x + 5, 1), pins, ref=ref)
+
+    parts = [part("R1", 0.0, "read"), part("LED1", 10.0, "polarity")]
+    netlister = Netlister(diode_ends_vary=vary)
+    netlister.add_page(Scene(page=1, wires=[((5.0, 0.0), (10.0, 0.0))]), parts)
+
+    (issue,) = [i for i in netlister.result().issues if i.kind == "pin_number_guessed"]
+    pads = {("LED1", "1"), ("LED1", "2")}
+    assert {tuple(p) for p in issue.pins} == pads | ({("R1", "2")} if vary else set())

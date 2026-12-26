@@ -38,12 +38,13 @@ from schem2net import (
     ocr as ocr_reader,
 )
 from schem2net.ir import Design, Issue, Source, unnumbered
-from schem2net.nets import Netlister
+from schem2net.nets import Netlister, keep_blocks_apart
 from schem2net.primitives import Document, Page
 from schem2net.scene import Scene, name_key
 from schem2net.symbols import Symbol
 
 PROFILES = {"kicad", "altium", "eagle", "easyeda", "orcad"}
+HALF_SCALE = math.sqrt(0.5)  # below this, twice the scale is nearer 1:1
 BLACK, WHITE = (0, 0, 0), (255, 255, 255)
 PAGE_SECONDS = pdf.PAGE_SECONDS
 NETLIST_SECONDS = pdf.PAGE_SECONDS
@@ -288,6 +289,9 @@ def _run(
     if embedded and generator == "kicad":
         for i, marks in bookmarks.marks(file, [p.to_mm for p in doc.pages]).items():
             doc.pages[i].marks = marks
+    if embedded and generator == "orcad":
+        for i, block in bookmarks.blocks(file).items():
+            doc.pages[i].block = block
     if carried:
         design = carried
     elif generator in PROFILES:
@@ -413,6 +417,7 @@ def _extract(
         rules.not_power_nets,
         rules.one_name_per_net,
         rules.ports_apart,
+        rules.diode_ends_vary,
     )
     one = partial(
         _try_page, design.source.file, rules, printed, region, len(doc.pages), pdf_file, ocr
@@ -436,6 +441,10 @@ def _extract(
                     library.resolve(result.symbols, parts, by_name, result.scene.fields)
             every = [symbol for symbols in drawn for symbol in symbols]
             fields.names_apart(every, rules.role_pads)
+            if len(read) == len(pages):  # a name on a page left unread may join the blocks
+                keep_blocks_apart(
+                    [(r.page.block, r.scene, r.symbols) for r in read], rules.names_case_blind
+                )
             for result in read:
                 try:
                     netlister.add_page(result.scene, result.symbols)
@@ -575,21 +584,28 @@ def _read_page(
             candidates.append(mapped)
         readings = []
         for page in candidates:
-            trial = PageResult(page)
-            _read_drawing(trial, rules, printed, pages)
-            netlister = Netlister(not_nets=rules.not_power_nets)
-            netlister.add_page(trial.scene, trial.symbols)
-            found = netlister.result()
-            readings.append((_reading_score(found.nets, found.components, found.issues), trial))
+            for times in (1, 2):
+                trial = PageResult(page)
+                factor = _read_drawing(trial, rules, printed, pages, times)
+                netlister = Netlister(not_nets=rules.not_power_nets)
+                netlister.add_page(trial.scene, trial.symbols)
+                found = netlister.result()
+                score = _reading_score(found.nets, found.components, found.issues)
+                readings.append((score, trial))
+                # A grid fits at half the true scale too: try both where twice is nearer 1:1.
+                if factor >= HALF_SCALE:
+                    break
         best = max(readings, key=lambda r: r[0])[1]
         result.page, result.scene, result.symbols = best.page, best.scene, best.symbols
         return
     _read_drawing(result, rules, printed, pages)
 
 
-def _read_drawing(result: PageResult, rules: profile.Profile, printed: bool, pages: int) -> None:
+def _read_drawing(
+    result: PageResult, rules: profile.Profile, printed: bool, pages: int, times: int = 1
+) -> float:
     """The page's scene and symbols, roles taken from its colours, or from its shapes
-    where it is in black."""
+    where it is in black, at `times` the scale its grid gives. Returns that scale."""
     page_rules = rules
     if roles.colourless(result.page):  # printed in black: roles from shapes
         # Black, a label's colour in KiCad's classic theme, is here that of texts of no role.
@@ -604,7 +620,7 @@ def _read_drawing(result: PageResult, rules: profile.Profile, printed: bool, pag
         result.page = roles.name_unknown_texts(result.page, rules)
     if rules.lines_in_pieces:  # once roles are known, as the models see lines apart
         result.page = ingest.joined_lines(result.page, rules)
-    factor = grid.scale(result.page, rules, exported=not printed)
+    factor = grid.scale(result.page, rules, exported=not printed) * times
     if factor != 1.0:  # printed to fit the paper: read it at the size it was drawn
         result.page = grid.rescale(result.page, 1 / factor)
     _read(result, page_rules, pages)
@@ -614,6 +630,7 @@ def _read_drawing(result: PageResult, rules: profile.Profile, printed: bool, pag
         # A wire grid fits at half the true scale too; the pins' pitch tells which.
         result.page = grid.rescale(result.page, 1 / pitch)
         _read(result, page_rules, pages)
+    return factor
 
 
 def _name_sheets(scenes: list[Scene]) -> None:

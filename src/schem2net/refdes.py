@@ -13,6 +13,10 @@ NUMBERED_UNIT = re.compile(r"^([A-Z]{1,3})(\d+)(-\d{1,2})$")
 # Eagle writes a gate's own name after its part's: "IC1PORTA_L", "U5PWR", "BUS1-4". A
 # digit further on is that of a part number, as in L78L05.
 GATE = re.compile(r"^([A-Z]{1,5}\d+)([A-Z][A-Z_/]+|-\d{1,2})$")
+# Names only a supply has, however long: 3V3, AVDD, +BATT, VIN1. VD1 and VT1 are parts.
+SUPPLY_LIKE = re.compile(
+    r"^[+-]|[+-]$|^\d|GND|V(CC|DD|EE|SS|BAT|BUS|IN|OUT)|\dV\d*$|^V(?![A-Z]{1,2}\d+$)"
+)
 # Some exporters insert a space between prefix and number ("TP 19", "SW 1").
 SPACED_REF = re.compile(r"^([A-Z]{1,3})\s+(\d+)([A-Z])?$")
 COMMON_PREFIXES = {

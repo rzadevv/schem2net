@@ -2,6 +2,27 @@
 
 ## Unreleased
 
+- Read black Eagle prints with a model learned from more makers' drawings than SparkFun's.
+- Read a black print at twice the scale its grid gives too, where that is nearer true size.
+- Read numbers such as 10 and 16 whole where a PDF places each digit by itself.
+- Number a polarised part whose pin numbers are hidden from the + drawn by its pin 1.
+- Leave an upright supply name to its sign where another net's wire runs beside it.
+- Attach a known net name that reaches past the end of its wire.
+- Join an EasyEDA ground sign whose stem is printed in the wires' colour.
+- Read #, $, @ and square brackets in Eagle's vector font.
+- Read EasyEDA net labels given a colour of their own, by the dot in that colour.
+- Leave the name of an EasyEDA supply sign to it where another net's wire runs below it.
+- Attach a known net name to a wire that others meet beneath it.
+- Keep a net name that two hierarchical blocks of an OrCAD design use apart, where the
+  PDF's bookmarks give the design hierarchy.
+- Name in the warning about a guessed EasyEDA diode end the pin that end alone connects to.
+- Keep the net label of a pin when a part library adds the hidden pins stacked under it.
+  With libraries on, a label set straight on such a pin was left unattached.
+- Leave out Eagle's references to other sheets, as in 3V3/5.2B, from boxed net names too.
+- Keep the pin of an Eagle part, such as a capacitor, that a ground or supply sign is set
+  straight on, where the pin goes on from a stub of the part's own drawing.
+- Keep a small EasyEDA part's pin when a net flag as large as the part is set straight on
+  it, with no wire between. The pin and its connection were lost.
 - Find a KiCad part in the indexed libraries by a name its value extends, such as an order
   code, or that extends its value, where that symbol lies over the drawn one.
 - Number the ends of Eagle's three-way solder jumpers, whose pads turn about pad 2 alike in

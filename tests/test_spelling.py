@@ -85,12 +85,21 @@ HASH = [
 BOX = [[[0, 0], [0, 1]], [[0, 1], [0.6, 1]], [[0.6, 1], [0.6, 0]]]
 
 
-@pytest.mark.parametrize("strange", [HASH, BOX])
-def test_a_word_with_an_unknown_letter_is_not_read_as_a_shorter_one(strange):
-    """Nor as another: the last bar of a # is a minus sign by itself."""
-    for word in ("CS#", "#CS", "RESET#", "#RESET", "DATA#10", "D6#/A7"):
-        paths = _written(word, 10, 20, 1.6, strange=strokes.np.asarray(strange, float))[0]
+def test_a_word_with_an_unknown_letter_is_not_read_as_a_shorter_one():
+    for word in ("CS%", "%CS", "RESET%", "%RESET", "DATA%10", "D6%/A7"):
+        paths = _written(word, 10, 20, 1.6, strange=strokes.np.asarray(BOX, float))[0]
         assert _spelt(paths) == []
+
+
+def test_the_hash_of_an_active_low_name_is_read():
+    """Its bars alone are a plus and a minus: BUS_CS# and BUS_CS#_5V were one net."""
+    table = {**PLAIN, "#": strokes.np.asarray(HASH, float)}
+    for word in ("CS#", "BUS_CS#_5V", "D6#/A7"):
+        paths, x, seq = [], 10, 0
+        for char in word:
+            piece, x = _written(char, x, 20, 1.6, seq, strange=table[char])
+            paths, x, seq = paths + piece, x + 1.6 / 3, seq + len(piece)
+        assert _spelt(paths) == [word]
 
 
 def test_an_outline_beside_a_name_keeps_its_first_side():

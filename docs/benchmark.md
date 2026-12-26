@@ -265,7 +265,7 @@ Four files in `profiles/` are learned from the dev splits, never from test:
 
 | File | Learned from | Made by |
 |---|---|---|
-| `roles.npz` | colour pages of A, B, C, E, F and, listed in `bench/learn_roles.txt`, W and K | `schem2net build-models roles` |
+| `roles.npz` | colour pages of A, B, C, E, F and, listed in `bench/learn_roles.txt`, W, K and L | `schem2net build-models roles` |
 | `designators.npz` | A to E, with their truth netlists | `schem2net build-models designators` |
 | `eagle_font.json` | C, with its `.sch` files | `schem2net build-models font` |
 | `groups.npz` | the Eagle designs of C and D and the EasyEDA ones of E, with their sources | `schem2net build-models groups` |
