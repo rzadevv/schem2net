@@ -11,13 +11,22 @@ import heapq
 import itertools
 import math
 import re
-from collections import Counter
+from collections import Counter, defaultdict
 from collections.abc import Callable
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from schem2net import designators, geometry
-from schem2net.geometry import GridIndex, Segment, UnionFind, dot, grown, in_bbox, longest_side
+from schem2net.geometry import (
+    GridIndex,
+    Segment,
+    UnionFind,
+    contains,
+    dot,
+    grown,
+    in_bbox,
+    longest_side,
+)
 from schem2net.primitives import BBox, Point, Text
 from schem2net.profile import Profile
 from schem2net.refdes import (
@@ -38,7 +47,10 @@ if TYPE_CHECKING:
     from schem2net.symbols import Pin, Runs, Symbol
 
 REF_SEARCH = 10.0  # mm around a symbol body
+PLUS_GAP = 1.5  # mm between a polarised part and the + printed by its pin
+FAR_REF_SEARCH = 40.0  # mm, for a large part and a designator that are all that is left
 POWER_NAME_GAP = 2.5  # mm between a power symbol and its name
+PRINT_SCALES = (1.0, 0.5, 2.0, math.sqrt(0.5), math.sqrt(2.0))  # A-series steps
 FLAG_CLEAR = 0.5  # mm by which a flag's own name is plainly nearer than any other
 ORDER_VOTES = 3  # flags that must show which side of its mark a name is drawn
 ORDER_SHARE = 0.8  # of them, the share that must agree
@@ -72,6 +84,7 @@ FUNCTION_ODDS = -4  # order of magnitude of the model's odds; less likely words 
 LAYER_NEIGHBOURS = 6  # texts drawn either side of a name, among which other names are
 UNPAIRED_COST = 3 * REF_SEARCH + 1
 PIECE_GAP = 1.27  # mm between pieces of one drawn symbol; parts sit a grid step apart
+MARK_SLACK = 0.5  # mm a symbol may pass its bookmark's box, which is in whole points
 CORNER_GAP = 0.1  # mm between lines that meet in a drawing
 MIN_GROUND_BASE = 0.5  # mm; a ground triangle's base is a grid step or so wide
 ROW_HEAD_REACH = 2.0  # pitches past a row's end pin within which its first number sits
@@ -100,6 +113,8 @@ BALL_NUMBER = re.compile(r"^[A-Z]{1,2}\d{1,2}$")  # of a pin in a grid array, as
 PAD_COUNT = re.compile(r"\*\d+$")  # Eagle writes a pin on several pads as "A6*2"
 # Pins labelled by these are known by a name, not by a pad number.
 NAMED = ("name", "role")
+CONTACT = re.compile(r"^([A-Z][A-Z\d_$]*)(-\d{1,2})$")  # of a connector: SV5-1, IN-12
+COUNTED_SHARE = 0.75  # of a part's pins, those whose names must count them
 ROW_NUMBER = re.compile(r"^([A-Za-z]*)(\d+)$")
 
 
@@ -174,6 +189,8 @@ def annotate(symbols: list[Symbol], scene: Scene, profile: Profile, runs: Runs |
     named_by = _assign_refs(
         symbols, texts, runs, profile, values, _among_values(scene, profile), likely, ordered
     )
+    if scene.marks and (marks := _fit_marks(scene.marks, scene.fields)):
+        _refs_from_marks(symbols, marks, texts, named_by)
     _number_pins(symbols, scene, profile, {id(texts.texts[i]) for i in texts.used})
     _assign_values(symbols, texts, runs, profile.pin_name_gap, profile, named_by, values)
     if profile.pin_roles:
@@ -223,9 +240,64 @@ def _name_power_symbols(
     drawn = symbols
     if not runs:
         drawn = [s for s in symbols if len(s.pins) != 1 or not number_printed(s.pins[0], scene)]
+    if profile.names_by_layer:
+        _name_contacts(symbols, texts)
+        drawn = [s for s in drawn if not s.ref]
     _name_by_texts(drawn, texts, profile, runs, lambda text: _is_power_name(text, profile))
     if profile.ground_stems and not runs:
         _name_arrows_beside(symbols, texts, scene, profile)
+
+
+def _contacts(texts: list[Text]) -> set[str]:
+    """The names of a connector's contacts, each drawn apart: SV5-1, SV5-2. A supply is not
+    numbered so."""
+    stems = defaultdict(set)
+    for text in texts:
+        if match := CONTACT.match(text.text):
+            stems[match[1]].add(text.text)
+    return {name for names in stems.values() if len(names) > 1 for name in names}
+
+
+def _by_plus(parts: list[Symbol], texts: list[Text]) -> Pin | None:
+    """The pin of a two-pin part that a printed + marks."""
+    if len(parts) != 1 or len(parts[0].pins) != 2:
+        return None
+    signs = {
+        t.bbox
+        for t in texts
+        if t.text == "+" and geometry.bbox_gap(t.bbox, parts[0].bbox) <= PLUS_GAP
+    }
+    if len(signs) != 1:
+        return None
+    x0, y0, x1, y1 = signs.pop()
+    centre = ((x0 + x1) / 2, (y0 + y1) / 2)
+    return min(parts[0].pins, key=lambda p: geometry.distance(p.at, centre))
+
+
+def _in_turn(two: Pin, ends: list[Pin]) -> list[Pin]:
+    """A jumper's pads 1 and 3, as they turn about its pad 2: with 2 to the right, 3 is
+    above and 1 below."""
+    (ax, ay), (bx, by) = ends[0].at, ends[1].at
+    side = (two.at[0] - (ax + bx) / 2, two.at[1] - (ay + by) / 2)
+    return ends if side[0] * (by - ay) < side[1] * (bx - ax) else ends[::-1]
+
+
+def _name_contacts(symbols: list[Symbol], texts: _Texts) -> None:
+    """Take each contact of a connector drawn pin by pin for the connector's pin on that
+    pad: the one by SV5-2 is pad 2 of SV5."""
+    contacts = _contacts(texts.texts)
+    single = [s for s in symbols if len(s.pins) == 1 and not s.ref and not s.power]
+    options = [
+        (gap, k, i)
+        for k, symbol in enumerate(single)
+        for gap, i in texts.near(symbol.bbox, POWER_NAME_GAP)
+        if texts.texts[i].text in contacts
+    ]
+    for k, i in geometry.best_pairs(options, UNPAIRED_COST):
+        ref, pad = CONTACT.match(texts.texts[i].text).groups()
+        single[k].ref, single[k].unit = ref, pad
+        single[k].pins[0].number, single[k].pins[0].how = pad[1:], "read"
+        texts.used.add(i)
 
 
 def _name_arrows_beside(
@@ -798,7 +870,7 @@ def _assign_refs(
     `values` holds the ids of texts drawn where a value goes, `among_values` those
     of texts drawn among values, and `likely`, by id, how likely each text is to be a
     designator, where a model was learned for the generator."""
-    parts = [s for s in symbols if s.pins and not s.power]
+    parts = [s for s in symbols if s.pins and not s.power and not s.ref]
     times = Counter(t.text for t in texts.texts)
     # A word that is some part's value is a value wherever it stands, as in a caption.
     value_words = {t.text for t in texts.texts if id(t) in values and not is_common_ref(t.text)}
@@ -995,7 +1067,137 @@ def _assign_refs(
     if likely or profile.names_by_layer:
         unnamed = [p for k, p in enumerate(parts) if k not in taken]
         _name_by_function(unnamed, texts, profile, among_values, likely or {})
-    return {id(parts[si]): ti for ti, si in used.items()}
+    named = {id(parts[si]): ti for ti, si in used.items()}
+    return named | _name_from_afar(
+        parts, texts, values | among_values, likely or {}, set().union(*balls)
+    )
+
+
+def _name_from_afar(
+    parts: list[Symbol],
+    texts: _Texts,
+    values: set[int],
+    likely: dict[int, float],
+    balls: set[int],
+) -> dict[int, int]:
+    """Name each large part left without a name by the designator no part took that is
+    nearest to it, if of all such parts it is the nearest to that one: a designator is set
+    clear of the labels on the part's pins, or was left where the part once stood.
+    Returns what _assign_refs() does."""
+    unnamed = [s for s in parts if not s.ref and len(s.pins) >= MANY_PINS]
+    options = []
+    for k, symbol in enumerate(unnamed):
+        for gap, ti in texts.near(symbol.body or symbol.bbox, FAR_REF_SEARCH):
+            text = texts.texts[ti]
+            sure = likely.get(id(text), 1.0) >= 0.5 and id(text) not in values and ti not in balls
+            if sure and is_common_ref(text.text) and not is_pin_name(symbol, text):
+                options.append((gap, k, ti))
+    nearest_text = {k: ti for _, k, ti in sorted(options, reverse=True)}
+    nearest_part = {ti: k for _, k, ti in sorted(options, reverse=True)}
+    named = {}
+    for k, ti in nearest_text.items():
+        if nearest_part[ti] == k:
+            _set_ref(unnamed[k], texts.texts[ti].text)
+            texts.used.add(ti)
+            named[id(unnamed[k])] = ti
+    return named
+
+
+def _fit_marks(marks: list[tuple[str, BBox]], texts: list[Text]) -> list[tuple[str, BBox]]:
+    """The list's boxes at the scale the page is read at, found from where it prints their
+    names: KiCad may give them at the size drawn though the page is printed smaller. Empty
+    where most names are printed outside their boxes, as then the list is not of this print.
+    A sheet that prints none of them leaves nothing to find a scale by, or to doubt."""
+    printed = defaultdict(list)
+    for text in texts:
+        printed[text.text].append(geometry.center(text.bbox))
+    ends, known = [], 0  # of the scales at which a name falls in its box
+    for name, (x0, y0, x1, y1) in marks:
+        if len(printed.get(name, ())) == 1 and x1 > 0 and y1 > 0:
+            (x, y), known = printed[name][0], known + 1
+            low = max(x / x1, y / y1)
+            high = min(x / x0 if x0 > 0 else math.inf, y / y0 if y0 > 0 else math.inf)
+            if low <= high:
+                ends += [(low, -1), (high, 1)]  # -1 first: ends that meet overlap
+    if not known:
+        return marks
+    ends.sort()
+    depths = list(itertools.accumulate(-end for _, end in ends))
+    most = max(depths, default=0)
+    if most * 2 <= known:
+        return []
+    at = depths.index(most)
+    low, high = ends[at][0], ends[at + 1][0]
+    # The usual scales of a print first: the middle of the range is only near the true one.
+    scale = next((s for s in PRINT_SCALES if low <= s <= high), (low + high) / 2)
+    return [(name, tuple(v * scale for v in box)) for name, box in marks]
+
+
+def _refs_from_marks(
+    symbols: list[Symbol],
+    marks: list[tuple[str, BBox]],
+    texts: _Texts,
+    named_by: dict[int, int],
+) -> None:
+    """Put right the designators read by those of the file's own list of symbols, `marks`:
+    each has the box of its symbol and texts, so a part is the one whose box it fills most.
+    A part in no box keeps a name the list has for no other part: it lists every symbol, so
+    a name it lacks, such as +3V3, was misread."""
+    parts = [s for s in symbols if s.pins and not s.power]
+    index = GridIndex(cell=5.0, boxes=(box for _, box in marks))
+
+    def area(box: BBox) -> float:
+        return (box[2] - box[0] + 1) * (box[3] - box[1] + 1)  # of flat ones too
+
+    around = [
+        [m for m in index.within(s.bbox) if contains(grown(marks[m][1], MARK_SLACK), s.bbox)]
+        for s in parts
+    ]
+    if sum(map(bool, around)) * 2 < len(parts):
+        return  # most parts lie in no box: not the list of this drawing
+    # A name read and listed alike comes first: a neighbour's box may fit as closely.
+    fits = [
+        (
+            (marks[m][0] not in (part.ref, f"{part.ref}{part.unit}"))
+            + 1
+            - area(part.bbox) / area(grown(marks[m][1], MARK_SLACK)),
+            k,
+            m,
+        )
+        for k, (part, ms) in enumerate(zip(parts, around, strict=True))
+        for m in ms
+    ]
+    own = dict(geometry.best_pairs(fits, UNPAIRED_COST))
+    taken = set(own.values())
+    left = {name for m, (name, _) in enumerate(marks) if m not in taken}
+    renamed, let_go = [], []
+    for k, part in enumerate(parts):
+        if k not in own and around[k]:  # a piece of a part, apart from the rest of it
+            own[k] = min(around[k], key=lambda m: (area(marks[m][1]), m))
+        shown = f"{part.ref}{part.unit}"
+        name = marks[own[k]][0] if k in own else part.ref if left & {part.ref, shown} else None
+        # KiCad 7.0.0 to 7.0.2 list a unit as it is shown, U1A. "R?" is what every part not
+        # numbered yet is listed as. Either way, what was read stands.
+        if name in (part.ref, shown) or (name and "?" in name):
+            continue
+        if (old := named_by.pop(id(part), None)) is not None:
+            texts.used.discard(old)
+            let_go.append(old)
+        part.ref, part.unit = name, None
+        if name:
+            renamed.append(part)
+    # Once all have let go of theirs: of two that swap names, each held the other's text.
+    for part in renamed:
+        for _, ti in texts.near(part.body or part.bbox, REF_SEARCH):
+            match, text = split_ref(texts.texts[ti].text), texts.texts[ti].text
+            if text == part.ref or (match and "".join(match.group(1, 2)) == part.ref):
+                part.unit = match.group(3) if match and text != part.ref else None
+                texts.used.add(ti)
+                named_by[id(part)] = ti
+                break
+    # A text let go of that names a listed part is still no value.
+    names = {name for name, _ in marks}
+    texts.used.update(i for i in let_go if texts.texts[i].text in names)
 
 
 def _name_by_function(
@@ -1230,10 +1432,11 @@ def _number_pins(symbols: list[Symbol], scene: Scene, profile: Profile, taken: s
     index = GridIndex(boxes=(geometry.bbox_of(pin.line) for pin in pins))
 
     options = []
+    edges = {id(s): _body_edges(s) for s in symbols if s.ref and len(s.pins) > 2 and s.body}
     for t, text in enumerate(numbers):
         vertical_text = round(text.angle) % 180 == 90
         for i in index.near(geometry.center(text.bbox), PIN_NUMBER_GAP + 1):
-            if _inside_body(owned[i][1], text):
+            if _inside_edges(edges.get(id(owned[i][1])), text):
                 continue  # a pin name
             gap = _number_gap(
                 text.bbox, pins[i].line, profile.pin_numbers_above, profile.pin_numbers_overhang
@@ -1290,6 +1493,13 @@ def _number_pins(symbols: list[Symbol], scene: Scene, profile: Profile, taken: s
     for parts in by_ref.values():
         part_pins = [p for s in parts for p in s.pins]
         if len(part_pins) > 2 or any(p.number for p in part_pins):
+            continue
+        signs = [*scene.fields, *numbers, *scene.pin_names]
+        plus = _by_plus(parts, signs) if profile.plus_pin_names else None
+        if plus:  # pads named for the + drawn at one of them
+            minus = next(p for p in part_pins if p is not plus)
+            plus.number, minus.number = profile.plus_pin_names
+            plus.how = minus.how = "pad names"
             continue
         triangles = [t for s in parts for t in _diode_triangles(s, scene)]
         tips = [] if triangles else [v for s in parts for v in _triangle_corners(s, scene)]
@@ -1356,9 +1566,12 @@ def _number_pins(symbols: list[Symbol], scene: Scene, profile: Profile, taken: s
             roles = [(ends[0], "1"), (middle, "2"), (ends[1], "3")]
             how = "position"
             # A solder jumper's ends lie in pads alike: which is 1 depends on how it was
-            # turned. A wrong guess joins nets wrongly, so only the common pad is named.
+            # turned. A wrong guess joins nets wrongly, so only the common pad is named
+            # where the generator's symbols do not all turn alike.
             if all(_in_any(p.line[0], pads) for p in ends):
                 roles = [(middle, "2")]
+                if profile.pads_turn_from_two:
+                    roles += zip(_in_turn(middle, ends), ("1", "3"), strict=True)
         for pin, role in roles:
             pin.number = role
             pin.how = how
@@ -1393,18 +1606,27 @@ def names_apart(symbols: list[Symbol], role_pads: dict[str, str] | None = None) 
     roles take their usual pads where the generator has some, and are flagged; not where the
     part has other units, whose pads they would be taken for, or is a leaded transistor by
     its value, whose order differs. Names that count
-    a part's pins from 1, as on a header, are taken for its numbers, and flagged; not
-    where the part has other units, whose numbers they may repeat. Takes every page's
+    a part's pins from 1, as on a header, are taken for its numbers, and flagged, though a
+    few be unread or words; not where the part has other units, whose numbers they may
+    repeat. Takes every page's
     symbols at once."""
     drawn = Counter(symbol.ref for symbol in symbols)
     pins_of = Counter(symbol.ref for symbol in symbols for _ in symbol.pins)
     for symbol in symbols:
         usual = pins_of[symbol.ref] == 3 and not LEADED.match(symbol.value or "")
         named = [pin.number for pin in symbol.pins if pin.how == "name"]
-        count = [str(k) for k in range(1, len(symbol.pins) + 1)]
-        counted = drawn[symbol.ref] == 1 and len(named) > 1 and sorted(named) == sorted(count)
+        count = {str(k) for k in range(1, len(symbol.pins) + 1)}
+        digits = [name for name in named if name.isdecimal()]
+        counted = (
+            drawn[symbol.ref] == 1
+            and len(digits) > 1
+            and len(digits) >= COUNTED_SHARE * len(symbol.pins)
+            and len(set(digits)) == len(digits)
+            and count.issuperset(digits)
+            and all(pin.number is None or pin.how == "name" for pin in symbol.pins)
+        )
         for pin in symbol.pins:
-            if counted:
+            if counted and pin.number in count:
                 pin.name = pin.number
             elif pin.how == "role" and role_pads and usual:
                 pin.name, pin.number, pin.how = pin.number, role_pads[pin.number], "position"
@@ -2074,12 +2296,12 @@ def _read_as_number(symbol: Symbol, text: Text) -> bool:
     )
 
 
-def _inside_body(symbol: Symbol, text: Text) -> bool:
+def _inside_edges(edges: list[tuple[float, float]] | None, text: Text) -> bool:
     """Inside the edge the pins start from, which markers drawn outside it do not move."""
-    if len(symbol.pins) <= 2 or not symbol.body:
+    if not edges:
         return False
     c = geometry.center(text.bbox)
-    return all(lo + 0.3 <= c[k] <= hi - 0.3 for k, (lo, hi) in enumerate(_body_edges(symbol)))
+    return all(lo + 0.3 <= c[k] <= hi - 0.3 for k, (lo, hi) in enumerate(edges))
 
 
 def _body_edges(symbol: Symbol) -> list[tuple[float, float]]:

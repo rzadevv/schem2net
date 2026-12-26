@@ -2,7 +2,7 @@
 
 import json
 
-from schem2net import easyeda
+from schem2net import easyeda, pipeline
 
 
 def _resistor(ref: str, x: float, y: float) -> str:
@@ -159,3 +159,16 @@ def test_easyeda_ignores_empty_wires_bad_labels_and_keeps_later_unit_value(tmp_p
     assert [(c.ref, c.value) for c in pro_design.components] == [("U1", "MCP6002")]
     assert [p.num for p in pro_design.components[0].pins] == ["1", "2"]
     assert [(n.name, n.pins) for n in pro_design.nets] == [("OUT", [("U1", "1"), ("U1", "2")])]
+
+
+def test_a_chips_red_supply_pin_is_part_of_it(tmp_path, pdf_builder):
+    b = pdf_builder(400, 300)
+    for ink, y in (((135, 0, 0), 190), ((255, 0, 0), 170)):  # a signal pin, a supply pin
+        b.line((140, y), (150, y), color=ink)
+        b.line((100, y), (140, y), color=(0, 136, 0))
+    file = b.save(tmp_path / "e.pdf", creator="jsPDF 1.5")
+
+    scene = pipeline.run(file).pages[0].scene
+
+    assert len(scene.wires) == 2
+    assert len(scene.shapes) == 2

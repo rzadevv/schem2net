@@ -1376,13 +1376,18 @@ def _group(
         pin = pins.get(shape.id)
         joined = {shape.id}  # found in the shape's group: nothing more to ask of them
         for v in [pin.line[0]] if pin else shape.points:
+            x, y = v
             for j in index.near(v, 1.0):
+                other = scene.shapes[j]
+                tol = (shape.width + other.width) / 2 + TOUCH
+                if j not in pins:  # too far from all of it to touch: true of most
+                    x0, y0, x1, y1 = other.bbox
+                    if not (x0 - tol <= x <= x1 + tol and y0 - tol <= y <= y1 + tol):
+                        continue
                 if j in joined or (pin and pins.get(j) is pin):
                     continue
                 if signs and signs.get(shape.id) != signs.get(j):
                     continue
-                other = scene.shapes[j]
-                tol = (shape.width + other.width) / 2 + TOUCH
                 # A pin belongs to a body only through its inner end.
                 if j in pins:
                     if geometry.distance(v, pins[j].line[0]) <= tol:
@@ -1396,9 +1401,6 @@ def _group(
                         # The tip of a diode's triangle lies on the lead that crosses it.
                         uf.union(shape.id, j)
                     continue
-                x0, y0, x1, y1 = other.bbox
-                if not (x0 - tol <= v[0] <= x1 + tol and y0 - tol <= v[1] <= y1 + tol):
-                    continue  # too far from all of it to touch
                 if uf.find(shape.id) == uf.find(j):
                     joined.add(j)
                     continue

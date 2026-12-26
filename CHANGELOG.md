@@ -2,6 +2,26 @@
 
 ## Unreleased
 
+- Find a KiCad part in the indexed libraries by a name its value extends, such as an order
+  code, or that extends its value, where that symbol lies over the drawn one.
+- Number the ends of Eagle's three-way solder jumpers, whose pads turn about pad 2 alike in
+  most libraries, and mark them as inferred. They were left without numbers.
+- Name the pads of Eagle's polarised capacitors + and -, as its libraries do, where a + is
+  printed by one pin.
+- Read the supply pins that EasyEDA draws in red on its chips. They were left out, with
+  their connections.
+- Read Eagle connectors drawn contact by contact, each labelled SV5-1, SV5-2. The contacts
+  were taken for supply signs, which lost the connector and named nets after them.
+- Name a large part by a designator set far from it, where no other part takes it. The
+  part was left out.
+- Number a connector by the names that count its pins even where one of them is not read.
+  All its pins were left as `?1`, `?2`.
+- Name KiCad parts by the list of symbols their PDF carries in its bookmarks, where most
+  listed names are printed inside their boxes. Designators set far from their parts were
+  missed. `--drawing-only` leaves the list out.
+- Leave out a part an Altium PDF lists without a designator. The file written could not be
+  loaded again.
+- Read the pages of a document side by side in the command line and the application.
 - Keep an Altium port and a net label of the same name apart, as Altium does. They were
   joined, which could short the part between them.
 - Keep an Altium ground sign or supply bar set straight on a pin apart from the part drawn

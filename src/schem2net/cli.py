@@ -1,3 +1,4 @@
+import gc
 import json
 import sys
 from dataclasses import asdict
@@ -33,6 +34,7 @@ def _options(
 
 def main() -> None:
     """The command line, with input it cannot read told in a line rather than a traceback."""
+    gc.set_threshold(*pipeline.GC_THRESHOLD)
     try:
         app()
     except (pdf.InputError, DesignInputError, library.InputError, OutputError) as e:
@@ -85,7 +87,9 @@ def extract(
     """Extract a netlist from a schematic PDF and write it as JSON."""
     output = output or file.with_name(stem(file) + ".ir.json")
     protect_source(file, output)
-    design = pipeline.extract(file, region=_region(region), library_dir=library_dir, ocr=ocr)
+    design = pipeline.extract(
+        file, region=_region(region), library_dir=library_dir, ocr=ocr, workers=pipeline.WORKERS
+    )
     _refuse(design, strict)
     design.save(output)
     typer.echo(f"{output}: {len(design.components)} components, {len(design.nets)} nets")
@@ -119,7 +123,9 @@ def _load(
     ocr: bool = False,
 ) -> Design:
     if file.suffix.lower() == ".pdf":
-        return pipeline.extract(file, region=region, library_dir=library_dir, ocr=ocr)
+        return pipeline.extract(
+            file, region=region, library_dir=library_dir, ocr=ocr, workers=pipeline.WORKERS
+        )
     if region is not None:
         raise typer.BadParameter(
             "Cropping requires a PDF input; crop the PDF before saving JSON.",
@@ -219,7 +225,9 @@ def report_(
     """Write an HTML page showing the extracted nets over the schematic."""
     output = output or file.with_name(stem(file) + ".html")
     protect_source(file, output)
-    extraction = pipeline.run(file, region=_region(region), library_dir=library_dir)
+    extraction = pipeline.run(
+        file, region=_region(region), library_dir=library_dir, workers=pipeline.WORKERS
+    )
     _refuse(extraction.design, strict)
     pictures = report.pictures(file, extraction) if pdf_under and not region else {}
     write_text(output, report.render(extraction, pictures))
@@ -367,7 +375,7 @@ def bench(
     bench_dir: BenchDir = Path("bench"),
     json_out: Annotated[Path | None, typer.Option("--json", help="Write metrics as JSON.")] = None,
     drawing_only: Annotated[
-        bool, typer.Option(help="Ignore netlists carried in the PDF, such as Altium bookmarks.")
+        bool, typer.Option(help="Ignore netlists and part lists carried in the PDF's bookmarks.")
     ] = False,
     workers: Annotated[int, typer.Option(help="designs read at once")] = 2,
     library_dir: LibraryOption = None,

@@ -179,6 +179,29 @@ LBR = """<?xml version="1.0" encoding="utf-8"?>
 """
 
 
+@pytest.mark.parametrize("value", ["CHIP3-N8", "CHI-P"])
+def test_a_near_name_serves_only_where_its_symbol_lies_over_the_drawing(tmp_path, value):
+    (tmp_path / "Parts.kicad_sym").write_text(
+        CHIP.replace("CHIP", "CHIP3" if value == "CHIP3-N8" else "CHI-P_SOT")
+    )
+    parts = library.index(tmp_path)
+    drawn = [
+        _pin((95, 97.46), (92.38, 97.46), "1"),
+        _pin((100, 105), (100, 107.62), "2"),
+        _pin((105, 97.46), (107.62, 97.46), "4"),
+    ]
+    chip = Symbol([], (92, 97, 108, 108), drawn, ref="U1", value=value)
+    module = Symbol(
+        [], (0, 0, 9, 9), [_pin((0, y), (9, y), n) for y, n in ((1, "1"), (2, "2"), (3, "4"))]
+    )
+    module.ref, module.value = "U2", value
+
+    library.resolve([chip, module], parts)
+
+    assert sorted(p.number for p in chip.pins) == ["1", "2", "3", "4"]
+    assert sorted(p.number for p in module.pins) == ["1", "2", "4"]
+
+
 def test_eagle_devices_are_indexed_by_the_values_eagle_prints(tmp_path):
     (tmp_path / "Amps.lbr").write_text(LBR)
     parts = library.index_eagle(tmp_path)

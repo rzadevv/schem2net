@@ -1,17 +1,24 @@
-"""Netlists that a PDF carries in its bookmarks.
+"""What a PDF carries in its bookmarks.
 
 Altium's Smart PDF export can include net information: a "Components" list,
 and a "Nets" list in which every net has a "Pins" entry listing pins as
 REF-PIN, such as C1-2. When it is there it is exact, so it is used as is.
+
+KiCad's lists the symbols of each page, each bookmark named by the designator, shown on
+the page or not, and leading to the box of the symbol with its texts.
 """
 
 from collections.abc import Iterable
+from contextlib import closing
 from dataclasses import dataclass, field
 from pathlib import Path
 
 import pypdfium2 as pdfium
+from pypdfium2 import raw
 
 from schem2net.ir import Component, Design, Evidence, Net, Pin, Source
+from schem2net.pdf import rect_bbox
+from schem2net.primitives import BBox
 
 
 @dataclass
@@ -30,10 +37,32 @@ def read(file: str | Path, source: Source) -> Design | None:
     return from_outline(outline, source)
 
 
+def marks(
+    file: str | Path, to_mm: list[tuple[float, ...] | None]
+) -> dict[int, list[tuple[str, BBox]]]:
+    """The names and boxes, in millimetres from a page's top left, of KiCad's list of
+    symbols, by page index: the ends of the tree that lead to a box, below a page's
+    bookmark and its group's, as `Root (Page 1) > Symbols > R1`. `to_mm` holds each
+    page's matrix from the file's points; a page without one, not read, gets no names."""
+    found: dict[int, list[tuple[str, BBox]]] = {}
+    with closing(pdfium.PdfDocument(file)) as pdf:
+        for item in pdf.get_toc(max_depth=32):
+            dest = None if item.level < 2 or item.get_count() else item.get_dest()
+            index = dest.get_index() if dest else None
+            view, at = dest.get_view() if dest else (None, [])
+            if view != raw.PDFDEST_VIEW_FITR or len(at) != 4:
+                continue
+            if index is not None and index < len(to_mm) and to_mm[index]:
+                box = rect_bbox(to_mm[index], *at)
+                found.setdefault(index, []).append((item.get_title(), box))
+    return found
+
+
 def from_outline(outline: Iterable[tuple[int, str]], source: Source) -> Design | None:
     """The netlist in a bookmark outline given as (level, title) pairs."""
     tree = _tree(outline)
-    refs = {c.title for node in _find(tree, "Components") for c in node.children}
+    # A part left without a designator is listed too, under no name to know it by.
+    refs = {c.title for node in _find(tree, "Components") for c in node.children if c.title}
     members: dict[str, set[tuple[str, str]]] = {}
     for nets in _find(tree, "Nets"):
         for net in nets.children:

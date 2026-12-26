@@ -88,3 +88,90 @@ def test_inside_labels_do_not_override_external_pad_numbers():
     number(part, scene)
     assert [p.number for p in part.pins] == ["7", "8"]
     assert all(p.how == "read" for p in part.pins)
+
+
+def test_names_that_count_most_pins_number_them_though_one_was_not_read():
+    from schem2net import fields
+    from schem2net.symbols import Pin, Symbol
+
+    def part(*names):
+        pins = [Pin(0, ((0.0, k), (1.0, k)), n, "name" if n else None) for k, n in enumerate(names)]
+        return Symbol([], (0.0, 0.0, 5.0, 9.0), pins=pins, ref="J1")
+
+    header, chip = part("1", "2", None, "4", "5"), part("1", "GND", "VCC", "OUT", "3")
+    fields.names_apart([header])
+    fields.names_apart([chip])
+
+    assert [p.number for p in header.pins] == ["1", "2", None, "4", "5"]
+    assert [p.number for p in chip.pins] == [None] * 5
+
+
+def test_a_large_part_takes_the_far_designator_that_nothing_else_does():
+    from schem2net import fields
+    from schem2net.primitives import Text
+    from schem2net.symbols import Pin, Symbol
+
+    def part(x, pins):
+        lines = [((x, float(k)), (x - 3.0, float(k))) for k in range(pins)]
+        return Symbol([], (x, 0.0, x + 10, 20.0), pins=[Pin(0, line) for line in lines])
+
+    chip, switch = part(50.0, 8), part(100.0, 2)
+    texts = fields._Texts(
+        [
+            Text(0, "U1", (20.0, 0.0, 23.0, 2.0), 2.0, 0.0, None),
+            Text(1, "SW1", (120.0, 0.0, 124.0, 2.0), 2.0, 0.0, None),
+        ]
+    )
+
+    named = fields._name_from_afar([chip, switch], texts, set(), {}, set())
+
+    assert (chip.ref, named, texts.used) == ("U1", {id(chip): 0}, {0})
+    assert switch.ref is None  # small parts are as often pieces of others
+
+
+def test_contacts_drawn_apart_make_one_connector_and_a_lone_supply_none():
+    from schem2net import fields
+    from schem2net.primitives import Text
+    from schem2net.symbols import Pin, Symbol
+
+    pins = [Pin(0, ((0.0, y), (-2.5, y))) for y in (0.0, 5.0, 10.0)]
+    marks = [
+        Symbol([], (-2.5, y - 1, 1.5, y + 1), [p]) for y, p in zip((0, 5, 10), pins, strict=False)
+    ]
+    names = ["SK1-1", "SK1-2", "VEE-5"]
+    boxes = [(2.0, y - 1, 8.0, y + 1) for y in (0.0, 5.0, 10.0)]
+    texts = fields._Texts(
+        [Text(k, n, b, 1.5, 0.0, None) for k, (n, b) in enumerate(zip(names, boxes, strict=False))]
+    )
+
+    fields._name_contacts(marks, texts)
+
+    assert [(s.ref, s.pins[0].number) for s in marks] == [("SK1", "1"), ("SK1", "2"), (None, None)]
+    assert texts.used == {0, 1}
+
+
+def test_a_solder_jumpers_ends_turn_about_its_middle_pad():
+    from schem2net import fields
+    from schem2net.symbols import Pin
+
+    def pin(x, y):
+        return Pin(0, ((0.0, 0.0), (x, y)))
+
+    right, up, left, down = pin(5, 0), pin(0, -5), pin(-5, 0), pin(0, 5)
+    assert fields._in_turn(right, [up, down]) == [down, up]  # pad 1, pad 3
+    assert fields._in_turn(up, [left, right]) == [right, left]
+    assert fields._in_turn(left, [down, up]) == [up, down]
+
+
+def test_a_plus_by_one_pin_of_a_capacitor_marks_it():
+    from schem2net import fields
+    from schem2net.primitives import Text
+    from schem2net.symbols import Pin, Symbol
+
+    top, bottom = Pin(0, ((0.0, 4.0), (0.0, 0.0))), Pin(1, ((0.0, 6.0), (0.0, 10.0)))
+    part = Symbol([], (-2.0, 0.0, 2.0, 10.0), [top, bottom])
+    plus = Text(0, "+", (-1.0, 6.5, -0.2, 7.5), 1.0, 0.0, None)
+    far = Text(1, "+", (30.0, 6.5, 31.0, 7.5), 1.0, 0.0, None)
+
+    assert fields._by_plus([part], [plus, far]) is bottom
+    assert fields._by_plus([part], [far]) is None

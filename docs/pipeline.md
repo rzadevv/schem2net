@@ -20,7 +20,10 @@ colours and drawing order provide evidence about symbols and connectivity.
 An Altium Smart PDF may carry its own netlist in bookmarks. `bookmarks.read`
 provides that direct path. Where the bookmarks are missing, `pinlabels` uses the hidden
 texts such a PDF lays over each pin, which name its part and number, unless they do not
-sit where the parts are drawn. Drawing-only evaluation explicitly disables both.
+sit where the parts are drawn. KiCad's PDF lists each symbol in a bookmark that leads
+to its box; `bookmarks.marks` reads that list, and its names replace those read from the
+drawing where most are printed inside their boxes, at whatever scale the boxes are
+given. Drawing-only evaluation explicitly disables all three.
 Otherwise the drawing goes through the stages above. Pages that fail are retained
 as issues, while other pages continue. The broad exception boundary in
 `pipeline._extract` is deliberate page isolation, not silent success.

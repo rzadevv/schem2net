@@ -7,6 +7,7 @@ import sys
 import time
 from pathlib import Path
 
+import pypdfium2 as pdfium
 import pytest
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
@@ -113,3 +114,30 @@ def test_object_limit_precedes_character_extraction(tmp_path, monkeypatch):
     monkeypatch.setattr(pdf, "_chars", chars)
     failed = [i for i in pipeline.extract(file).issues if i.kind == "page_failed"]
     assert len(failed) == 1 and "drawing objects" in failed[0].detail
+
+
+def _three_pages(tmp_path):
+    page = resistor_page(KICAD_INK).save(tmp_path / "one.pdf", creator=KICAD)
+    book = pdfium.PdfDocument(page)
+    book.import_pages(pdfium.PdfDocument(page))
+    book.import_pages(pdfium.PdfDocument(page))
+    book.save(tmp_path / "three.pdf")
+    return tmp_path / "three.pdf"
+
+
+def test_pages_read_side_by_side_as_in_turn(tmp_path):
+    file = _three_pages(tmp_path)
+    in_turn = pipeline.extract(file, embedded=False)
+    assert in_turn.source.pages == 3 and in_turn.components
+    assert pipeline.extract(file, embedded=False, workers=2) == in_turn
+
+
+def test_a_killed_worker_leaves_the_file_to_be_read_in_turn(tmp_path, monkeypatch):
+    file = _three_pages(tmp_path)
+
+    class Killed(pipeline.ProcessPoolExecutor):
+        def map(self, *args):
+            raise pipeline.BrokenProcessPool
+
+    monkeypatch.setattr(pipeline, "ProcessPoolExecutor", Killed)
+    assert pipeline.extract(file, embedded=False, workers=2).source.pages == 3

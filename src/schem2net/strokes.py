@@ -208,7 +208,7 @@ def _spelt(paths: list[Path], font: _Font) -> tuple[list[tuple], set[int]]:
         # Nor does a letter end within a path: that is an outline's side.
         first, end = letters[0].first, letters[-1].first + letters[-1].count
         beside = {s.seq for s in strokes[max(first - 1, 0) : first] + strokes[end : end + 1]}
-        if not seqs & (used | beside):
+        if seqs.isdisjoint(used) and seqs.isdisjoint(beside):
             used |= seqs
             texts.append((letters, drawn, horizontal))
     return texts, used
@@ -265,17 +265,25 @@ def _goes_on(letters: list[_Letter], ends: np.ndarray, spelt: set[int]) -> bool:
 def _letters(ends: np.ndarray, windows: list[tuple]) -> dict[int, list[_Letter]]:
     """Every letter the strokes could draw, by its first stroke. ends: (n, 2, 2)."""
     steps = ends[:, 1] - ends[:, 0]
+    sx, sy = steps[:, 0].copy(), steps[:, 1].copy()  # side by side in memory
+
+    @cache  # letters share ways, and most are ruled out by their first
+    def goes(dx: float, dy: float) -> np.ndarray:
+        """Which strokes go this way."""
+        along = sx * dx + sy * dy
+        return (along > 0) & (np.abs(sx * dy - sy * dx) <= ROUNDING + SLANT * along)
+
     out: dict[int, list[_Letter]] = {}
     for char, points, centred, spread, ways, (left, right) in windows:
-        at = np.arange(len(ends) - len(points) + 1)
-        for k, (dx, dy) in enumerate(ways):
-            step = steps[at + k]
-            along = step[:, 0] * dx + step[:, 1] * dy
-            off = np.abs(step[:, 0] * dy - step[:, 1] * dx)
-            at = at[(along > 0) & (off <= ROUNDING + SLANT * along)]
-            if not len(at):
+        if len(points) > len(ends):
+            continue
+        fit, last = True, len(ends) - len(points) + 1
+        for k, way in enumerate(ways):
+            fit = goes(*way)[k : k + last] & fit
+            if not fit.any():
                 break
         else:
+            at = np.flatnonzero(fit)
             window = ends[at[:, None] + np.arange(len(points))]
             middle = window.mean(axis=(1, 2))
             window = window - middle[:, None, None]
@@ -433,18 +441,22 @@ def distance(a: Shape, b: Shape) -> float:
 
 def _distance(a: np.ndarray, b: np.ndarray) -> float:
     """distance() on arrays of segments, shaped (n, 2, 2)."""
-
-    # Compute endpoint distances together, then compare each segment pair in
-    # both directions. The compiled kernel avoids four broadcast temporaries.
-    ends = cdist(a.reshape(-1, 2), b.reshape(-1, 2))
-    same = np.maximum(ends[::2, ::2], ends[1::2, 1::2])
-    flipped = np.maximum(ends[::2, 1::2], ends[1::2, ::2])
-    gaps = np.minimum(same, flipped)
+    gaps = _gaps(a, b)
 
     def one_way(rows: np.ndarray) -> float:
         return max(rows.mean(), rows.max() / 2)
 
     return float(max(one_way(gaps.min(axis=1)), one_way(gaps.min(axis=0))))
+
+
+def _gaps(a: np.ndarray, b: np.ndarray) -> np.ndarray:
+    """How far each segment of a is from each of b, whichever way they were drawn."""
+    # Compute endpoint distances together, then compare each segment pair in
+    # both directions. The compiled kernel avoids four broadcast temporaries.
+    ends = cdist(a.reshape(-1, 2), b.reshape(-1, 2))
+    same = np.maximum(ends[::2, ::2], ends[1::2, 1::2])
+    flipped = np.maximum(ends[::2, 1::2], ends[1::2, ::2])
+    return np.minimum(same, flipped)
 
 
 def _strokes(paths: list[Path], longest: float = MAX_STROKE) -> list[Path]:
@@ -592,9 +604,11 @@ def match(shape: Shape, shapes: list[tuple[str, Shape]]) -> str | None:
 @dataclass
 class _Table:
     chars: list[str]
-    arrays: list[np.ndarray]
-    aspects: list[float]
-    lengths: list[float]
+    segments: np.ndarray  # of all shapes, end to end
+    starts: np.ndarray  # where each shape's begin
+    counts: np.ndarray
+    aspects: np.ndarray
+    lengths: np.ndarray
     seen: dict = field(default_factory=dict)  # shapes already read: letters repeat
 
 
@@ -617,9 +631,11 @@ def _prepared(shapes: list[tuple[str, Shape]]) -> _Table:
             shapes,
             _Table(
                 [c for c, _ in shapes],
-                arrays,
-                [_aspect(a) for a in arrays],
-                [float(np.linalg.norm(a[:, 1] - a[:, 0], axis=1).sum()) for a in arrays],
+                np.concatenate(arrays),
+                np.cumsum([0, *map(len, arrays[:-1])]),
+                np.asarray([len(a) for a in arrays]),
+                np.asarray([_aspect(a) for a in arrays]),
+                np.asarray([np.linalg.norm(a[:, 1] - a[:, 0], axis=1).sum() for a in arrays]),
             ),
         )
         _TABLES[id(shapes)] = entry
@@ -628,35 +644,30 @@ def _prepared(shapes: list[tuple[str, Shape]]) -> _Table:
 
 def _nearest(shape: np.ndarray, table: _Table) -> str | None:
     best, found = MAX_MATCH, None
-    aspect = _aspect(shape)
-    nearby = [
-        k for k in range(len(table.arrays)) if abs(table.aspects[k] - aspect) <= MAX_ASPECT_GAP
-    ]
-    candidates = [k for k in nearby if abs(len(table.arrays[k]) - len(shape)) <= 4]
-    scaled_shapes = []
+    near = np.abs(table.aspects - _aspect(shape)) <= MAX_ASPECT_GAP
+    alike = np.abs(table.counts - len(shape)) <= 4
+    candidates = np.flatnonzero(near & alike)
+    tried = []
     for scale in SCALES:
-        scaled = shape * scale
-        scaled_shapes.append(scaled)
-        for k in candidates:
-            d = _distance(scaled, table.arrays[k])
-            if d < best:
-                best, found = d, table.chars[k]
+        tried.append(_distances(shape * scale, table))
+        if len(candidates):
+            k = candidates[np.argmin(tried[-1][candidates])]
+            if tried[-1][k] < best:
+                best, found = tried[-1][k], table.chars[k]
         if best < MAX_MATCH / 2:
             return found
 
     # Segment counts change with PDF curve decomposition. For weak or absent
     # matches, also try excluded shapes whose ink length fits the existing scales.
     length = float(np.linalg.norm(shape[:, 1] - shape[:, 0], axis=1).sum())
-    possible = {}
-    for k in nearby:
-        if abs(len(table.arrays[k]) - len(shape)) <= 4 or not length:
-            continue
-        if not min(SCALES) <= table.lengths[k] / length <= max(SCALES):
-            continue
-        d = min(_distance(scaled, table.arrays[k]) for scaled in scaled_shapes)
-        if d < MAX_MATCH:
+    possible: dict[str, float] = {}
+    if length:
+        stretch = table.lengths / length
+        fits = (min(SCALES) <= stretch) & (stretch <= max(SCALES))
+        closest = np.min(tried, axis=0)
+        for k in np.flatnonzero(near & ~alike & fits & (closest < MAX_MATCH)):
             char = table.chars[k]
-            possible[char] = min(d, possible.get(char, MAX_MATCH))
+            possible[char] = min(closest[k], possible.get(char, MAX_MATCH))
     strong = {char for char, d in possible.items() if d < MAX_MATCH / 2}
     if len(strong) == 1:
         return strong.pop()
@@ -665,13 +676,28 @@ def _nearest(shape: np.ndarray, table: _Table) -> str | None:
     return found
 
 
+def _distances(shape: np.ndarray, table: _Table) -> np.ndarray:
+    """distance() of a shape to every one of the table, at once."""
+    gaps = _gaps(shape, table.segments)
+    there = np.minimum.reduceat(gaps, table.starts, axis=1)  # each stroke's nearest in each
+    back = gaps.min(axis=0)
+    return np.maximum.reduce(
+        [
+            there.mean(axis=0),
+            there.max(axis=0) / 2,
+            np.add.reduceat(back, table.starts) / table.counts,
+            np.maximum.reduceat(back, table.starts) / 2,
+        ]
+    )
+
+
 def _window(char: str, points: np.ndarray, edges: tuple[float, float]) -> tuple:
     """A letter ready for spelling: its points, about their middle too, their spread, the
     way of each stroke, and its edges."""
     centred = points - points.mean(axis=(0, 1))
     steps = points[:, 1] - points[:, 0]
     ways = steps / np.linalg.norm(steps, axis=1)[:, None]
-    return char, points, centred, float((centred**2).sum()), ways, edges
+    return char, points, centred, float((centred**2).sum()), ways.tolist(), edges
 
 
 @cache

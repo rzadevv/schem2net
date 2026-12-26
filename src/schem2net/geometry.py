@@ -183,15 +183,22 @@ class GridIndex:
         found = {
             item for item, (a, b, c, d) in self._wide if a <= x1 and x0 <= c and b <= y1 and y0 <= d
         }
-        keys = _keys(span)
-        if _cells(span) > max(self.WIDE, len(self._cells)):
-            keys = [(i, j) for i, j in self._cells if x0 <= i <= x1 and y0 <= j <= y1]
-        for key in keys:
-            found.update(self._cells.get(key, ()))
+        cells = self._cells
+        if _cells(span) > max(self.WIDE, len(cells)):
+            for i, j in cells:
+                if x0 <= i <= x1 and y0 <= j <= y1:
+                    found.update(cells[i, j])
+            return found
+        for i in range(x0, x1 + 1):
+            for j in range(y0, y1 + 1):
+                if (i, j) in cells:
+                    found.update(cells[i, j])
         return found
 
     def _span(self, box: BBox) -> tuple[int, int, int, int]:
-        return tuple(math.floor(v / self.cell) for v in box)
+        x0, y0, x1, y1 = box
+        cell, floor = self.cell, math.floor
+        return floor(x0 / cell), floor(y0 / cell), floor(x1 / cell), floor(y1 / cell)
 
 
 def _cells(span: tuple[int, int, int, int]) -> int:
