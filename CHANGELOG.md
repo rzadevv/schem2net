@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Read Eagle connectors drawn contact by contact, each labelled SV5-1, SV5-2. The contacts
+  were taken for supply signs, which lost the connector and named nets after them.
 - Name a large part by a designator set far from it, where no other part takes it. The
   part was left out.
 - Number a connector by the names that count its pins even where one of them is not read.

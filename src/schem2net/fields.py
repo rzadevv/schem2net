@@ -112,6 +112,7 @@ BALL_NUMBER = re.compile(r"^[A-Z]{1,2}\d{1,2}$")  # of a pin in a grid array, as
 PAD_COUNT = re.compile(r"\*\d+$")  # Eagle writes a pin on several pads as "A6*2"
 # Pins labelled by these are known by a name, not by a pad number.
 NAMED = ("name", "role")
+CONTACT = re.compile(r"^([A-Z][A-Z\d_$]*)(-\d{1,2})$")  # of a connector: SV5-1, IN-12
 COUNTED_SHARE = 0.75  # of a part's pins, those whose names must count them
 ROW_NUMBER = re.compile(r"^([A-Za-z]*)(\d+)$")
 
@@ -238,9 +239,40 @@ def _name_power_symbols(
     drawn = symbols
     if not runs:
         drawn = [s for s in symbols if len(s.pins) != 1 or not number_printed(s.pins[0], scene)]
+    if profile.names_by_layer:
+        _name_contacts(symbols, texts)
+        drawn = [s for s in drawn if not s.ref]
     _name_by_texts(drawn, texts, profile, runs, lambda text: _is_power_name(text, profile))
     if profile.ground_stems and not runs:
         _name_arrows_beside(symbols, texts, scene, profile)
+
+
+def _contacts(texts: list[Text]) -> set[str]:
+    """The names of a connector's contacts, each drawn apart: SV5-1, SV5-2. A supply is not
+    numbered so."""
+    stems = defaultdict(set)
+    for text in texts:
+        if match := CONTACT.match(text.text):
+            stems[match[1]].add(text.text)
+    return {name for names in stems.values() if len(names) > 1 for name in names}
+
+
+def _name_contacts(symbols: list[Symbol], texts: _Texts) -> None:
+    """Take each contact of a connector drawn pin by pin for the connector's pin on that
+    pad: the one by SV5-2 is pad 2 of SV5."""
+    contacts = _contacts(texts.texts)
+    single = [s for s in symbols if len(s.pins) == 1 and not s.ref and not s.power]
+    options = [
+        (gap, k, i)
+        for k, symbol in enumerate(single)
+        for gap, i in texts.near(symbol.bbox, POWER_NAME_GAP)
+        if texts.texts[i].text in contacts
+    ]
+    for k, i in geometry.best_pairs(options, UNPAIRED_COST):
+        ref, pad = CONTACT.match(texts.texts[i].text).groups()
+        single[k].ref, single[k].unit = ref, pad
+        single[k].pins[0].number, single[k].pins[0].how = pad[1:], "read"
+        texts.used.add(i)
 
 
 def _name_arrows_beside(
@@ -813,7 +845,7 @@ def _assign_refs(
     `values` holds the ids of texts drawn where a value goes, `among_values` those
     of texts drawn among values, and `likely`, by id, how likely each text is to be a
     designator, where a model was learned for the generator."""
-    parts = [s for s in symbols if s.pins and not s.power]
+    parts = [s for s in symbols if s.pins and not s.power and not s.ref]
     times = Counter(t.text for t in texts.texts)
     # A word that is some part's value is a value wherever it stands, as in a caption.
     value_words = {t.text for t in texts.texts if id(t) in values and not is_common_ref(t.text)}

@@ -127,3 +127,24 @@ def test_a_large_part_takes_the_far_designator_that_nothing_else_does():
 
     assert (chip.ref, named, texts.used) == ("U1", {id(chip): 0}, {0})
     assert switch.ref is None  # small parts are as often pieces of others
+
+
+def test_contacts_drawn_apart_make_one_connector_and_a_lone_supply_none():
+    from schem2net import fields
+    from schem2net.primitives import Text
+    from schem2net.symbols import Pin, Symbol
+
+    pins = [Pin(0, ((0.0, y), (-2.5, y))) for y in (0.0, 5.0, 10.0)]
+    marks = [
+        Symbol([], (-2.5, y - 1, 1.5, y + 1), [p]) for y, p in zip((0, 5, 10), pins, strict=False)
+    ]
+    names = ["SK1-1", "SK1-2", "VEE-5"]
+    boxes = [(2.0, y - 1, 8.0, y + 1) for y in (0.0, 5.0, 10.0)]
+    texts = fields._Texts(
+        [Text(k, n, b, 1.5, 0.0, None) for k, (n, b) in enumerate(zip(names, boxes, strict=False))]
+    )
+
+    fields._name_contacts(marks, texts)
+
+    assert [(s.ref, s.pins[0].number) for s in marks] == [("SK1", "1"), ("SK1", "2"), (None, None)]
+    assert texts.used == {0, 1}
