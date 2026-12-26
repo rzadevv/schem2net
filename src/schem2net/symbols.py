@@ -1273,7 +1273,22 @@ def _flag_on_tip(chain, a: Point, b: Point, scene: Scene, index: GridIndex) -> b
         extra_a, extra_b = _extra_contacts(a), _extra_contacts(b)
         if (extra_a > 0) != (extra_b > 0):
             return extra_a > extra_b
+        # A resistor's box is as small as a flag, which points at the tip it is set on.
+        points_a, points_b = (_flag_points_at(e, chain, scene, index) for e in (a, b))
+        if points_a != points_b:
+            return points_b
     return None
+
+
+def _flag_points_at(end: Point, chain, scene: Scene, index: GridIndex) -> bool:
+    """Whether a pin ends on a corner of an outline in a colour not its own, as a flag's is
+    and the arrowhead of a potentiometer's wiper is not."""
+    return any(
+        geometry.distance(end, p) <= TOUCH
+        for shape in (scene.shapes[j] for j in index.near(end, TOUCH))
+        if shape.closed and shape.color != chain[0].color
+        for p in shape.points
+    )
 
 
 def _body_size(

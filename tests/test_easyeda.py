@@ -172,3 +172,26 @@ def test_a_chips_red_supply_pin_is_part_of_it(tmp_path, pdf_builder):
 
     assert len(scene.wires) == 2
     assert len(scene.shapes) == 2
+
+
+def test_a_flag_as_large_as_the_resistor_it_is_set_on_leaves_its_pin():
+    from schem2net import profile, symbols
+
+    from .test_extract import SceneBuilder
+
+    brown, blue = (135, 0, 0), (0, 0, 255)
+    b = SceneBuilder()
+    b.shape((20, 19), (25, 19), (25, 21), (20, 21), (20, 19), width=0.25, color=brown)
+    b.shape((20, 20), (17.5, 20), width=0.25, color=brown)
+    b.shape((25, 20), (27.5, 20), width=0.25, color=brown)
+    # A net flag on each tip, no wire between, and the next part's flag touching each.
+    for x, way, y in ((17.5, -1, 20), (27.5, 1, 20), (17.5, -1, 22.6), (27.5, 1, 22.6)):
+        outline = [(0, 0), (1.3, -1.3), (5.1, -1.3), (5.1, 1.3), (1.3, 1.3), (0, 0)]
+        b.shape(*[(x + way * dx, y + dy) for dx, dy in outline], width=0.25, color=blue)
+    scene = b.scene
+    profile_ = profile.load("easyeda")
+    index = symbols.GridIndex(boxes=(s.bbox for s in scene.shapes))
+
+    pins = symbols._find_pins(scene, index, profile_)
+
+    assert sorted(p.at for p in pins.values()) == [(17.5, 20), (27.5, 20)]

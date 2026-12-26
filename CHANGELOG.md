@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Keep a small EasyEDA part's pin when a net flag as large as the part is set straight on
+  it, with no wire between. The pin and its connection were lost.
 - Find a KiCad part in the indexed libraries by a name its value extends, such as an order
   code, or that extends its value, where that symbol lies over the drawn one.
 - Number the ends of Eagle's three-way solder jumpers, whose pads turn about pad 2 alike in
