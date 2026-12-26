@@ -49,8 +49,9 @@ if TYPE_CHECKING:
 
 REF_SEARCH = 10.0  # mm around a symbol body
 PLUS_SIZE = (0.3, 2.0)  # mm; the strokes of a + in a symbol
-PLUS_SLACK = 0.06  # mm between their middles
-PLUS_REACH = 0.6  # mm from a part to its +, which is nearer one pin by as much
+POLARISED = re.compile(r"^(C|BT|BAT)\d")  # of these pin 1 is the positive
+PLUS_SLACK = 0.06  # mm between their middles, and in length
+PLUS_REACH = 0.6  # mm by which it is nearer one pin
 PLUS_GAP = 1.5  # mm between a polarised part and the + printed by its pin
 FAR_REF_SEARCH = 40.0  # mm, for a large part and a designator that are all that is left
 POWER_NAME_GAP = 2.5  # mm between a power symbol and its name
@@ -275,33 +276,28 @@ def _by_plus(parts: list[Symbol], pluses: list[Text], symbols: list[Symbol]) -> 
     return min(parts[0].pins, key=lambda p: geometry.distance(p.at, centre))
 
 
-def _drawn_pluses(scene: Scene) -> list[Point]:
-    """The middles of the + signs drawn as a level and an upright stroke alike."""
-    level, upright = [], {}
-    for shape in scene.shapes:
-        size = geometry.longest_side(shape.bbox)
-        if len(shape.points) == 2 and PLUS_SIZE[0] < size < PLUS_SIZE[1]:
-            (x, y), key = (at := geometry.center(shape.bbox)), round(size, 1)
-            if geometry.is_horizontal(shape.points):
-                level.append((at, key))
-            elif geometry.is_axis_aligned(shape.points):
-                upright.setdefault((round(x), round(y)), []).append((at, key))
-    return [
-        at
-        for at, key in level
-        for dx, dy in itertools.product((-1, 0, 1), repeat=2)
-        for other, size in upright.get((round(at[0]) + dx, round(at[1]) + dy), ())
-        if size == key and geometry.distance(at, other) < PLUS_SLACK
-    ]
-
-
-def _plus_of(symbol: Symbol, pluses: list[Point]) -> Point | None:
-    """Where the one + drawn at a two-pin part is, if clearly by one of its pins."""
-    near = [p for p in pluses if geometry.bbox_gap((*p, *p), symbol.bbox) <= PLUS_REACH]
-    if len(near) != 1:
+def _plus_of(symbol: Symbol, scene: Scene) -> Point | None:
+    """Where a polarised two-pin part draws its one +, a level and an upright stroke alike,
+    if clearly by one of its pins."""
+    if not POLARISED.match(symbol.ref or ""):  # a meter's + is its pin 2
         return None
-    a, b = (geometry.distance(pin.at, near[0]) for pin in symbol.pins)
-    return near[0] if abs(a - b) >= PLUS_REACH else None
+    strokes = [
+        s
+        for s in (scene.shapes[i] for i in symbol.shapes)
+        if len(s.points) == 2 and PLUS_SIZE[0] < geometry.longest_side(s.bbox) < PLUS_SIZE[1]
+    ]
+    pluses = [
+        geometry.center(a.bbox)
+        for a, b in itertools.permutations(strokes, 2)
+        if geometry.is_horizontal(a.points)
+        and abs(b.points[0][0] - b.points[1][0]) < PLUS_SLACK
+        and geometry.distance(geometry.center(a.bbox), geometry.center(b.bbox)) < PLUS_SLACK
+        and abs(geometry.longest_side(a.bbox) - geometry.longest_side(b.bbox)) < PLUS_SLACK
+    ]
+    if len(pluses) != 1:
+        return None
+    a, b = (geometry.distance(pin.at, pluses[0]) for pin in symbol.pins)
+    return pluses[0] if abs(a - b) >= PLUS_REACH else None
 
 
 def _in_turn(two: Pin, ends: list[Pin]) -> list[Pin]:
@@ -1521,7 +1517,6 @@ def _number_pins(symbols: list[Symbol], scene: Scene, profile: Profile, taken: s
     # the triangle, other parts from the top or bottom, then the left.
     signs = [*scene.fields, *numbers, *scene.pin_names] if profile.plus_pin_names else []
     pluses = [t for t in signs if t.text == "+"]
-    drawn_pluses = _drawn_pluses(scene)
     by_ref: dict[str, list[Symbol]] = {}
     for s in symbols:
         if s.ref:
@@ -1562,7 +1557,7 @@ def _number_pins(symbols: list[Symbol], scene: Scene, profile: Profile, taken: s
         else:
             down = -1 if profile.hidden_pin_one_at_bottom else 1
             order = sorted(part_pins, key=lambda p: (down * p.at[1], p.at[0]))
-            if len(parts) == 1 and len(order) == 2 and (at := _plus_of(parts[0], drawn_pluses)):
+            if len(parts) == 1 and len(order) == 2 and (at := _plus_of(parts[0], scene)):
                 order.sort(key=lambda p: geometry.distance(p.at, at))  # pin 1 is the positive
         for number, pin in enumerate(order, 1):
             pin.number = str(number)

@@ -440,9 +440,10 @@ def _extract(
                     library.resolve(result.symbols, parts, by_name, result.scene.fields)
             every = [symbol for symbols in drawn for symbol in symbols]
             fields.names_apart(every, rules.role_pads)
-            keep_blocks_apart(
-                [(r.page.block, r.scene, r.symbols) for r in read], rules.names_case_blind
-            )
+            if len(read) == len(pages):  # a name on a page left unread may join the blocks
+                keep_blocks_apart(
+                    [(r.page.block, r.scene, r.symbols) for r in read], rules.names_case_blind
+                )
             for result in read:
                 try:
                     netlister.add_page(result.scene, result.symbols)

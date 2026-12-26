@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Read numbers such as 10 and 16 whole where a PDF places each digit by itself.
 - Number a polarised part whose pin numbers are hidden from the + drawn by its pin 1.
 - Leave an upright supply name to its sign where another net's wire runs beside it.
 - Attach a known net name that reaches past the end of its wire.

@@ -275,3 +275,40 @@ def test_a_name_two_orcad_blocks_use_is_each_blocks_own():
         ["LED1_LED Module", "RUN", "GND"],
         ["led1_MCU Module", "RUN", "GND", "ONE"],
     ]
+
+
+def test_what_joins_orcad_blocks_keeps_them_joined():
+    from schem2net.bookmarks import blocks_from_outline
+    from schem2net.nets import keep_blocks_apart
+    from schem2net.primitives import Text
+    from schem2net.scene import Scene, Shape
+    from schem2net.symbols import Symbol
+
+    # A block within a block meets it on the outer one's page.
+    outline = [
+        (0, "Design Hierarchy", None),
+        (1, "Root [DEMO]", 0),
+        (2, "Radio [RADIO]", 1),
+        (3, "P2: Radio", 1),
+        (3, "Filter [FILTER]", 2),
+        (4, "P3: Filter", 2),
+    ]
+    assert blocks_from_outline(outline) == {1: "Radio", 2: "Radio"}
+
+    arrow = [(0, 0), (3, 0), (4, 1), (3, 2), (0, 2), (0, 0)]
+
+    def names(points, root=()):
+        def page(block, texts=()):
+            shape = Shape(0, points, 0.2, (0, 0, 4, 2), 0, None)
+            shape.filled = False
+            fields = [Text(k, n, (9, 9, 12, 10), 1.0, 0.0, None) for k, n in enumerate(texts)]
+            sign = Symbol([0], (0, 0, 4, 2), [], power="BATT")
+            return block, Scene(page=1, shapes=[shape], fields=fields), [sign] if block else []
+
+        pages = [page(None, root), page("A"), page("B")]
+        keep_blocks_apart(pages, case_blind=True)
+        return [s.power for _, _, symbols in pages for s in symbols]
+
+    assert names(arrow) == ["BATT_A", "BATT_B"]
+    assert names([(0, 0), (4, 0)]) == ["BATT", "BATT"]  # a power symbol: the whole design's
+    assert names(arrow, root=["BATT"]) == ["BATT", "BATT"]  # the root wires the two ports

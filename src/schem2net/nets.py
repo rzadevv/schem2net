@@ -84,20 +84,36 @@ class Result(NamedTuple):
     wire_nets: dict[tuple[int, int], str]  # (page, wire index) -> net id, for drawing
 
 
+PORT_POINTS = 6  # of a port's outline, an arrow with five corners, back to its first
+
+
 def keep_blocks_apart(
     pages: list[tuple[str | None, Scene, list[Symbol]]], case_blind: bool
 ) -> None:
     """Write the block after a name that two blocks use and the root's pages do not, as
-    OrCAD's netlists do: a name is its own block's, and blocks meet on the page that holds
-    them. Supplies are the whole design's. `pages` come with their block, None in the root."""
+    OrCAD's netlists do: a port or an alias is its own block's, and blocks meet on the
+    root's pages. A power symbol is the whole design's. `pages` come with their block,
+    None in the root."""
 
     def key(name: str) -> str:
         return name_key(name).upper() if case_blind else name_key(name)
 
+    def is_port(symbol: Symbol, scene: Scene) -> bool:  # an arrow; signs are strokes, triangles
+        drawn = [scene.shapes[i] for i in symbol.shapes]
+        return any(s.closed and len(s.points) >= PORT_POINTS for s in drawn)
+
     used: dict[str, set[str | None]] = defaultdict(set)
     for block, scene, symbols in pages:
-        for name in [s.power for s in symbols if s.power] + [n.text for n in scene.labels]:
-            used[key(name)].add(block)
+        for symbol in symbols:
+            if symbol.power:
+                used[key(symbol.power)].add(block if is_port(symbol, scene) else None)
+        for label in scene.labels:
+            used[key(label.text)].add(block)
+        if block is None:  # the ports of the blocks it holds are only names there
+            for text in [*scene.fields, *scene.pin_names, *scene.pin_numbers]:
+                used[key(text.text)].add(None)
+            for pin in (pin for symbol in symbols for pin in symbol.pins if pin.name):
+                used[key(pin.name)].add(None)
     apart = {
         name
         for name, where in used.items()

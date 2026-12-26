@@ -181,11 +181,12 @@ def test_a_reference_to_another_sheet_is_no_part_of_a_name_and_a_fraction_is():
     from schem2net.primitives import Text
     from schem2net.scene import Scene, drop_sheet_references
 
-    names = ["3V3/5.2B", "GND/1.4C", "TX/2", "3V3/9.2B"]
+    ratings = ["5V/2.1A", "12V/2.5A", "10R/1.5W"]
+    names = ["3V3/5.2B", "GND/1.4C", "TX/2", "3V3/9.2B", *ratings]
     page = Scene(page=1, fields=[Text(0, n, (0, 0, 9, 1), 1.0, 0.0, None) for n in names])
     drop_sheet_references(page, sheets=6)
     # Its own sheet, a bare number and a sheet the document lacks tell nothing.
-    assert [t.text for t in page.fields] == ["3V3", "GND/1.4C", "TX/2", "3V3/9.2B"]
+    assert [t.text for t in page.fields] == ["3V3", *names[1:]]
 
 
 def test_a_label_on_a_tip_names_the_pins_stacked_there():

@@ -44,7 +44,8 @@ def read(file: str | Path, source: Source) -> Design | None:
 
 def blocks(file: str | Path) -> dict[int, str]:
     """The hierarchical block each page is of, by page index, from OrCAD's design hierarchy:
-    `Root [DEMO] > P2: Diagram > MCU Module [MCU] > P5: MCU`. Pages of the root are left out."""
+    `Root [DEMO] > P2: Diagram > MCU Module [MCU] > P5: MCU`: the outermost, as blocks inside
+    it meet on its own pages. Pages of the root are left out."""
     with closing(pdfium.PdfDocument(file)) as pdf:
         outline = [
             (item.level, item.get_title(), dest.get_index() if (dest := item.get_dest()) else None)
@@ -63,7 +64,7 @@ def blocks_from_outline(outline: list[tuple[int, str, int | None]]) -> dict[int,
         if block := BLOCK.fullmatch(title):
             above.append((level, block[1]))
         elif page is not None and SHEET.match(title) and len(above) > 1:
-            found[page] = above[-1][1]
+            found[page] = above[1][1]
     return found
 
 
