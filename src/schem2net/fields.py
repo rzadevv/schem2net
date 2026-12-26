@@ -47,6 +47,7 @@ if TYPE_CHECKING:
     from schem2net.symbols import Pin, Runs, Symbol
 
 REF_SEARCH = 10.0  # mm around a symbol body
+FAR_REF_SEARCH = 40.0  # mm, for a large part and a designator that are all that is left
 POWER_NAME_GAP = 2.5  # mm between a power symbol and its name
 PRINT_SCALES = (1.0, 0.5, 2.0, math.sqrt(0.5), math.sqrt(2.0))  # A-series steps
 FLAG_CLEAR = 0.5  # mm by which a flag's own name is plainly nearer than any other
@@ -111,6 +112,7 @@ BALL_NUMBER = re.compile(r"^[A-Z]{1,2}\d{1,2}$")  # of a pin in a grid array, as
 PAD_COUNT = re.compile(r"\*\d+$")  # Eagle writes a pin on several pads as "A6*2"
 # Pins labelled by these are known by a name, not by a pad number.
 NAMED = ("name", "role")
+COUNTED_SHARE = 0.75  # of a part's pins, those whose names must count them
 ROW_NUMBER = re.compile(r"^([A-Za-z]*)(\d+)$")
 
 
@@ -1008,7 +1010,34 @@ def _assign_refs(
     if likely or profile.names_by_layer:
         unnamed = [p for k, p in enumerate(parts) if k not in taken]
         _name_by_function(unnamed, texts, profile, among_values, likely or {})
-    return {id(parts[si]): ti for ti, si in used.items()}
+    named = {id(parts[si]): ti for ti, si in used.items()}
+    return named | _name_from_afar(parts, texts, values | among_values, likely or {})
+
+
+def _name_from_afar(
+    parts: list[Symbol], texts: _Texts, values: set[int], likely: dict[int, float]
+) -> dict[int, int]:
+    """Name each large part left without a name by the designator no part took that is
+    nearest to it, if of all such parts it is the nearest to that one: a designator is set
+    clear of the labels on the part's pins, or was left where the part once stood.
+    Returns what _assign_refs() does."""
+    unnamed = [s for s in parts if not s.ref and len(s.pins) >= MANY_PINS]
+    options = []
+    for k, symbol in enumerate(unnamed):
+        for gap, ti in texts.near(symbol.body or symbol.bbox, FAR_REF_SEARCH):
+            text = texts.texts[ti]
+            sure = likely.get(id(text), 1.0) >= 0.5 and id(text) not in values
+            if sure and is_common_ref(text.text) and not is_pin_name(symbol, text):
+                options.append((gap, k, ti))
+    nearest_text = {k: ti for _, k, ti in sorted(options, reverse=True)}
+    nearest_part = {ti: k for _, k, ti in sorted(options, reverse=True)}
+    named = {}
+    for k, ti in nearest_text.items():
+        if nearest_part[ti] == k:
+            _set_ref(unnamed[k], texts.texts[ti].text)
+            texts.used.add(ti)
+            named[id(unnamed[k])] = ti
+    return named
 
 
 def _fit_marks(marks: list[tuple[str, BBox]], texts: list[Text]) -> list[tuple[str, BBox]]:
@@ -1504,18 +1533,27 @@ def names_apart(symbols: list[Symbol], role_pads: dict[str, str] | None = None) 
     roles take their usual pads where the generator has some, and are flagged; not where the
     part has other units, whose pads they would be taken for, or is a leaded transistor by
     its value, whose order differs. Names that count
-    a part's pins from 1, as on a header, are taken for its numbers, and flagged; not
-    where the part has other units, whose numbers they may repeat. Takes every page's
+    a part's pins from 1, as on a header, are taken for its numbers, and flagged, though a
+    few be unread or words; not where the part has other units, whose numbers they may
+    repeat. Takes every page's
     symbols at once."""
     drawn = Counter(symbol.ref for symbol in symbols)
     pins_of = Counter(symbol.ref for symbol in symbols for _ in symbol.pins)
     for symbol in symbols:
         usual = pins_of[symbol.ref] == 3 and not LEADED.match(symbol.value or "")
         named = [pin.number for pin in symbol.pins if pin.how == "name"]
-        count = [str(k) for k in range(1, len(symbol.pins) + 1)]
-        counted = drawn[symbol.ref] == 1 and len(named) > 1 and sorted(named) == sorted(count)
+        count = {str(k) for k in range(1, len(symbol.pins) + 1)}
+        digits = [name for name in named if name.isdecimal()]
+        counted = (
+            drawn[symbol.ref] == 1
+            and len(digits) > 1
+            and len(digits) >= COUNTED_SHARE * len(symbol.pins)
+            and len(set(digits)) == len(digits)
+            and count.issuperset(digits)
+            and all(pin.number is None or pin.how == "name" for pin in symbol.pins)
+        )
         for pin in symbol.pins:
-            if counted:
+            if counted and pin.number in count:
                 pin.name = pin.number
             elif pin.how == "role" and role_pads and usual:
                 pin.name, pin.number, pin.how = pin.number, role_pads[pin.number], "position"

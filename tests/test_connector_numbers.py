@@ -88,3 +88,42 @@ def test_inside_labels_do_not_override_external_pad_numbers():
     number(part, scene)
     assert [p.number for p in part.pins] == ["7", "8"]
     assert all(p.how == "read" for p in part.pins)
+
+
+def test_names_that_count_most_pins_number_them_though_one_was_not_read():
+    from schem2net import fields
+    from schem2net.symbols import Pin, Symbol
+
+    def part(*names):
+        pins = [Pin(0, ((0.0, k), (1.0, k)), n, "name" if n else None) for k, n in enumerate(names)]
+        return Symbol([], (0.0, 0.0, 5.0, 9.0), pins=pins, ref="J1")
+
+    header, chip = part("1", "2", None, "4", "5"), part("1", "GND", "VCC", "OUT", "3")
+    fields.names_apart([header])
+    fields.names_apart([chip])
+
+    assert [p.number for p in header.pins] == ["1", "2", None, "4", "5"]
+    assert [p.number for p in chip.pins] == [None] * 5
+
+
+def test_a_large_part_takes_the_far_designator_that_nothing_else_does():
+    from schem2net import fields
+    from schem2net.primitives import Text
+    from schem2net.symbols import Pin, Symbol
+
+    def part(x, pins):
+        lines = [((x, float(k)), (x - 3.0, float(k))) for k in range(pins)]
+        return Symbol([], (x, 0.0, x + 10, 20.0), pins=[Pin(0, line) for line in lines])
+
+    chip, switch = part(50.0, 8), part(100.0, 2)
+    texts = fields._Texts(
+        [
+            Text(0, "U1", (20.0, 0.0, 23.0, 2.0), 2.0, 0.0, None),
+            Text(1, "SW1", (120.0, 0.0, 124.0, 2.0), 2.0, 0.0, None),
+        ]
+    )
+
+    named = fields._name_from_afar([chip, switch], texts, set(), {})
+
+    assert (chip.ref, named, texts.used) == ("U1", {id(chip): 0}, {0})
+    assert switch.ref is None  # small parts are as often pieces of others

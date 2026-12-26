@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Name a large part by a designator set far from it, where no other part takes it. The
+  part was left out.
+- Number a connector by the names that count its pins even where one of them is not read.
+  All its pins were left as `?1`, `?2`.
 - Name KiCad parts by the list of symbols their PDF carries in its bookmarks, where most
   listed names are printed inside their boxes. Designators set far from their parts were
   missed. `--drawing-only` leaves the list out.
