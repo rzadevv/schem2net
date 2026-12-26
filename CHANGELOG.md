@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Read #, $, @ and square brackets in Eagle's vector font.
 - Read EasyEDA net labels given a colour of their own, by the dot in that colour.
 - Leave the name of an EasyEDA supply sign to it where another net's wire runs below it.
 - Attach a known net name to a wire that others meet beneath it.

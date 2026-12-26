@@ -43,6 +43,15 @@ the open question about such inputs covers them too.
 
 So a new run alone does not reproduce the file.
 
+`eagle_font.json` has five more characters (SHA-256
+`a83c657ca7d303240725d8c6d4d17bc38bad3d71caf4cdf266e78045fba08e23`),
+the others being as they were. `$`, `@`, `[` and `]` were learned by `bench.font` on
+2026-12-26 from the Eagle designs with a source in the dev splits of C, D, K, L and W;
+`$` and the brackets were found in `vmayoral-beaglebone-capes` (K), `lightshaker` and
+`picotracker-lora` (L) and `phi` (W). `#` was measured by hand from the strokes of
+`vera-atari-pbi` (L), as the learner takes its left upright for a letter of its own. A
+table learned anew from all five corpora read 419 pins fewer and was not used.
+
 ## What can be established
 
 All five assets are byte-identical in the initial audit baseline, recent baseline
