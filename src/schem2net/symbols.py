@@ -951,7 +951,18 @@ def _set_on_tips(
             if crossed:
                 continue
             body, tips = _contacts(inner, {shape.id}, scene, index)
-            drawn_on = level and not any(j in pins for j in tips)
+            # A stub from the body, taken for a pin, that a longer line of the pins' own width
+            # goes on from is the drawing's: the pin is where both end.
+            drawn_on = level and not any(
+                j in pins
+                and (
+                    not profile.pins_of_one_width
+                    or geometry.distance(inner, pins[j].at) > TOUCH
+                    or geometry.distance(*pins[j].line) >= geometry.distance(inner, outer) - TOUCH
+                    or dot(geometry.unit(*pins[j].line), geometry.unit(inner, outer)) < 0.99
+                )
+                for j in tips
+            )
             if body or (drawn_on and _goes_on(shape, inner, tips, scene, index)):
                 found[shape.id] = Pin(shape.id, (inner, outer))
                 meets[shape.id] = met if level else []

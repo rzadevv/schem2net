@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Keep the pin of an Eagle part, such as a capacitor, that a ground or supply sign is set
+  straight on, where the pin goes on from a stub of the part's own drawing.
 - Keep a small EasyEDA part's pin when a net flag as large as the part is set straight on
   it, with no wire between. The pin and its connection were lost.
 - Find a KiCad part in the indexed libraries by a name its value extends, such as an order

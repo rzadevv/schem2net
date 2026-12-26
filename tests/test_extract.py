@@ -4371,3 +4371,23 @@ def test_a_plus_names_the_pads_of_the_part_it_is_by_and_not_of_its_neighbour():
     found = symbols.find(b.scene, profile.load("eagle"))
     pads = {s.ref: {p.number: p.at[1] for p in s.pins} for s in found}
     assert sorted(pads.values(), key=str) == [{"+": 17.46, "-": 27.54}, {"1": 17.46, "2": 27.54}]
+
+
+def test_a_capacitors_pin_goes_on_from_its_stub_to_a_ground_sign_set_on_it():
+    """Eagle's capacitor: plates, a stub from each and a pin on the stub. The upper pin ends
+    on a wire, the lower on the tip of a ground sign's own pin."""
+    red = (128, 0, 0)
+    b = SceneBuilder()
+    for y in (21.8, 22.8):
+        plate = ((18, y), (22, y), (22, y + 0.5), (18, y + 0.5), (18, y))
+        b.shape(*plate, width=0.04, color=red)
+    for y0, y1 in ((17.5, 20), (20, 21.8), (23.3, 25.1), (25.1, 27.6), (27.6, 30.1)):
+        b.shape((20, y0), (20, y1), width=0.17, color=red)
+    b.shape((18, 30.1), (22, 30.1), width=0.25, color=red)
+    b.scene.wires.append(((20, 10), (20, 17.5)))
+    _grey(b, "C6", 23.5, 21)
+    _grey(b, "GND", 18.8, 31)
+
+    found = symbols.find(b.scene, profile.load("eagle"))
+    pins = {s.ref or s.power: sorted(p.at[1] for p in s.pins) for s in found}
+    assert pins == {"C6": [17.5, 27.6], "GND": [27.6]}
