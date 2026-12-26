@@ -574,6 +574,36 @@ def test_a_supply_arrow_takes_the_voltage_written_along_its_stem():
     assert [s.power for s in symbols.find(b.scene, EAGLE)] == ["+3V3"]
 
 
+def test_a_supply_sign_takes_the_name_beside_it_that_a_sign_drawn_the_same_has():
+    b = SceneBuilder()
+    for x, word, box in ((20, "3.3V", (17, 15, 23, 16.8)), (60, "3.3V", (62.2, 17, 64, 23))):
+        ring = [
+            (x + 1.3 * c, 18.7 + 1.3 * s) for c, s in ((0, 1), (1, 0), (0, -1), (-1, 0), (0, 1))
+        ]
+        b.shape(*ring, width=0.25, color=RED)
+        b.shape((x, 20), (x, 22.5), width=0.13, color=RED)
+        b.scene.wires.append(((x, 22.5), (x, 40)))
+        b.scene.fields.append(
+            Text(b.seq, word, box, 1.8, 0.0 if x == 20 else 90.0, GREY, b.seq + 1)
+        )
+    signs = symbols.find(b.scene, EAGLE)
+    assert [s.power for s in signs] == ["3.3V", "3.3V"]
+    b.shape((90, 20), (90, 22.5), width=0.13, color=RED)  # a stem alone is another drawing
+    b.scene.wires.append(((90, 22.5), (90, 40)))
+    b.scene.fields.append(Text(b.seq, "3.3V", (91, 17, 92.8, 23), 1.8, 90.0, GREY, b.seq + 1))
+    assert [s.power for s in symbols.find(b.scene, EAGLE)].count("3.3V") == 2
+
+
+def test_two_bars_across_a_stem_are_eagles_analog_ground():
+    b = SceneBuilder()
+    b.shape((18.13, 22.51), (21.87, 22.51), width=0.3, color=RED)
+    b.shape((18.92, 23), (21.08, 23), width=0.3, color=RED)
+    b.shape((20, 20), (20, 22.51), width=0.2, color=RED)
+    b.scene.wires.append(((20, 20), (20, 5)))
+    (sign,) = symbols.find(b.scene, EAGLE)
+    assert (sign.power, sign.power_hidden) == ("AGND", True)
+
+
 def _supply(b, x, y, down):
     """An Altium supply bar on a stem, or a ground sign, hung from (x, y); its stem last."""
     bars = [(1.4, 3.5)] if not down else [(1.8, 1.8), (1.2, 2.3), (0.7, 2.8), (0.2, 3.4)]

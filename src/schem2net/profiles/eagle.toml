@@ -32,6 +32,7 @@ one_name = true  # a net has one name, which all its labels show
 
 [power]
 unnamed_ground = "GND"  # supply symbols whose name is hidden
+ground_signs = { two_bars = "AGND" }
 ground_stems = true  # GND's stem, ending on the wire, reads as a pin
 
 [pins]

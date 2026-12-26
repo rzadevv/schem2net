@@ -8,6 +8,8 @@
   set straight on a ground sign, and EasyEDA pins beside a no-connect cross.
 - Read EasyEDA net labels set at the end of a wire on a sheet drawn large, and those set
   straight on a pin.
+- Read Eagle's analog ground, two bars across a stem, and supply signs whose name is
+  turned or set to one side.
 - Read Eagle's gates called by words, such as U9_MCU_PWR, as units of their part, and its
   cross-reference boxes set straight on a pin as labels.
 - Find the scale of a black print whose letters are drawn as strokes; no longer lose a page

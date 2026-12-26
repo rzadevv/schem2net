@@ -110,6 +110,7 @@ MEET = 0.15  # mm between lines that meet in a symbol's drawing
 
 # A tolerance, voltage, power or current rating; "1A" may name a pad, "1.5A" does not.
 RATING = re.compile(r"^\d+([./]\d+)?\s*(%|[mkuμµ]?[VW])$|^\d+[./]\d+\s*[muμµ]?A$")
+SUPPLY_NAME_GAP = 1.2  # mm between a supply sign and its name, whichever side it is on
 SUPPLY = re.compile(r"^[+-]\d+([.,]\d+)?V\d*$|^V(CC|DD|EE|SS)\w*$")  # a supply's usual names
 BARE_VOLTAGE = re.compile(r"^[+-]\d+([.,]\d+)?$")  # +5, -12
 BALL_NUMBER = re.compile(r"^[A-Z]{1,2}\d{1,2}$")  # of a pin in a grid array, as D2 or AB14
@@ -151,7 +152,10 @@ def annotate(symbols: list[Symbol], scene: Scene, profile: Profile, runs: Runs |
             # A part with a real pin is a component, such as a mounting hole.
             if (
                 not _has_real_pin(symbol, scene, profile)
-                and _looks_like_ground(symbol, scene)
+                and (
+                    _looks_like_ground(symbol, scene)
+                    or ("two_bars" in profile.ground_signs and _is_two_bars(symbol, scene))
+                )
                 and not _wired_apart(symbol, scene, wired, landing)
             ):
                 # A piece drawn beside it, or further along its bits, may have taken its name;
@@ -382,7 +386,21 @@ def _name_arrows_beside(
             level = round(text.angle) % 180 == 90 * along
             if level and SUPPLY.match(text.text) and min(hi, end) - max(lo, start) > (hi - lo) / 2:
                 options.append((gap, k, i))
-    for _, k, i in sorted(options):
+
+    # Last, however they are turned: the name, close by, of another sign drawn the same.
+    def drawing(symbol: Symbol) -> tuple:
+        shapes = [scene.shapes[i] for i in symbol.shapes]
+        return tuple(sorted((len(s.points), s.closed) for s in shapes))
+
+    known = {(s.power, drawing(s)) for s in symbols if s.power}
+    close = [
+        (gap, k, i)
+        for k, symbol in enumerate(symbols)
+        if symbol.pins and _could_be_power(symbol)
+        for gap, i in texts.near(symbol.bbox, SUPPLY_NAME_GAP)
+        if (texts.texts[i].text, drawing(symbol)) in known
+    ]
+    for _, k, i in sorted(options) + sorted(close):
         if not symbols[k].power and i not in texts.used:
             symbols[k].power = texts.texts[i].text
             texts.used.add(i)
@@ -635,6 +653,8 @@ def _ground_name(symbol: Symbol, scene: Scene, profile: Profile) -> str | None:
         return signs["triangle"]
     if "rake" in signs and _is_rake(symbol, scene):
         return signs["rake"]
+    if "two_bars" in signs and _is_two_bars(symbol, scene):
+        return signs["two_bars"]
     return profile.unnamed_ground
 
 
@@ -648,6 +668,12 @@ def _looks_like_ground(symbol: Symbol, scene: Scene) -> bool:
         or _is_tee(symbol, scene)
         or _bare_triangle_base(symbol, scene) is not None
     )
+
+
+def _is_two_bars(symbol: Symbol, scene: Scene) -> bool:
+    """A stem and two bars across it, one shorter."""
+    lines = all(len(scene.shapes[i].points) == 2 for i in symbol.shapes)
+    return lines and len(symbol.shapes) == 3 and _has_bars(symbol, scene, least=2)
 
 
 def _is_rake(symbol: Symbol, scene: Scene) -> bool:
@@ -778,7 +804,7 @@ def _straight_on(a: Segment, b: Segment) -> Segment | None:
     return None
 
 
-def _has_bars(symbol: Symbol, scene: Scene) -> bool:
+def _has_bars(symbol: Symbol, scene: Scene, least: int = 3) -> bool:
     lines = [scene.shapes[i].points for i in symbol.shapes if len(scene.shapes[i].points) == 2]
     for horizontal in (True, False):
         bars = [ln for ln in lines if geometry.is_horizontal(tuple(ln)) == horizontal]
@@ -792,7 +818,7 @@ def _has_bars(symbol: Symbol, scene: Scene) -> bool:
         apart = all(b - a > CORNER_GAP for a, b in itertools.pairwise(offsets))
         centres = [(ln[0][1 - across] + ln[1][1 - across]) / 2 for ln in by_offset]
         centred = max(centres, default=0) - min(centres, default=0) <= CORNER_GAP
-        if len(lengths) >= 3 and shrinking and distinct and apart and centred:
+        if len(lengths) >= least and shrinking and distinct and apart and centred:
             return True
     return False
 
