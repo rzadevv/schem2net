@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Find a KiCad part in the indexed libraries by a name its value extends, such as an order
+  code, or that extends its value, where that symbol lies over the drawn one.
 - Number the ends of Eagle's three-way solder jumpers, whose pads turn about pad 2 alike in
   most libraries, and mark them as inferred. They were left without numbers.
 - Name the pads of Eagle's polarised capacitors + and -, as its libraries do, where a + is

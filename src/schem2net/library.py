@@ -308,6 +308,7 @@ CELL = 1.0  # mm, of the grid used to look pin ends up
 COVER = 0.8  # share of a unit's shown pins that must be drawn
 RENUMBERED = 0.1  # share of the numbers read that may differ from the library's
 NEAR = 5.0  # mm around a part searched for texts that name it
+MIN_NAME = 5  # characters of a part number that tell it from others
 MIN_SHAPE = 3  # pins that make a part's shape tell it from others
 
 
@@ -333,6 +334,8 @@ def resolve(
 
     The part is looked up by its value, and failing that by the texts printed around
     it, as a value may have been read wrongly; two pins say too little to go on then.
+    Where neither is in the library, a name that the value extends, or that extends the
+    value, serves if its symbol lies over the drawing.
     """
     index = GridIndex(cell=5.0, boxes=(t.bbox for t in texts))
     gained = 0
@@ -340,7 +343,8 @@ def resolve(
         if symbol.power or not symbol.pins:
             continue
         unit = _unit_number(symbol.unit)
-        entries = library.get((symbol.value or "").strip().lower(), [])
+        value = (symbol.value or "").strip().lower()
+        entries = library.get(value, [])
         placed = [f for entry in entries for f in _fits(symbol, entry[1], unit)]
         if not placed and len(symbol.pins) >= MIN_SHAPE:
             box = grown(symbol.bbox, NEAR)
@@ -348,6 +352,11 @@ def resolve(
             others = [e for key in sorted(keys) for e in library.get(key, ())]
             placed = [f for entry in others for f in _fits(symbol, entry[1], unit)]
             entries = others if placed else entries
+        if not entries and not by_name and len(symbol.pins) >= MIN_SHAPE:
+            entries = [e for name in _alike(value, library) for e in library[name]]
+            placed = [f for entry in entries for f in _fits(symbol, entry[1], unit)]
+            # A module may take its chip's name, and number its own few pins as the chip does.
+            entries = entries if placed else []
         if not entries:
             continue
         named = by_name
@@ -380,6 +389,16 @@ def resolve(
                     symbol.pins.append(replace(pin, number=number, how="library"))
                     gained += 1
     return gained
+
+
+def _alike(value: str, library: Library) -> list[str]:
+    """The longest of the library's names that a part number runs on from, as an order code
+    does with its package or memory size, and the names that run on from it."""
+    if len(value) < MIN_NAME:
+        return []
+    shorter = (value[:n] for n in range(len(value) - 1, MIN_NAME - 1, -1))
+    longest = next((name for name in shorter if name in library), None)
+    return [longest] * bool(longest) + [name for name in library if name.startswith(value)]
 
 
 def _fits(symbol: Symbol, pins: list[LibPin], unit: int | None):
