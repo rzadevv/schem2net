@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Read black Eagle prints with a model learned from more makers' drawings than SparkFun's.
+- Read a black print at twice the scale its grid gives too, where that is nearer true size.
 - Read numbers such as 10 and 16 whole where a PDF places each digit by itself.
 - Number a polarised part whose pin numbers are hidden from the + drawn by its pin 1.
 - Leave an upright supply name to its sign where another net's wire runs beside it.

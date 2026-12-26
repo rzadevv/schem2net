@@ -1,6 +1,6 @@
-# Designs of corpora w and k that KiCad's and Altium's roles are learned from, besides
-# the dev designs of a, b, c, e and f. Each is in its corpus's dev split, under a licence
-# that does not bar commercial use; bench/corpus_w.toml and corpus_k.toml name it.
+# Designs of corpora k, l and w that KiCad's, Altium's and Eagle's roles are learned from,
+# besides the dev designs of a, b, c, e and f. Each is in its corpus's dev split, under a
+# licence that does not bar commercial use, which its bench/corpus_*.toml names.
 w brain kicad
 w spork-8 kicad
 w usata kicad
@@ -47,3 +47,30 @@ k kamaji kicad
 k powerfinger kicad
 k ch32-auto-watering kicad
 k bobbycar-boardcomputer-reinvented kicad
+k chipsi007-espism eagle
+k flippie eagle
+k minicopter eagle
+k msx eagle
+k projekt-gluecksrad eagle
+k smarthomedevices eagle
+k tinycamml eagle
+k x13-hardware eagle
+l besspin-demonstrator eagle
+l binary-full-adder eagle
+l flight1 eagle
+l inktime eagle
+l kraby eagle
+l libopenstm32l0x2 eagle
+l lispnik-embello eagle
+l open-source-pedals eagle
+l si4455-breakout eagle
+l tps63060v01 eagle
+l vera-atari-pbi eagle
+l wireless-sensor-network eagle
+w education-tools eagle
+w ev15 eagle
+w iotkitv3 eagle
+w nrf5-eagle-reference-design eagle
+w open-hardware eagle
+w pet-sk-ieee-edge-connector-adapter eagle
+w phi eagle

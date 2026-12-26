@@ -491,3 +491,37 @@ def test_multi_unit_component_keeps_value_from_later_unit():
     netlister.add_page(SceneBuilder().scene, [unit_a, unit_b])
     (comp,) = netlister.result().components
     assert comp.value == "LM358" and comp.units == ["A", "B"]
+
+
+@pytest.mark.parametrize(("scale", "tried"), [(0.36, [1, 2]), (0.8, [1])])
+def test_a_black_print_is_read_at_twice_a_scale_far_from_true_size(monkeypatch, scale, tried):
+    """A grid fits at half the true scale as well; the reading that joins more is kept."""
+    from schem2net import pipeline, profile
+    from schem2net.primitives import Path
+
+    seen = []
+
+    def read(result, rules, printed, pages, times):
+        seen.append(times)
+        result.scene, result.symbols = pipeline.Scene(page=1), [times]
+        return scale * times
+
+    class Nets:
+        def __init__(self, **_):
+            pass
+
+        def add_page(self, scene, symbols):
+            self.nets, self.components, self.issues = symbols, [], []
+
+        def result(self):
+            return self
+
+    monkeypatch.setattr(pipeline, "_read_drawing", read)
+    monkeypatch.setattr(pipeline, "Netlister", Nets)
+    monkeypatch.setattr(pipeline, "_reading_score", lambda nets, *_: nets[0])
+    line = Path(0, [[(0.0, 0.0), (5.0, 0.0)]], 0.2, (0, 0, 0), None)
+    result = pipeline.PageResult(Page(1, 100.0, 80.0, paths=[line] * 60))
+    monkeypatch.setattr(pipeline.ingest, "page_kind", lambda *_, **__: "vector")
+    pipeline._read_page(result, [], profile.load("eagle"), True, None, 1)
+    assert seen == tried
+    assert result.symbols == tried[-1:]
