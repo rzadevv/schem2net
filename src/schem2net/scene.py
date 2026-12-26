@@ -222,6 +222,7 @@ def build(page: Page, profile: Profile) -> Scene:
         dot_like = _drawn_with_wires(paths, page.texts, profile, _is_dot)
 
     anchors: list[Point] = []  # marks where a net label meets its wire
+    own_anchors: list[tuple[Point, Color]] = []  # maybe the same, in the label's own colour
     marked = _marked_texts(paths, page.texts) if profile.colors.get("label_anchor") else {}
     for path in paths:
         if path.dashed or path.seq - 1 in marked:
@@ -247,6 +248,8 @@ def build(page: Page, profile: Profile) -> Scene:
             outlines["hier"].extend(path.subpaths)
         elif profile.is_("sheet_pin", path.stroke):
             pin_outlines.extend(path.subpaths)
+        elif profile.colors.get("label_anchor") and _is_dot(path):
+            own_anchors.append((geometry.center(path.bbox), color))
 
     label_texts = {"local": [], "global": [], "hier": []}
     recoloured = []  # texts in a colour no role has, such as labels given their own
@@ -345,6 +348,16 @@ def build(page: Page, profile: Profile) -> Scene:
         sub for p in paths if p.stroke and not p.fill for sub in p.subpaths if _closed(sub)
     ] + _outlines_from_lines(page.paths)  # before dropping copies: flags share sides
     used = _find_sheets(scene, sheet_files, pin_outlines, bus_texts, outlines_any, by_seq)
+    for at, color in own_anchors:
+        named = [
+            t
+            for t in recoloured + scene.fields
+            if t.color == color and geometry.bbox_gap((*at, *at), t.bbox) <= ANCHOR_REACH
+        ]
+        if named:
+            anchors.append(at)
+            held = {id(t) for t in scene.fields}
+            scene.fields += [t for t in named if id(t) not in held]
     if anchors:
         _anchored_labels(scene, anchors, profile)
     _to_labels(scene, [(t, marked[t.seq]) for t in scene.fields if t.seq in marked])
@@ -364,6 +377,7 @@ def build(page: Page, profile: Profile) -> Scene:
             # Where values are drawn together, one of them is no label, however long.
             values = values_run(scene.fields) if profile.names_by_layer else set()
             drawn = GridIndex(cell=2.0, boxes=(s.bbox for s in scene.shapes))
+            of_signs = _sign_names(scene.fields, paths) if "label_anchor" in profile.colors else ()
 
             # A pin's end meets symbol graphics; the open end a label is set at, none.
             def meets(end: Point) -> bool:
@@ -379,7 +393,7 @@ def build(page: Page, profile: Profile) -> Scene:
                     continue  # a value drawn over a passing wire
                 if profile.is_("designator", text.color):
                     continue  # a colour kept for designators and values names no net
-                if id(text) in values:
+                if id(text) in values or id(text) in of_signs:
                     continue
                 angle = text.angle
                 wire = _on_wire(text, scene.wires, wire_index, meets)
@@ -1082,6 +1096,19 @@ def _marked_texts(paths: list[Path], texts: list[Text]) -> dict[int, Point]:
     return marked
 
 
+def _sign_names(texts: list[Text], paths: list[Path]) -> set[int]:
+    """The names, by id, of EasyEDA's power signs and ports, which may lie on another's
+    wire: the sign's own strokes, in its name's colour, are drawn right after its name."""
+    by_seq = {path.seq: path for path in paths}
+    return {
+        id(text)
+        for text in texts
+        if (path := by_seq.get(text.seq + 1))
+        and path.stroke == text.color
+        and geometry.bbox_gap(path.bbox, text.bbox) <= ANCHOR_REACH
+    }
+
+
 def _to_labels(scene: Scene, anchored: list[tuple[Text, Point]]) -> None:
     """Make net labels of these texts, each at its point."""
     for text, at in anchored:
@@ -1107,7 +1134,7 @@ def _on_wire(
     rise = LABEL_RISE * text.size
     # An underscore or a letter's tail reaches below the baseline, past the wire.
     drop = -DESCENT * text.size
-    short_matches, ending, under_it = [], [], []
+    short_matches, ending, under_it, pieces = [], [], [], []
     for k in index.within(geometry.grown(text.bbox, rise)):
         ends = wires[k]
         if abs(geometry.dot(ends[0], across) - geometry.dot(ends[1], across)) >= 1e-3:
@@ -1129,6 +1156,8 @@ def _on_wire(
         if drop <= gap <= rise and under >= LABEL_UNDER * (hi - lo):
             under_it.append((abs(gap), k))
             continue
+        if short and drop <= gap <= rise and under > 0:
+            pieces.append((round(gap, 2), min(a, b), max(a, b), k))
         if (
             short
             and drop <= gap <= rise
@@ -1147,6 +1176,13 @@ def _on_wire(
         return wires[min(under_it)[1]]
     if ending:  # names set low by a row of pins: each on the wire nearest its middle
         return wires[min(ending)[1]]
+    # A wire that others meet is drawn in pieces, which run under the text together.
+    for level in {g for g, *_ in pieces}:
+        row = sorted((a, b, k) for g, a, b, k in pieces if g == level)
+        under = {k: min(hi, b) - max(lo, a) for a, b, k in row}
+        ends_meet = all(b - a <= 0.01 for (_, a, _), (b, _, _) in itertools.pairwise(row))
+        if ends_meet and sum(under.values()) >= LABEL_UNDER * (hi - lo):
+            return wires[max(under, key=under.get)]
     return wires[short_matches[0]] if len(short_matches) == 1 else None
 
 

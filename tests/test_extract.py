@@ -4391,3 +4391,56 @@ def test_a_capacitors_pin_goes_on_from_its_stub_to_a_ground_sign_set_on_it():
     found = symbols.find(b.scene, profile.load("eagle"))
     pins = {s.ref or s.power: sorted(p.at[1] for p in s.pins) for s in found}
     assert pins == {"C6": [17.5, 27.6], "GND": [27.6]}
+
+
+def test_a_known_name_over_a_wire_drawn_in_pieces_is_a_label():
+    from schem2net.scene import recover_labels
+
+    def left(names, wires):
+        texts = [
+            Text(k, n, (10, 4 - k * 20, 19, 6 - k * 20), 2.0, 0.0, None)
+            for k, n in enumerate(names)
+        ]
+        scene = Scene(
+            page=1,
+            wires=wires,
+            fields=texts,
+            labels=[Label("IPSOUT", "local", (90, 90, 99, 92), 0)],
+        )
+        recover_labels(scene, [], profile.load("eagle"))
+        return [t.text for t in scene.fields]
+
+    pieces = [((8.0, 6.2), (11.5, 6.2)), ((11.5, 6.2), (30.0, 6.2)), ((11.5, 6.2), (11.5, 20.0))]
+    assert left(["IPSOUT"], pieces) == []
+    assert left(["HDMI"], pieces) == ["HDMI"]  # no net's name elsewhere: a part's
+    apart = [((8.0, 6.2), (11.0, 6.2)), ((12.0, 6.2), (30.0, 6.2))]
+    assert left(["IPSOUT"], apart) == ["IPSOUT"]
+
+
+def test_an_easyeda_label_may_have_a_dot_of_its_own_colour():
+    olive = (51, 102, 0)
+    dot = [(9.7, 5.0), (10.0, 5.3), (10.3, 5.0), (10.0, 4.7), (9.7, 5.0)]
+    page = Page(1, 100.0, 80.0)
+    page.paths = [
+        Path(0, [[(10.0, 5.0), (40.0, 5.0)]], 0.25, (0, 136, 0), None),
+        Path(1, [dot], 0.0, None, olive, curved=True, seq=1),
+    ]
+    page.texts = [Text(2, "3.3V", (10.8, 2.9, 15.0, 4.7), 1.8, 0.0, olive)]
+    assert [(n.text, n.outline) for n in build_scene(page, profile.load("easyeda")).labels] == [
+        ("3.3V", [(10.0, 5.0)])
+    ]
+    page.texts[0].color = (131, 131, 131)
+    assert not build_scene(page, profile.load("easyeda")).labels
+
+
+def test_the_name_of_an_easyeda_sign_is_no_label_of_the_wire_below_it():
+    black, green = (0, 0, 0), (0, 136, 0)
+    page = Page(1, 100.0, 80.0)
+    page.texts = [Text(1, "+5V", (10, 3, 15, 5), 2.0, 0.0, black)]
+    wire = Path(0, [[(5.0, 5.4), (40.0, 5.4)]], 0.25, green, None)
+    page.paths = [wire, Path(2, [[(15.4, 2.0), (15.4, 5.0)]], 0.25, black, None, seq=2)]
+    page.texts[0].seq = 1
+    easyeda = profile.load("easyeda")
+    assert not build_scene(page, easyeda).labels
+    page.paths[1].stroke = green  # a wire: the text is not a sign's
+    assert [label.text for label in build_scene(page, easyeda).labels] == ["+5V"]
