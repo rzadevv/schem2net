@@ -123,7 +123,7 @@ def test_a_large_part_takes_the_far_designator_that_nothing_else_does():
         ]
     )
 
-    named = fields._name_from_afar([chip, switch], texts, set(), {})
+    named = fields._name_from_afar([chip, switch], texts, set(), {}, set())
 
     assert (chip.ref, named, texts.used) == ("U1", {id(chip): 0}, {0})
     assert switch.ref is None  # small parts are as often pieces of others

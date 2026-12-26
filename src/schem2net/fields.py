@@ -1011,11 +1011,17 @@ def _assign_refs(
         unnamed = [p for k, p in enumerate(parts) if k not in taken]
         _name_by_function(unnamed, texts, profile, among_values, likely or {})
     named = {id(parts[si]): ti for ti, si in used.items()}
-    return named | _name_from_afar(parts, texts, values | among_values, likely or {})
+    return named | _name_from_afar(
+        parts, texts, values | among_values, likely or {}, set().union(*balls)
+    )
 
 
 def _name_from_afar(
-    parts: list[Symbol], texts: _Texts, values: set[int], likely: dict[int, float]
+    parts: list[Symbol],
+    texts: _Texts,
+    values: set[int],
+    likely: dict[int, float],
+    balls: set[int],
 ) -> dict[int, int]:
     """Name each large part left without a name by the designator no part took that is
     nearest to it, if of all such parts it is the nearest to that one: a designator is set
@@ -1026,7 +1032,7 @@ def _name_from_afar(
     for k, symbol in enumerate(unnamed):
         for gap, ti in texts.near(symbol.body or symbol.bbox, FAR_REF_SEARCH):
             text = texts.texts[ti]
-            sure = likely.get(id(text), 1.0) >= 0.5 and id(text) not in values
+            sure = likely.get(id(text), 1.0) >= 0.5 and id(text) not in values and ti not in balls
             if sure and is_common_ref(text.text) and not is_pin_name(symbol, text):
                 options.append((gap, k, ti))
     nearest_text = {k: ti for _, k, ti in sorted(options, reverse=True)}
