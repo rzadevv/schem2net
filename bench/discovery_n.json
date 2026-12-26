@@ -1,0 +1,56 @@
+{
+ "corpora": "N (sealed, read once) and O (watched: scored each round, only totals read)",
+ "protocol": "docs/evaluation-protocol.md",
+ "registered": "2026-12-26, committed before the first search below was run",
+ "why": "Gains on the designs rules were written on have shrunk on new ones: 6.3 points became 0.7 on corpus I. Corpus M holds Eagle and EasyEDA only, and nothing sealed is left for KiCad, Altium and OrCAD. O shows during development whether a change helps designs nobody looks at.",
+ "searches": {
+  "api": "GitHub REST code search, GET /search/code?q=QUERY&per_page=100&page=1..10, default sort; raw responses kept locally",
+  "queries": {
+   "kicad": "\"kicad_pro\" extension:kicad_pro size:RANGE",
+   "altium": "\"DocumentPath\" extension:PrjPcb size:RANGE",
+   "orcad": "\"ExpressProject\" extension:opj size:RANGE"
+  },
+  "ranges": {
+   "kicad": [
+    "<8000",
+    "8000..11000",
+    "11000..13000",
+    "13000..15000",
+    "15000..20000",
+    ">20000"
+   ],
+   "altium": [
+    "<28000",
+    "28000..32000",
+    "32000..38000",
+    "38000..44000",
+    "44000..60000",
+    ">60000"
+   ],
+   "orcad": [
+    "<1500",
+    "1500..2500",
+    "2500..4000",
+    "4000..6000",
+    "6000..10000",
+    ">10000"
+   ]
+  },
+  "order": "repositories in order of their first result, the six ranges taken in turn, one from each",
+  "looked_at_most": {
+   "kicad": 600,
+   "altium": 1500,
+   "orcad": 1500
+  }
+ },
+ "rules": [
+  "Exclusions, circuits, commits and licences as in bench/discovery_h.json, the manifests of A to M, P, W and X included; forks are left out, and so is every repository looked at for an earlier corpus.",
+  "Pairing by the rule used for corpora J and K, with no look at any PDF. At most 50 KiCad designs without a PDF of their own are exported with kicad-cli.",
+  "At most two circuits of one owner. An owner is a group.",
+  "verify-corpus decides which pairs are kept, before any reading.",
+  "An owner's designs go to N where the first byte of sha256('corpus-n:' + owner) is below 128, else to O.",
+  "N is sealed: until a candidate is frozen, no design of it is opened, read, named or listed with its own figures.",
+  "No design of O is opened, named or listed with its own figures. Only totals per program are read, for each version scored.",
+  "N is read together with M, so that all five programs are tested; the version frozen for corpus J (docs/evaluation-freeze-j.json) is read beside the candidate."
+ ]
+}
