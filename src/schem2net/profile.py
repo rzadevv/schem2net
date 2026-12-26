@@ -49,6 +49,8 @@ class Profile:
     colors: dict[str, frozenset[Color]]
     pin_max_width: float
     pin_min_length: float
+    # Of its colours, those of parts converted from other tools: no sign of this one.
+    converted: frozenset[Color] = frozenset()
     pin_numbers_above: bool = False
     pin_numbers_overhang: bool = False  # a number may overhang the tip of a short pin
     hidden_pin_one_at_bottom: bool = False
@@ -67,6 +69,8 @@ class Profile:
     # A transistor's pads by role, for each package a part's value may name, as
     # SOT23 = { G = "1", S = "2", D = "3" }; none known yet.
     pin_roles: dict[str, dict[str, str]] = field(default_factory=dict)
+    # The usual pads by role, for a transistor whose value names none of those packages.
+    role_pads: dict[str, str] = field(default_factory=dict)
     pin_library: str | None = None  # symbol library that numbers the pins left unnumbered
     fields_follow_symbol: bool = False
     pins_after_fields: bool = False  # each symbol's pins are drawn after its texts
@@ -117,6 +121,7 @@ COLOUR_ROLES = frozenset(
     {"wire", "bus", "pin", "symbol", "hier_label", "sheet_pin", "note", "local_label"}
     | {"global_label", "pin_number", "field", "designator", "label_anchor"}
 )
+COLOUR_TABLES = ("colors", "converted")
 SECTIONS = ("pins", "order", "power", "sheets", "wires", "labels", "text", "page", "parts")
 
 
@@ -148,15 +153,19 @@ def load(name: str) -> Profile:
 def parse(name: str, data: dict) -> Profile:
     """A profile from its TOML tables. A section, key or colour role it does not know is
     an error rather than a default quietly taken."""
-    unknown = [f"[{k}]" for k in data.keys() - {"colors", *SECTIONS}]
-    unknown += [f"colors.{role}" for role in data.get("colors", {}).keys() - COLOUR_ROLES]
+    unknown = [f"[{k}]" for k in data.keys() - {*COLOUR_TABLES, *SECTIONS}]
+    unknown += [f"colors.{role}" for role in data["colors"].keys() - COLOUR_ROLES]
+    unknown += [f"converted.{r}" for r in data.get("converted", {}).keys() - data["colors"].keys()]
+    own, converted = (
+        {role: frozenset(map(tuple, values)) for role, values in data.get(k, {}).items()}
+        for k in COLOUR_TABLES
+    )
     tables = {k: _Table(data.get(k, {})) for k in SECTIONS}
     pins, order, power, sheets, wires, labels, text, page, parts = tables.values()
     profile = Profile(
         name=name,
-        colors={
-            role: frozenset(tuple(c) for c in values) for role, values in data["colors"].items()
-        },
+        colors={role: own[role] | converted.get(role, frozenset()) for role in own},
+        converted=frozenset().union(*converted.values()) - frozenset().union(*own.values()),
         pin_max_width=pins["max_width"],
         pin_min_length=pins["min_length"],
         pin_numbers_above=pins.get("numbers_above", False),
@@ -172,6 +181,7 @@ def parse(name: str, data: dict) -> Profile:
         diode_pin_one_is_anode=pins.get("diode_one_is_anode", False),
         diode_pin_names=tuple(pins.get("diode_names", ())),
         pin_roles=pins.get("roles", {}),
+        role_pads=pins.get("role_pads", {}),
         pin_numbers_have_digits=pins.get("numbers_have_digits", False),
         dotted_units=parts.get("dotted_units", False),
         learned_grouping=parts.get("grouping") == "learned",

@@ -330,6 +330,27 @@ def test_a_pin_number_the_truth_does_not_have_is_extra():
     assert score(predicted, truth).pins_extra == 1
 
 
+def test_net_jaccard_counts_missing_and_invented_nets():
+    truth = design({"A": [("R1", "1"), ("U1", "1")], "B": [("R1", "2"), ("U1", "2")]})
+    predicted = design(
+        {
+            "A": [("R1", "1"), ("U1", "1")],
+            "X": [("U9", "1"), ("U9", "2")],
+            "Y": [("U9", "3"), ("U9", "4")],
+            "alone": [("U9", "5")],
+        }
+    )
+    m = score(predicted, truth).metrics()
+    assert m["net_precision"] == pytest.approx(1 / 3)
+    assert m["net_jaccard"] == pytest.approx(1 / 4)
+    old = Counts(designs=1, nets=2, nets_exact=1).metrics()  # saved without predicted nets
+    assert old["net_precision"] is None and old["net_jaccard"] is None
+    none_right = Counts(designs=1, nets=2)  # as an old count, no 0 to average alone
+    assert (
+        summary([Counts(designs=1, nets=2, nets_exact=1), none_right])["macro_net_jaccard"] is None
+    )
+
+
 def test_macro_metrics_weigh_designs_alike():
     small = Counts(designs=1, pins=2, pins_correct=2)
     large = Counts(designs=1, pins=98, pins_correct=0)

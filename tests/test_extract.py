@@ -1948,6 +1948,74 @@ def test_easyeda_mosfet_drawn_in_pieces_is_one_part_with_named_pins():
     }
 
 
+def test_eagle_transistor_with_a_filled_base_and_an_arrow_of_lines():
+    """Drawn with no numbers, its base a thin filled rectangle: no potentiometer. Its pads
+    are the usual ones for its roles, a guess."""
+    b = SceneBuilder()
+    b.shape((29.7, 34.5), (27.1, 34.5))
+    b.shape((32.2, 31.9), (32.2, 29.4))
+    b.shape((32.2, 37.0), (32.2, 39.6))
+    bar = [(29.4, 31.9), (30.2, 31.9), (30.2, 37.0), (29.4, 37.0), (29.4, 31.9)]
+    b.shape(*bar)
+    b.scene.shapes[-1].filled = True
+    b.shape((30.2, 32.9), (32.2, 31.9))
+    b.shape((30.0, 35.9), (31.2, 36.5))
+    for line in (((31.44, 36), (32.2, 37)), ((30.94, 37), (32.2, 37)), ((30.94, 37), (31.44, 36))):
+        b.shape(*line)
+    b.field("Q1", 33, 32)
+    b.field("600mA/40V", 33, 36)
+    b.scene.wires += [((27.1, 34.5), (10, 34.5)), ((32.2, 29.4), (32.2, 10))]
+    b.scene.wires.append(((32.2, 39.6), (32.2, 60)))
+    rules = profile.load("eagle")
+    found = symbols.find(b.scene, rules)
+    fields.names_apart(found, rules.role_pads)
+    pins = [p for s in found for p in s.pins]
+    assert sorted((p.number, p.name, p.at) for p in pins) == [
+        ("1", "B", (27.1, 34.5)),
+        ("2", "E", (32.2, 39.6)),
+        ("3", "C", (32.2, 29.4)),
+    ]
+    assert {p.how for p in pins} == {"position"}  # reported as guessed
+
+
+def test_a_potentiometer_with_an_arrow_of_lines_is_no_transistor():
+    b = SceneBuilder()
+    b.shape((29.7, 34.5), (24, 34.5))
+    b.shape((32.2, 31.9), (32.2, 29.4))
+    b.shape((32.2, 37.0), (32.2, 39.6))
+    b.shape((31.2, 31.9), (33.2, 31.9), (33.2, 37.0), (31.2, 37.0), (31.2, 31.9))
+    for line in (((31.2, 34.5), (29.7, 33.9)), ((29.7, 33.9), (29.7, 35.1))):
+        b.shape(*line)
+    b.shape((29.7, 35.1), (31.2, 34.5))
+    b.field("R1", 34, 32)
+    b.scene.wires += [((24, 34.5), (10, 34.5)), ((32.2, 29.4), (32.2, 10))]
+    b.scene.wires.append(((32.2, 39.6), (32.2, 60)))
+    rules = profile.load("eagle")
+    found = symbols.find(b.scene, rules)
+    assert not any(p.how == "role" for s in found for p in s.pins)
+
+
+def test_a_leaded_transistor_gets_no_guessed_pads():
+    """2N7000, in TO-92, has its pads in another order than the usual SOT-23."""
+    pins = [symbols.Pin(k, ((0, 0), (0, 1)), role, "role") for k, role in enumerate("GSD")]
+    part = symbols.Symbol([], (0, 0, 1, 1), pins, ref="Q1", value="2N7000")
+    fields.names_apart([part], profile.load("eagle").role_pads)
+    assert [(p.number, p.name) for p in pins] == [(None, "G"), (None, "S"), (None, "D")]
+
+
+def test_units_of_one_transistor_pair_share_no_guessed_pads():
+    """Each has pads of its own, which the drawing does not show: alike, they would join."""
+    rules = profile.load("eagle")
+    units = [
+        symbols.Symbol(
+            [], (0, 0, 1, 1), [symbols.Pin(k, ((0, 0), (0, 1)), r, "role") for k, r in roles], "Q1"
+        )
+        for roles in (enumerate("GSD"), enumerate("BEC"))
+    ]
+    fields.names_apart(units, rules.role_pads)
+    assert {p.number for s in units for p in s.pins} == {None}
+
+
 def test_pnp_transistor_with_its_arrow_over_the_emitter_slant():
     """The emitter's slant ends under the arrowhead at the bar, not on its outline."""
     red, navy = (135, 0, 0), (0, 0, 128)
@@ -4093,6 +4161,86 @@ def test_split_cathode_bar_tbar_pins_are_dropped():
     sym = symbols.Symbol([], (8.5, 2, 11.5, 6), [anode, cathode, bar_l, bar_r], ref="D1")
     symbols._drop_tbar_pins([sym], b.scene)
     assert sym.pins == [anode, cathode]
+
+
+def test_halves_of_a_plate_on_a_plain_stem_are_no_pins():
+    """A capacitor from KiCad's libraries in EasyEDA: each plate two lines, the lead another."""
+    b = SceneBuilder()
+    for y, stem, tip in ((4.0, 3.2, 0.7), (5.0, 5.8, 8.3)):
+        b.shape((9.0, y), (10.0, y))
+        b.shape((10.0, y), (11.0, y))
+        b.shape((10.0, y), (10.0, stem))
+        b.shape((10.0, stem), (10.0, tip))
+        b.scene.wires.append(((10.0, tip), (10.0, tip - 5 if tip < 4 else tip + 5)))
+    pins = [
+        symbols.Pin(k, ((10, y), (x, y)))
+        for k, (x, y) in enumerate([(9, 4), (11, 4), (9, 5), (11, 5)])
+    ]
+    leads = [symbols.Pin(4, ((10, 3.2), (10, 0.7))), symbols.Pin(5, ((10, 5.8), (10, 8.3)))]
+    sym = symbols.Symbol(list(range(8)), (9, 0.7, 11, 8.3), pins + leads, ref="C1")
+    symbols._drop_tbar_pins([sym], b.scene)
+    assert sym.pins == leads
+
+
+@pytest.mark.parametrize("frame", [False, True])
+def test_a_supply_arrow_straight_on_a_pin_leaves_the_row_whole(frame):
+    """Its base looks like the body the pin starts from, so the pin counts as part of the
+    body, which then reaches past the pins beside it."""
+    b = SceneBuilder()
+    red = (128, 0, 0)
+    for y in (22.0, 27.0, 32.0):
+        b.shape((10, y), (5, y), color=red)
+        b.shape((30, y), (25, y), color=red)
+        b.scene.wires.append(((5, y), (0, y)))
+    for side in (
+        ((10, 20), (10, 35)),
+        ((10, 35), (25, 35)),
+        ((25, 35), (25, 20)),
+        ((25, 20), (10, 20)),
+    ):
+        b.shape(*side, color=red)
+    b.field("IC1", 15, 16)
+    b.field("APA102", 15, 18)
+    b.scene.wires += [((30, 22), (40, 22)), ((30, 27), (40, 27))]
+    b.seq += 60  # the sheet's other parts are drawn between them
+    if frame:  # around the page: near everything by its box, and touching none
+        b.shape((0, -90), (280, -90), (280, 110), (0, 110), (0, -90), color=red)
+        b.seq += 60
+    for line in (((32, 32), (30, 31.2)), ((30, 31.2), (30, 32.8)), ((30, 32.8), (32, 32))):
+        b.shape(*line, color=red)
+    b.field("+5V", 33, 31.5)
+    found = symbols.find(b.scene, profile.load("eagle"))
+    chip = next(s for s in found if s.ref == "IC1")
+    assert sorted(p.at for p in chip.pins) == [(x, y) for x in (5, 30) for y in (22.0, 27.0, 32.0)]
+    supply = next(s for s in found if s.power == "+5V")
+    assert supply.anchors == [(30, 32.0)]
+
+
+def test_a_supply_arrow_across_several_pins_is_on_the_middle_one():
+    b = SceneBuilder()
+    for line in (((32, 24.54), (30, 21)), ((30, 21), (30, 28.08)), ((30, 28.08), (32, 24.54))):
+        b.shape(*line)
+    arrow = symbols.Symbol([0, 1, 2], (30, 21, 32, 28.08), [], power="+5V")
+    for order in ((22, 24.54, 27.08), (27.08, 24.54, 22)):
+        ends = [(30, y) for y in order]
+        index = geometry.GridIndex(boxes=((*end, *end) for end in ends))
+        assert fields._anchors(arrow, b.scene, ends, 0, index) == [(30, 24.54)]
+
+
+def test_the_rules_of_a_title_block_are_no_pins():
+    """One line of the block ends short of the page's frame, as a pin does; others reach it."""
+    lines = [((100, 100), (100, 120)), ((100, 105), (190, 105)), ((100, 110), (190, 110))]
+    frame = [(5, 5), (190, 5), (190, 130), (5, 130), (5, 5)]
+    b = SceneBuilder()
+    for line in (*lines, frame):
+        b.shape(*line)
+    pins = {9: symbols.Pin(9, ((100, 115), (190, 115)))}
+    index = geometry.GridIndex(boxes=(s.bbox for s in b.scene.shapes))
+    assert symbols._beside_pins(b.scene.shapes[1:3], pins, b.scene, index) == {}
+    b.scene.shapes.pop()  # with a sign at their ends, in place of the frame, they would be
+    b.shape((190, 104), (190, 111))
+    index = geometry.GridIndex(boxes=(s.bbox for s in b.scene.shapes))
+    assert len(symbols._beside_pins(b.scene.shapes[1:3], pins, b.scene, index)) == 2
 
 
 def test_lone_single_letter_on_3pin_part_is_cleared():

@@ -70,6 +70,7 @@ class Counts:
     pin_issues: int = 0
     pin_issues_wrong: int = 0
     pages_failed: int = 0  # pages the reader stopped on with an error
+    nets_predicted: int = 0  # of two pins or more, as the true ones
 
     def __add__(self, other: "Counts") -> "Counts":
         return Counts(*(getattr(self, f.name) + getattr(other, f.name) for f in fields(self)))
@@ -79,6 +80,13 @@ class Counts:
             "pin_accuracy": _ratio(self.pins_correct, self.pins),
             "signal_pin_accuracy": _ratio(self.signal_pins_correct, self.signal_pins),
             "net_exact": _ratio(self.nets_exact, self.nets),
+            "net_precision": _ratio(self.nets_exact, self.nets_predicted),
+            # Counts saved before predicted nets were counted have none to tell it from.
+            "net_jaccard": _ratio(
+                self.nets_exact, self.nets + self.nets_predicted - self.nets_exact
+            )
+            if self.nets_exact <= self.nets_predicted
+            else None,
             "connection_precision": _ratio(self.pairs_correct, self.pairs_predicted),
             "connection_recall": _ratio(self.pairs_correct, self.pairs_true),
             "connection_f1": _ratio(2 * self.pairs_correct, self.pairs_predicted + self.pairs_true),
@@ -225,6 +233,7 @@ def score(predicted: Design, truth: Design, low_confidence: float = LOW_CONFIDEN
             c.pairs_true += _pairs(len(net))
         c.nets += 1
         c.nets_exact += p is not None and pred_nets[p] == net
+    c.nets_predicted = sum(len(set(map(tuple, n.pins))) >= 2 for n in predicted.nets)
 
     signal = {pin for t, net in enumerate(true_nets) if not power[t] for pin in net}
     for net in pred_nets:
@@ -290,7 +299,7 @@ def score(predicted: Design, truth: Design, low_confidence: float = LOW_CONFIDEN
 
 
 # Metrics also given as the mean over designs, so one large design cannot set them alone.
-MACRO = ("pin_accuracy", "connection_f1")
+MACRO = ("pin_accuracy", "connection_f1", "net_jaccard")
 
 
 def summary(designs: list[Counts], weights: np.ndarray | None = None) -> dict[str, float | None]:
@@ -301,6 +310,9 @@ def summary(designs: list[Counts], weights: np.ndarray | None = None) -> dict[st
     rows = np.array([astuple(d) for d in designs], dtype=np.int64).reshape(len(designs), -1)
     out = Counts(*(int(v) for v in weights @ rows)).metrics()
     for name in MACRO:
+        if out[name] is None:  # some were counted before the metric was
+            out[f"macro_{name}"] = None
+            continue
         values = [d.metrics()[name] for d in designs]
         kept = [(w, v) for w, v in zip(weights, values, strict=True) if v is not None and w]
         total = sum(w for w, _ in kept)

@@ -18,7 +18,8 @@ SIGNATURES = {
 }
 
 SNAP = 3  # colour steps a printer may shift an ink by
-QUARTZ_SHIFT = 50  # and macOS, converting Eagle's green (0, 128, 0) to (50, 121, 30)
+QUARTZ_SHIFT = 60  # and macOS, converting Eagle's green (0, 128, 0) to (58, 122, 28)
+GREY = 50  # steps between the channels of an ink that is close to a grey
 LINE_ROLES = ("wire", "bus", "symbol", "pin", "hier_label", "sheet_pin", "note")
 TEXT_ROLES = (
     "field", "pin_number", "designator", "local_label", "global_label", "hier_label", "bus", "note",
@@ -35,6 +36,7 @@ PageKind = Literal["vector", "raster", "empty", "board", "table"]
 # other tables are almost all text.
 BOARD_TEXT_RATIO = 0.1
 BOARD_PATH = re.compile(r"[\\/][^\\/\n]+\.brd(?![a-z])")  # as C:\boards\radio.brd
+SHEET_LINE = re.compile(r"\.sch \(Sheet: \d+/\d+\)$")  # as /home/me/radio.sch (Sheet: 1/2)
 TABLE_TEXT_RATIO = 5.0
 LETTER_GAP = 3.0  # mm between letters set one by one, with a space between them
 LETTER_LAP = 0.8  # mm two of them may overlap by, or one, as _, lie clear of the next one's foot
@@ -59,19 +61,26 @@ def detect_generator(doc: Document) -> str:
     return "unknown"
 
 
-def guess_by_colour(doc: Document, profiles: dict) -> str | None:
+def has_sheet_line(doc: Document) -> bool:
+    """Whether a page shows the line Eagle prints below a sheet, with its file and number."""
+    return any(SHEET_LINE.search(t.text) for page in doc.pages for t in page.texts)
+
+
+def guess_by_colour(doc: Document, profiles: dict, converted: bool = False) -> str | None:
     """The generator whose colours the drawing is in, for a PDF that does not say who
     made it, such as one printed from a browser: the profile whose wire colour is
     there and whose colours, give or take a printer's rounding, cover most of the ink.
-    Equal matches use profile name order so a reading does not depend on hash seeds."""
+    Colours of parts `converted` from other tools count only if asked for. Equal matches use
+    profile name order so a reading does not depend on hash seeds."""
     inks = Counter(
         p.stroke or p.fill for page in doc.pages for p in page.paths if p.stroke or p.fill
     )
     total = sum(inks.values())
     best, found = GUESS_SHARE, None
     for name, rules in sorted(profiles.items()):
-        known = set().union(*rules.colors.values())
-        wires = sum(n for ink, n in inks.items() if _near(ink, rules.colors["wire"]))
+        borrowed = frozenset() if converted else rules.converted
+        known = set().union(*rules.colors.values()) - borrowed
+        wires = sum(n for ink, n in inks.items() if _near(ink, rules.colors["wire"] - borrowed))
         share = sum(n for ink, n in inks.items() if _near(ink, known)) / max(total, 1)
         if wires >= GUESS_WIRES and share > best:
             best, found = share, name
@@ -87,13 +96,16 @@ def unshifted(doc: Document, profiles: dict) -> str | None:
     inks = Counter(
         p.stroke or p.fill for page in doc.pages for p in page.paths if p.stroke or p.fill
     )
+    # Texts tell too: greys come through as they are, and Eagle's names are grey.
+    inks.update(t.color for page in doc.pages for t in page.texts if t.visible and t.color)
     best, found = 0.0, None
     for name, rules in sorted(profiles.items()):
-        known = set().union(*rules.colors.values())
+        known = set().union(*rules.colors.values()) - rules.converted
         wires = sum(
             n
             for ink, n in inks.items()
-            if not _is_grey(ink) and _near(ink, rules.colors["wire"], QUARTZ_SHIFT)
+            if not _is_grey(ink)
+            and _near(ink, rules.colors["wire"] - rules.converted, QUARTZ_SHIFT)
         )
         away = {ink: min(_distance(ink, c) for c in known) for ink in inks}
         fit = sum(n * max(0.0, 1 - away[ink] / QUARTZ_SHIFT) for ink, n in inks.items())
@@ -129,7 +141,7 @@ def snap_colours(page: Page, rules, reach: int = SNAP) -> Page:
 
 def _is_grey(ink) -> bool:
     """Close to a grey: a conversion of colours leaves those as they are."""
-    return max(ink) - min(ink) <= QUARTZ_SHIFT
+    return max(ink) - min(ink) <= GREY
 
 
 def _near(colour, colours, reach: int = SNAP) -> bool:

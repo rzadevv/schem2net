@@ -123,6 +123,38 @@ def test_a_drawing_whose_colours_macos_converted_is_known():
     assert doc.pages[0].texts[0].color == pale
 
 
+def test_grey_names_tell_eagle_from_orcad_in_a_macos_print():
+    inks = [(58, 122, 28)] * 14 + [(116, 26, 22)] * 90
+    page = Page(1, 210, 297)
+    page.paths = [Path(k, [[(k, 0), (k, 5)]], 0.2, c, None, seq=k) for k, c in enumerate(inks)]
+    page.texts = [_text("R1", 5, 290, 200 + k, GREY) for k in range(25)]
+    doc = Document([page], {"Producer": "Mac OS X 10.9.2 Quartz PDFContext"})
+    profiles = {name: profile.load(name) for name in pipeline.PROFILES}
+    assert ingest.unshifted(doc, profiles) == "eagle"
+
+
+def test_colours_of_converted_parts_are_no_sign_of_easyeda():
+    brown, green = (165, 75, 75), (74, 166, 74)
+    page = Page(1, 210, 297)
+    inks = [green] * 12 + [brown] * 30
+    page.paths = [Path(k, [[(k, 0), (k, 5)]], 0.2, c, None, seq=k) for k, c in enumerate(inks)]
+    doc, profiles = Document([page], {}), {"easyeda": EASYEDA, "eagle": EAGLE}
+    assert EASYEDA.is_("symbol", brown) and EASYEDA.is_("pin_number", brown)
+    assert ingest.guess_by_colour(doc, profiles) is None
+    assert (
+        ingest.guess_by_colour(doc, profiles, converted=True) == "easyeda"
+    )  # where all else fails
+
+
+def test_the_line_below_an_eagle_sheet_names_its_tool():
+    def page(text):
+        return Document([Page(1, 210, 297, texts=[_text(text, 5, 290, 1)])], {})
+
+    assert ingest.has_sheet_line(page("6/20/14 3:42 PM f=0.65 /home/me/radio.sch (Sheet: 1/2)"))
+    assert not ingest.has_sheet_line(page("see radio.sch (Sheet: 1/2) for the rest"))
+    assert not ingest.has_sheet_line(page("radio.kicad_sch"))
+
+
 def test_a_macos_print_in_colours_of_no_generator_is_not_taken_for_one(tmp_path, monkeypatch):
     producer = {"Producer": "Mac OS X 10.10.1 Quartz PDFContext"}
     green, red, other = (50, 121, 30), (121, 27, 10), (0, 250, 250)
@@ -267,7 +299,7 @@ def test_parts_all_in_a_colour_of_their_own_are_parts():
     """Capacitors in a shade their library gave them: their leads go on from wires' open
     ends. Lines that cross a wire, or meet two joined ones, are a designer's notes, and
     a stem on one side only is a flag's, as those of Altium's directives."""
-    ink, shade = min(EASYEDA.colors["wire"]), (133, 0, 0)
+    ink, shade = min(EASYEDA.colors["wire"]), (133, 40, 0)
     wires, joined, parts, notes, flags = [], [], [], [], []
     for x in range(20, 80, 20):
         wires += [_line((x, 5), (x, 10), 0, ink), _line((x, 18), (x, 23), 0, ink)]

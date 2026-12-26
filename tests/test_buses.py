@@ -67,7 +67,7 @@ def test_bus_limits_are_input_errors_in_page_trials_and_final_graphs(
 
 def test_unknown_profile_trials_do_not_hide_bus_limit_errors(oversized_pdf, monkeypatch):
     monkeypatch.setattr(pipeline.ingest, "detect_generator", lambda doc: "unknown")
-    monkeypatch.setattr(pipeline.ingest, "guess_by_colour", lambda *args: None)
+    monkeypatch.setattr(pipeline.ingest, "guess_by_colour", lambda *args, **kwargs: None)
 
     def drawing(result, *args):
         result.scene = Scene(page=1)
