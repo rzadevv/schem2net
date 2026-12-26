@@ -27,6 +27,7 @@ STUB = 6.0  # mm; a longer line in a symbol's colour is no stub between two wire
 ANCHOR_REACH = 1.5  # mm between a label's anchor and its name, or its wire's end
 HAIRLINE = 0.1  # mm; wider than the "+" that marks an anchor, narrower than any part's line
 LABEL_END = 0.5  # mm between a wire's open end and the label set at it
+LABEL_ASIDE = 0.4  # the same in text heights, where the wire runs across the label
 LABEL_AHEAD = 2.6  # mm, a grid step, between a wire's open end and a name in line with it
 LABEL_TRUE = 0.15  # text heights by which that name's baseline may miss the wire's line
 HATCH_GAP = 0.2  # mm between two lines an area is hatched with, at the most
@@ -1199,6 +1200,7 @@ def _on_wire(
     lo, hi = _along(text.bbox, text.angle)
     top, base = _across(text.bbox, text.angle)  # the baseline is on the far side across
     rise = LABEL_RISE * text.size
+    aside = max(LABEL_END, LABEL_ASIDE * text.size)
     # An underscore or a letter's tail reaches below the baseline, past the wire.
     drop = -DESCENT * text.size
     short_matches, ending, under_it, pieces = [], [], [], []
@@ -1208,7 +1210,7 @@ def _on_wire(
             # Not along the text: its open end may be where the text is anchored, at the
             # start of its baseline or, turned half a turn to stay readable, at the far top.
             if meets and any(
-                abs(geometry.dot(e, along) - x) <= LABEL_END
+                abs(geometry.dot(e, along) - x) <= aside
                 and abs(geometry.dot(e, across) - y) <= -drop
                 and not meets(e)
                 and not _joined(e, k, wires, index)
@@ -1228,9 +1230,7 @@ def _on_wire(
         if short and drop <= gap <= rise and under >= text.size and lo - min(a, b) >= 0:
             short_matches.append(k)
         # Ending at the text from either side, not running on under it.
-        near = [
-            e for e in ends if min(abs(geometry.dot(e, along) - v) for v in (lo, hi)) <= LABEL_END
-        ]
+        near = [e for e in ends if min(abs(geometry.dot(e, along) - v) for v in (lo, hi)) <= aside]
         open_end = meets is None or not any(meets(e) for e in near)
         if top - base - 0.1 <= gap <= rise and near and under <= LABEL_END and open_end:
             ending.append((abs(gap + (base - top) / 2), k))
@@ -1507,6 +1507,53 @@ def _unique_texts(texts: list[Text]) -> list[Text]:
             seen.add(key)
             out.append(text)
     return out
+
+
+def labels_on_tips(scene: Scene, tips: list[Point], bodies: list[BBox], profile: Profile) -> None:
+    """Net labels set straight on pins with no wire: each begins at a pin's tip, just above
+    it, as on a wire's end. Its name is a net's elsewhere, or on another pin so."""
+    wires = GridIndex(boxes=(geometry.bbox_of(wire) for wire in scene.wires))
+    free = [
+        tip
+        for tip in tips
+        if not any(
+            geometry.distance_to_segment(tip, scene.wires[k]) <= LABEL_END
+            for k in wires.near(tip, LABEL_END)
+        )
+    ]
+    index = GridIndex(boxes=((*tip, *tip) for tip in free))
+    body_index = GridIndex(boxes=bodies)
+    values = values_run(scene.fields) if profile.names_by_layer else set()
+    set_on: dict[int, tuple[Text, Point]] = {}
+    for text in scene.fields:
+        if id(text) in values or profile.is_("designator", text.color):
+            continue
+        along, across = geometry.reading_frame(text.angle)
+        start, base = _along(text.bbox, text.angle)[0], _across(text.bbox, text.angle)[1]
+        x, y = geometry.center(text.bbox)
+        if any(
+            bodies[k][0] < x < bodies[k][2] and bodies[k][1] < y < bodies[k][3]
+            for k in body_index.near((x, y), 0)
+        ):
+            continue
+        at = [
+            free[k]
+            for k in index.within(geometry.grown(text.bbox, text.size))
+            if 0 <= start - geometry.dot(free[k], along) <= LABEL_ASIDE * text.size
+            and 0 <= geometry.dot(free[k], across) - base <= LABEL_ASIDE * text.size
+        ]
+        if len(at) == 1:
+            set_on[id(text)] = text, at[0]
+    names = Counter(name_key(text.text) for text, _ in set_on.values())
+    names.update(2 * [name_key(label.text) for label in scene.labels])
+    taken = {k for k, (text, _) in set_on.items() if names[name_key(text.text)] > 1}
+    scene.labels += [
+        Label(text.text, "local", text.bbox, text.angle, [at], text.seq)
+        for k, (text, at) in set_on.items()
+        if k in taken
+    ]
+    scene.fields = [t for t in scene.fields if id(t) not in taken]
+    scene.pin_numbers = [t for t in scene.pin_numbers if id(t) not in taken]
 
 
 def recover_labels(scene: Scene, bodies: list[BBox], profile: Profile) -> None:

@@ -20,6 +20,7 @@ from schem2net.scene import (
     _join_runs,
     _two_apart,
     drop_sheet_references,
+    labels_on_tips,
     values_run,
 )
 from schem2net.scene import build as build_scene
@@ -2577,6 +2578,33 @@ def test_ground_signs_side_by_side_on_wires_and_pins():
     assert set(nets["GND"].pins) == {("R3", "2")}
 
 
+def test_easyeda_labels_beside_a_wires_end_and_on_a_pins_tip():
+    """A label starts a little right of the point it names and above it, by its size: the end
+    of a wire down or along the page, or a pin's tip with no wire. A word there that names
+    nothing else is a note."""
+    easyeda = profile.load("easyeda")
+    wires = [((10, 10), (10, 14)), ((20, 10), (30, 10)), ((40, 10), (60, 10))]
+    green, blue = (0, 135, 0), (0, 0, 255)
+
+    def names(*placed, tips=()):
+        texts = []
+        for k, (word, x, y) in enumerate(placed):
+            box = (x + 0.65, y - 2.1, x + 0.65 + 1.1 * len(word), y - 0.5)
+            texts.append(Text(k, word, box, 2.0, 0.0, blue, k))
+        paths = [
+            Path(k, [list(wire)], 0.25, green, None, seq=50 + k) for k, wire in enumerate(wires)
+        ]
+        scene = build_scene(Page(1, 100, 100, paths=paths, texts=texts), easyeda)
+        labels_on_tips(scene, list(tips), [], easyeda)
+        return sorted(label.text for label in scene.labels)
+
+    assert names(("SCL", 10, 14)) == ["SCL"]
+    assert names(("SDA", 30, 10)) == ["SDA"]
+    assert names(("RST", 40, 10), ("RST", 70, 30), tips=[(70, 30)]) == ["RST", "RST"]
+    assert names(("RST", 70, 30), ("RST", 70, 50), tips=[(70, 30), (70, 50)]) == ["RST", "RST"]
+    assert names(("NOTE", 70, 30), tips=[(70, 30)]) == []
+
+
 def test_the_fill_under_a_no_connect_cross_is_not_drawn():
     """EasyEDA fills each cross, two lines of no area, under its strokes. One without strokes
     marks where a power name is, and stays."""
@@ -3129,20 +3157,28 @@ def test_easyeda_reads_a_sign_by_a_pin_as_no_number():
 
 
 def test_a_group_splits_where_the_learned_model_links_nothing(monkeypatch):
-    """A supply sign set on a part's pin is drawn touching it, but is a part of its own."""
+    """A supply sign set on a part's pin is drawn touching it, but is a part of its own; the
+    pin is not one without its body. A sign's stem that ends on a flag is not the flag's."""
     b = SceneBuilder()
     b.shape((0, 0), (4, 0), (4, 4), (0, 4), (0, 0))  # a part's body
     b.shape((4, 2), (6.54, 2))  # its pin
     b.shape((6.54, 1), (6.54, 3))  # a supply sign's bar on the pin's tip
     pin = symbols.Pin(1, ((4, 2), (6.54, 2)))
     whole = symbols.Symbol([0, 1, 2], (0, 0, 6.54, 4), [pin], body=(0, 0, 4, 4))
-    for p, pieces in ((0.0, 3), (1.0, 1)):
+    for p, pieces in ((0.0, [[0, 1], [2]]), (1.0, [[0, 1, 2]])):
         monkeypatch.setattr(
             symbols.designators, "probability", lambda m, rows, p=p: [p] * len(rows)
         )
         found = symbols._split_unlinked([whole], b.scene, model=object())
-        assert len(found) == pieces
+        assert sorted(s.shapes for s in found) == pieces
         assert sum(len(s.pins) for s in found) == 1
+    b = SceneBuilder()
+    b.shape((0, 2), (1, 1), (5, 1), (5, 3), (1, 3), (0, 2))  # a flag
+    b.shape((3, 1), (3, -1.5))
+    pin = symbols.Pin(1, ((3, 1), (3, -1.5)))
+    whole = symbols.Symbol([0, 1], (0, -1.5, 5, 3), [pin], body=(0, 1, 5, 3))
+    monkeypatch.setattr(symbols.designators, "probability", lambda m, rows: [0.0] * len(rows))
+    assert len(symbols._split_unlinked([whole], b.scene, model=object())) == 2
 
 
 def test_a_part_drawn_over_itself_is_one_part_per_name_stacked_by_it():

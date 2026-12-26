@@ -6,6 +6,8 @@
   no value shown or a symbol of the designer's own.
 - Read parts drawn in a colour of their own, as those not fitted, OrCAD pins with a circle or
   set straight on a ground sign, and EasyEDA pins beside a no-connect cross.
+- Read EasyEDA net labels set at the end of a wire on a sheet drawn large, and those set
+  straight on a pin.
 - Read Eagle's gates called by words, such as U9_MCU_PWR, as units of their part, and its
   cross-reference boxes set straight on a pin as labels.
 - Find the scale of a black print whose letters are drawn as strokes; no longer lose a page

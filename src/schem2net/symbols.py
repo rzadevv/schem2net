@@ -22,7 +22,7 @@ from schem2net.geometry import GridIndex, Segment, UnionFind, contains, dot, gro
 from schem2net.primitives import BBox, Point
 from schem2net.profile import Profile, learned_file
 from schem2net.refdes import PART_VALUE, is_common_ref, split_ref
-from schem2net.scene import Scene, Shape, recover_labels
+from schem2net.scene import Scene, Shape, labels_on_tips, recover_labels
 
 BUBBLE = 2.0  # mm, the widest circle on an inverted pin
 TOUCH = 0.03  # mm, on top of half the stroke widths
@@ -121,7 +121,9 @@ def find(
     ):
         symbols = _split_unlinked(symbols, scene, model, pins)
     if profile.labels_in_outlines and profile.labels_on_wires:
-        recover_labels(scene, [grown(s.bbox, TOUCH) for s in symbols], profile)
+        bodies = [grown(s.bbox, TOUCH) for s in symbols]
+        recover_labels(scene, bodies, profile)
+        labels_on_tips(scene, [p.at for s in symbols for p in s.pins], bodies, profile)
     if profile.pins_at_body_edge:
         _add_edge_pins(symbols, scene, profile if profile.pinless_at_body_edge else None)
     _drop_inner_pins(symbols, scene)
@@ -497,6 +499,16 @@ def _split_unlinked(
         if len(batch) >= LINK_BATCH:
             judge()
     judge()
+    # No pin is a part without the body it starts from. A sign's stem may end on a port flag,
+    # an outline of five corners, that lies beside it.
+    for i, (inner, _) in pins.items():
+        if linked[i] <= pins.keys():
+            for j in group[owner[i]] - pins.keys():
+                shape = scene.shapes[j]
+                sides = list(geometry.segments(shape.points))
+                gap = min(geometry.distance_to_segment(inner, side) for side in sides)
+                if gap <= shape.width + TOUCH and not (shape.closed and len(sides) == 5):
+                    link(i, j)
     out = []
     for symbol in symbols:
         pieces: dict[int, list[int]] = {}
