@@ -225,13 +225,15 @@ def build(page: Page, profile: Profile) -> Scene:
         paths = [p for p in paths if p.seq not in used]
         drawn += filled
     profile = own_colours(paths, profile)
+    if bodies := _body_colours(paths, profile):
+        symbol = profile.colors.get("symbol", frozenset()) | bodies
+        profile = replace(profile, colors={**profile.colors, "symbol": symbol})
     thick = _thick_lines(paths, profile) if profile.thick_wires_are_buses else set()
     wire_like, dot_like = set(), set()
     if profile.wires_drawn_together:
         wire_like = _drawn_with_wires(paths, page.texts, profile, _is_line)
         dot_like = _drawn_with_wires(paths, page.texts, profile, _is_dot)
 
-    bodies = _bodies_by_pins(paths, profile)
     anchors: list[Point] = []  # marks where a net label meets its wire
     own_anchors: list[tuple[Point, Color]] = []  # maybe the same, in the label's own colour
     marked = _marked_texts(paths, page.texts) if profile.colors.get("label_anchor") else {}
@@ -247,7 +249,7 @@ def build(page: Page, profile: Profile) -> Scene:
             scene.buses.extend(_segments(path))
         elif _is_wire(path, wire_like, profile):
             scene.wires.extend(_chords(path) if _is_hop(path) else _segments(path))
-        elif path.seq in bodies or profile.is_("symbol", color) or profile.is_("pin", color):
+        elif profile.is_("symbol", color) or profile.is_("pin", color):
             for sub in path.subpaths:
                 box = geometry.bbox_of(sub)
                 if box[2] - box[0] > 1e-3 or box[3] - box[1] > 1e-3:  # skip zero-length dots
@@ -972,28 +974,41 @@ def _loops(lines: list[tuple[Point, Point]]) -> list[list[Point]]:
     return loops
 
 
-def _bodies_by_pins(paths: list[Path], profile: Profile) -> set[int]:
-    """Outlines in a colour no role has that pins start from: a body its designer coloured."""
+def _body_colours(paths: list[Path], profile: Profile) -> set[Color]:
+    """Colours no role has that a designer gave parts, as grey to those not fitted: that of
+    an outline two pins or more start from, or of a zigzag from one pin's end to another's."""
     known = set().union(*profile.colors.values())
-    boxes = [
+    drawn = [
         p
         for p in paths
-        if p.stroke and p.stroke not in known and len(p.subpaths) == 1 and _closed(p.subpaths[0])
+        if p.stroke and p.stroke not in known and [len(s) > 2 for s in p.subpaths] == [True]
     ]
-    index = GridIndex(boxes=(p.bbox for p in boxes))
-    pins: Counter = Counter()
-    for path in paths if boxes else ():
+    index = GridIndex(boxes=(p.bbox for p in drawn))
+    edges: Counter = Counter()
+    ends: dict[int, set[int]] = {}
+    for path in paths if drawn else ():
         if not profile.is_("pin", path.stroke) or [len(s) for s in path.subpaths] != [2]:
             continue
         line = path.subpaths[0]
         for near, far in (line, line[::-1]):
             for k in index.within(geometry.grown((*near, *near), EDGE)):
-                x0, y0, x1, y1 = boxes[k].bbox
+                points = drawn[k].subpaths[0]
+                if not _closed(points):
+                    for end in (0, -1):
+                        if geometry.distance(points[end], near) < EDGE:
+                            ends.setdefault(k, set()).add(end)
+                    continue
+                x0, y0, x1, y1 = drawn[k].bbox
                 beyond = (far[0] < x0, far[0] > x1, far[1] < y0, far[1] > y1)
                 gaps = (abs(near[0] - x0), abs(near[0] - x1), abs(near[1] - y0), abs(near[1] - y1))
-                if any(b and gap < EDGE for b, gap in zip(beyond, gaps, strict=True)):
-                    pins[boxes[k].seq] += 1
-    return {seq for seq, count in pins.items() if count > 1}
+                edges[k] += any(b and gap < EDGE for b, gap in zip(beyond, gaps, strict=True))
+    zigzags = {
+        k
+        for k, met in ends.items()
+        if len(met) == 2
+        and not all(map(geometry.is_axis_aligned, geometry.segments(drawn[k].subpaths[0])))
+    }
+    return {drawn[k].stroke for k in zigzags | {k for k, count in edges.items() if count > 1}}
 
 
 def _closed(points: list[Point]) -> bool:

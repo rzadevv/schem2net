@@ -2502,6 +2502,35 @@ def test_a_part_drawn_in_a_colour_of_its_own_with_inverted_pins():
     assert part(blue, True) == [("P2", ["1", "2"])]
 
 
+def test_a_resistor_not_fitted_between_a_wire_and_a_ground_sign():
+    """Capture greys parts not fitted. Its pins and signs are both red, so a pin that ends on
+    the middle of a ground triangle does not start there."""
+    orcad = profile.load("orcad")
+    blue, red, navy, grey = (0, 0, 255), (255, 0, 0), (0, 0, 128), (128, 128, 128)
+
+    def pins(colour):
+        paths = [
+            [red, (8, 27.62), (12, 27.62), (10, 30), (8, 27.62)],
+            [(128, 0, 64), (10, 5), (10, 10)],
+            [colour, (10, 12.54), (11, 14), (9, 17), (11, 20), (9, 23), (10, 25.08)],
+            [red, (10, 10), (10, 12.54)],
+            [red, (10, 25.08), (10, 27.62)],
+        ]
+        seqs = [0, 1, 2, 5, 6]  # the designator and the value come after the body
+        paths = [
+            Path(k, [points], 0.25, c, None, seq=seq)
+            for k, (seq, (c, *points)) in enumerate(zip(seqs, paths, strict=True))
+        ]
+        texts = [
+            Text(0, "R1", (12, 15, 14, 16.5), 1.5, 0.0, navy, 3),
+            Text(1, "10k", (12, 18, 15, 19.5), 1.5, 0.0, navy, 4),
+        ]
+        scene = build_scene(Page(1, 100, 100, paths=paths, texts=texts), orcad)
+        return [p.at for s in symbols.find(scene, orcad) if s.ref == "R1" for p in s.pins]
+
+    assert sorted(pins(blue)) == sorted(pins(grey)) == [(10, 10), (10, 27.62)]
+
+
 def test_the_fill_under_a_no_connect_cross_is_not_drawn():
     """EasyEDA fills each cross, two lines of no area, under its strokes. One without strokes
     marks where a power name is, and stays."""

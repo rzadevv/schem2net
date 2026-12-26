@@ -700,7 +700,9 @@ def _find_pins(
     # Reference designators (and external power names where fields follow symbols)
     # end one symbol's drawing and start the next.
     breaks = sorted(t.seq for t in scene.fields if _is_break(t))
-    pin_only = profile.colors.get("pin", frozenset()) - profile.colors.get("symbol", frozenset())
+    # Ends are told by what is not in the pins' colour first: a sign set on a pin's tip may be.
+    pin_colours = profile.colors.get("pin", frozenset())
+    pin_only = pin_colours if profile.colors.get("symbol", frozenset()) - pin_colours else None
 
     lines = [
         s
