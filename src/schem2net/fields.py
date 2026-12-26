@@ -48,6 +48,7 @@ if TYPE_CHECKING:
     from schem2net.symbols import Pin, Runs, Symbol
 
 WORDED_GATE = re.compile(r"^([A-Z]+\d+)([._]\w*[A-Z]{2}.*)$")  # U9_MCU_PWR, U2.PWR
+SUPPLY_STEM = 2.0  # mm; the ring of an older library's VCC is on a shorter one
 REF_SEARCH = 10.0  # mm around a symbol body
 PLUS_SIZE = (0.3, 2.0)  # mm; the strokes of a + in a symbol
 POLARISED = re.compile(r"^(C|BT|BAT)\d")  # of these pin 1 is the positive
@@ -262,6 +263,7 @@ def name_test_points(pages: list[tuple[Scene, list[Symbol]]]) -> None:
                 symbol.power
                 and uses[name_key(symbol.power)] == 1
                 and len(symbol.pins) == 1
+                and geometry.distance(*symbol.pins[0].line) > SUPPLY_STEM
                 and any(scene.shapes[i].closed for i in symbol.shapes)
             ):
                 symbol.ref, symbol.power, symbol.anchors = symbol.power, None, []
@@ -1482,19 +1484,24 @@ def whole_names(
 
 def _join_worded_gates(symbols: list[Symbol]) -> None:
     """Gates called by words after their part's name, as Eagle prints them: U9_MCU_PWR and
-    U9_MCU_IO, where nothing is U9, and U2.PWR beside a U2."""
-    names = {s.ref for s in symbols}
+    U9_MCU_IO, where nothing is U9, and U2.PWR beside a U2. Units of one part share no
+    pads, as R1_USB and R1_EPD do."""
+    pads: dict[str, set[str]] = {}
     gates: dict[str, set[str]] = {}
-    for name in names:
-        if (match := WORDED_GATE.match(name)) and is_common_ref(match[1]):
-            gates.setdefault(match[1], set()).add(match[2])
     for s in symbols:
-        match = WORDED_GATE.match(s.ref)
-        if not match or match[1] not in gates:
-            continue
-        beside = match[1] in names
-        if match[2][0] == "." if beside else len(gates[match[1]]) > 1:
-            s.ref, s.unit = match.groups()
+        pads.setdefault(s.ref, set()).update(p.number for p in s.pins if p.number)
+        if (match := WORDED_GATE.match(s.ref)) and is_common_ref(match[1]):
+            gates.setdefault(match[1], set()).add(s.ref)
+    joined = set()
+    for ref, names in gates.items():
+        if ref in pads:
+            names = {name for name in names if name[len(ref)] == "."} | {ref}
+        shown = [pads[name] for name in names]
+        if len(names) > 1 and all(shown) and len(set().union(*shown)) == sum(map(len, shown)):
+            joined |= names - {ref}
+    for s in symbols:
+        if s.ref in joined:
+            s.ref, s.unit = WORDED_GATE.match(s.ref).groups()
 
 
 def _number_pins(symbols: list[Symbol], scene: Scene, profile: Profile, taken: set[int]) -> None:
@@ -1580,7 +1587,8 @@ def _number_pins(symbols: list[Symbol], scene: Scene, profile: Profile, taken: s
         if any(p.number for p in part_pins):
             continue
         drawn = sorted(part_pins, key=lambda p: p.shape)
-        if profile.pins_in_order and len(parts) == 1 and len(drawn) == 2:
+        in_order = profile.pins_in_order and len(parts) == 1 and not parts[0].unit
+        if in_order and len(drawn) == 2:
             _number_in_order(drawn)
             continue
         if len(part_pins) > 2:
@@ -1645,7 +1653,9 @@ def _number_pins(symbols: list[Symbol], scene: Scene, profile: Profile, taken: s
         part_pins = [p for s in parts for p in s.pins]
         if any(p.number for p in part_pins):
             continue
-        if profile.pins_in_order and len(parts) == 1 and not any(p.name for p in part_pins):
+        # A unit shows only its own share of the numbers.
+        in_order = profile.pins_in_order and len(parts) == 1 and not parts[0].unit
+        if in_order and not any(p.name for p in part_pins):
             _number_in_order(sorted(part_pins, key=lambda p: p.shape), by_text)
             continue
         roles = _transistor_roles(parts, scene)

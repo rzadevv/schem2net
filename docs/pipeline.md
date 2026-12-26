@@ -82,12 +82,16 @@ body pieces, stacked alternatives and pins continued into wires require separate
 handling. Generator drawing order helps where distance alone is ambiguous; when a
 PDF's drawing order is non-sequential, or all its texts come after the graphics, a
 pure-spatial reading is also tried and
-scored against the sequential reading.
+scored against the sequential reading. A page printed in black is read at twice the
+scale its grid gives too, where that is nearer true size, and the better reading kept.
 
 `fields` assigns references and values using geometry, order and learned
 designator likelihoods, then numbers terminals from nearby text, repeated rows
 (including BGA/alphanumeric progressions such as `A1, A2, ..., An`) or limited
-shape/position rules. Standard JEDEC SOT-23 transistor pinouts map role-labelled
+shape/position rules. Pins are drawn in the order the library lists them: KiCad's in
+the order of their numbers, so the hidden numbers of a whole, unnamed part follow from
+it; elsewhere it tells the ends of the two-pin parts each profile lists. In KiCad an
+outline on a drawn pin whose name nothing else has is a test point. Standard JEDEC SOT-23 transistor pinouts map role-labelled
 pins (`G`/`S`/`D`, `B`/`E`/`C`) to pad numbers once component values are assigned
 (excluding Altium, which frequently names SOT-23 pads directly by role). In Eagle, any
 other three-pin transistor that shows no numbers gets the usual pads for its roles,

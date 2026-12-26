@@ -139,6 +139,7 @@ def test_texts_of_one_ink_take_their_roles_from_what_they_stand_on():
 
     texts = [text(0, "SDA", (5, 8, 9, 9.8)), text(1, "A01", (21, 8, 23, 9.8))]
     texts += [text(2, "SDA_IN", (25, 9, 30, 11)), text(3, "J1", (24, 2, 26, 4))]
+    texts += [text(k, w, (12, 8, 15, 9.8)) for k, w in ((6, "10k"), (7, "DNP"), (8, "R99"))]
     texts += [text(4, "SCL", (5, 18, 9, 19.8)), text(5, "PP3300", (-8, 9, -2, 11), red)]
     mapped = palette.recolour_by_channels(Page(1, 100, 80, paths=paths, texts=texts), ALTIUM)
     assert ALTIUM.is_("wire", mapped.paths[0].stroke)
@@ -149,7 +150,7 @@ def test_texts_of_one_ink_take_their_roles_from_what_they_stand_on():
         "PP3300",
     ]
     assert ALTIUM.is_("pin_number", mapped.texts[1].color)
-    assert all(ALTIUM.is_("field", t.color) for t in mapped.texts[2:4])
+    assert all(ALTIUM.is_("field", t.color) for t in mapped.texts[2:7])
 
 
 def test_a_sheet_file_named_in_the_title_block_tells_the_generator():

@@ -4537,8 +4537,8 @@ def test_an_outline_on_a_drawn_pin_with_a_name_of_its_own_is_a_test_point():
     ring = Shape(0, [(0, 0), (1, 0), (1, 1), (0, 1), (0, 0)], 0.2, (0, 0, 1, 1), 0, None)
     stroke = Shape(0, [(0, 0), (1, 0)], 0.2, (0, 0, 1, 0), 0, None)
 
-    def part(name, shape=ring, pins=1, others=()):
-        drawn = [symbols.Pin(1, ((1.0, 0.5), (3.5, 0.5)))] * pins
+    def part(name, shape=ring, pins=1, others=(), stem=2.5):
+        drawn = [symbols.Pin(1, ((1.0, 0.5), (1.0 + stem, 0.5)))] * pins
         symbol = symbols.Symbol([0], (0, 0, 1, 1), drawn, power=name)
         name_test_points([(Scene(page=1, shapes=[shape], labels=list(others)), [symbol])])
         return symbol.ref, symbol.power, [p.number for p in symbol.pins]
@@ -4546,6 +4546,7 @@ def test_an_outline_on_a_drawn_pin_with_a_name_of_its_own_is_a_test_point():
     assert part("+5V1") == ("+5V1", None, ["1"])
     assert part("+5V1", stroke) == (None, "+5V1", [None])  # an arrow or a bar
     assert part("+5V1", pins=0) == (None, "+5V1", [])
+    assert part("VCC", stem=1.27) == (None, "VCC", [None])  # an older library's supply
     same = Label("+5V1", "global", (9, 9, 12, 10), 0)
     assert part("+5V1", others=[same]) == (None, "+5V1", [None])  # it joins something
 
@@ -4574,13 +4575,14 @@ def test_the_order_pins_are_drawn_in_tells_the_hidden_numbers_of_two(generator, 
 def test_kicad_draws_pins_in_the_order_of_their_numbers():
     from schem2net.fields import _number_pins
 
-    def numbered(count, *others, name=None):
+    def numbered(count, *others, name=None, unit=None):
         pins = [symbols.Pin(k, ((9.0, 90.0 - k), (7.0, 90.0 - k)), name=name) for k in range(count)]
-        part = symbols.Symbol([], (9, 0, 20, 90), pins, ref="J1")
+        part = symbols.Symbol([], (9, 0, 20, 90), pins, ref="J1", unit=unit)
         _number_pins([part, *others], Scene(page=1), profile.load("kicad"), set())
         return [p.number for p in pins]
 
     assert numbered(4) == ["1", "2", "3", "4"]
+    assert numbered(3, unit="A") == [None] * 3  # another page may have the other units
     assert numbered(4, name="SDA") == [None] * 4  # older libraries list named pins otherwise
     # A part whose numbers are shown tells how the file sorts them.
     shown = [
@@ -4591,8 +4593,16 @@ def test_kicad_draws_pins_in_the_order_of_their_numbers():
 
 
 def test_gates_called_by_words_are_their_parts():
-    def named(*refs):
-        parts = [symbols.Symbol([], (0, 0, 1, 1), [], ref=r) for r in refs]
+    def named(*refs, shared=False):
+        parts = [
+            symbols.Symbol(
+                [],
+                (0, 0, 1, 1),
+                [symbols.Pin(k, ((0, 0), (1, 0)), "1" if shared else str(k))],
+                ref=r,
+            )
+            for k, r in enumerate(refs, 1)
+        ]
         fields.whole_names([parts], pad_gates=True)
         return [s.ref for s in parts]
 
@@ -4600,6 +4610,9 @@ def test_gates_called_by_words_are_their_parts():
     assert named("U2.PWR", "U2") == ["U2", "U2"]
     assert named("R1_USB", "R1_EPD", "R1") == ["R1_USB", "R1_EPD", "R1"]  # parts of their own
     assert named("U9_MCU_PWR") == ["U9_MCU_PWR"]
+    # Two resistors, each with a pad 1: joined, their nets would be shorted.
+    assert named("R1_USB", "R1_EPD", shared=True) == ["R1_USB", "R1_EPD"]
+    assert named("C1.USB", "C1", shared=True) == ["C1.USB", "C1"]
 
 
 def test_a_cross_reference_box_is_a_label_without_a_wire():
@@ -4610,6 +4623,8 @@ def test_a_cross_reference_box_is_a_label_without_a_wire():
     assert _is_arrow(arrow)
     assert not _is_arrow([(0, 0), (10, 0), (10, 2), (0, 2), (0, 0)])
     assert not _is_arrow([(5 * x, 5 * y) for x, y in arrow])  # as high as a part
+    assert not _is_arrow([(10, 1), (10, 0), (0, 0), (0, 2), (10, 2), (10, 1)])  # a plain box
+    assert not _is_arrow([(8, 1), (10, 0), (0, 0), (0, 2), (10, 2), (8, 1)])  # notched
 
 
 def test_a_drawing_joined_from_pins_alone_does_not_fail(monkeypatch):

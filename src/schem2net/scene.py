@@ -1302,9 +1302,17 @@ def _is_arrow(outline: list[Point]) -> bool:
     low, along = sorted((x1 - x0, y1 - y0))
     if len(corners) != 5 or low > LABEL_OUTLINE_MAX_HEIGHT or along <= low:
         return False
-    middle = ((x0 + x1) / 2, (y0 + y1) / 2)
-    axis = 1 if along == x1 - x0 else 0
-    return sum(abs(c[axis] - middle[axis]) < 0.05 for c in corners) == 1
+    lying = along == x1 - x0
+    ends, sides = ((x0, x1), (y0, y1)) if lying else ((y0, y1), (x0, x1))
+    points = [c if lying else c[::-1] for c in corners]
+    tips = [p for p in points if all(abs(p[1] - side) > 0.05 for side in sides)]
+    if len(tips) != 1 or abs(tips[0][1] - sum(sides) / 2) > 0.05:
+        return False
+    end = min(ends, key=lambda e: abs(e - tips[0][0]))
+    # The others stand back from the end the point is at.
+    return abs(end - tips[0][0]) < 0.05 and all(
+        abs(p[0] - end) > 0.05 for p in points if p is not tips[0]
+    )
 
 
 def _outlined(texts: list[Text], outlines: list[list[Point]]):

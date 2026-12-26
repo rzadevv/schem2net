@@ -36,7 +36,7 @@ ground_stems = true  # GND's stem, ending on the wire, reads as a pin
 
 [pins]
 # Pins are drawn in the order the library lists them: a resistor's pin 2 comes before its 1.
-one_drawn = { C = "first", R = "last", L = "last", JP = "last" }
+one_drawn = { C = "first", R = "last", JP = "last" }
 max_width = 0.6  # mm
 min_length = 0.5  # mm
 one_width = true  # a pin's width is Eagle's own, whatever its part is drawn with

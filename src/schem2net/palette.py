@@ -15,7 +15,7 @@ from dataclasses import replace
 from schem2net import geometry, ingest
 from schem2net.primitives import Color, Page, Path, Text
 from schem2net.profile import Profile
-from schem2net.refdes import is_common_ref
+from schem2net.refdes import UNPOP_VALUE, is_common_ref, is_part_value
 
 WHITE: Color = (255, 255, 255)
 INK_RADIUS = 12  # Chebyshev distance merging nearly identical RGB inks into one channel
@@ -24,6 +24,7 @@ MAX_WIRE_CLOSED = 0.25
 MIN_PIN_ORTHO = 0.5  # crosses on unconnected pins may share their colour
 MIN_WIRE_LEN = 1.0  # mm; rejects tiny stroke-font glyph clusters as wires
 ONE_INK = 0.8  # share of the texts in one ink that shows the ink tells no kinds apart
+UNPOPULATED = {"DNP", "DNF", "DNI", "NM", "NC"}  # written for a part's value
 STANDS = (-0.3, 1.0)  # mm from a text's foot to the wire or pin it stands on
 LABEL_WIRE_GAP = 2.0  # mm from a text box to the nearest wire segment
 LUMA = (0.30, 0.59, 0.11)  # weights of red, green and blue in the grey a colour prints as
@@ -134,12 +135,17 @@ def _by_place(
         upright = t.angle % 180 == 90
         middle, foot = ((y0 + y1) / 2, x1) if upright else ((x0 + x1) / 2, y1)
         best = (STANDS[1], "field")
+        word = t.text.strip()  # a value or a designator over a passing wire names no net
+        no_name = is_part_value(word) or is_common_ref(word) or word in UNPOPULATED
+        no_name = no_name or UNPOP_VALUE.match(word)
         for k in index.within(geometry.grown(t.bbox, STANDS[1])):
             role, (a, b) = lines[k]
             along, across = (1, 0) if upright else (0, 1)
             level = abs(a[across] - b[across]) < 0.05
             low, high = sorted((a[along], b[along]))
             gap = a[across] - foot
+            if role == "local_label" and no_name:
+                continue
             if level and low <= middle <= high and STANDS[0] <= gap:
                 best = min(best, (gap, role))
         out[id(t)] = min(rules.colors[best[1]])
