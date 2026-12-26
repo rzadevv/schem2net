@@ -128,11 +128,20 @@ def drop_sheet_references(scene: Scene, sheets: int) -> None:
     """Cross-reference labels show, after the net name, the sheet the net goes on to and
     where on it, or beside it the list of sheets it is on. That is not part of the
     name; it is told by naming sheets of the document, as a name like TX/1 does not."""
-    for label in scene.labels:
-        found = SHEET_REFERENCE.search(label.text)
+
+    def bare(text: str, whole: bool = False) -> str:
+        found = SHEET_REFERENCE.search(text)
         other = found and int(found.group(1)) != scene.page and 1 <= int(found.group(1)) <= sheets
-        if other and found.start() > 0:
-            label.text = label.text[: found.start()]
+        named = other and found.start() > 0 and (found.group(2) or not whole)
+        return text[: found.start()] if named else text
+
+    # Among other texts, which a "1/2" may end, only a sheet and a place on it tell.
+    scene.fields = [
+        replace(t, text=name) if (name := bare(t.text, whole=True)) != t.text else t
+        for t in scene.fields
+    ]
+    for label in scene.labels:
+        label.text = bare(label.text)
         # The list of sheets may be written in the same text, after the name.
         listed = SHEET_LIST.search(label.text) or BARE_SHEET_LIST.search(label.text)
         if (

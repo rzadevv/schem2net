@@ -175,3 +175,29 @@ def test_a_plus_by_one_pin_of_a_capacitor_marks_it():
 
     assert fields._by_plus([part], [plus, far], [part]) is bottom
     assert fields._by_plus([part], [far], [part]) is None
+
+
+def test_a_reference_to_another_sheet_is_no_part_of_a_name_and_a_fraction_is():
+    from schem2net.primitives import Text
+    from schem2net.scene import Scene, drop_sheet_references
+
+    names = ["3V3/5.2B", "GND/1.4C", "TX/2", "3V3/9.2B"]
+    page = Scene(page=1, fields=[Text(0, n, (0, 0, 9, 1), 1.0, 0.0, None) for n in names])
+    drop_sheet_references(page, sheets=6)
+    # Its own sheet, a bare number and a sheet the document lacks tell nothing.
+    assert [t.text for t in page.fields] == ["3V3", "GND/1.4C", "TX/2", "3V3/9.2B"]
+
+
+def test_a_label_on_a_tip_names_the_pins_stacked_there():
+    from schem2net import nets
+    from schem2net.geometry import GridIndex, bbox_of
+    from schem2net.scene import Label
+
+    tip = ((10.0, 5.0), (10.0, 7.5))
+    lines = [(tip, "15"), (tip, "9")]
+    label = Label("GND_1", "local", (10.0, 5.9, 18.0, 7.3), 0.0)
+    args = (GridIndex(), lines, GridIndex(boxes=[bbox_of(s) for s, _ in lines]), ("w", 1))
+    assert nets._under_label(label, [], *args) == "15"
+    apart = [(tip, "15"), (((18.0, 5.0), (18.0, 7.5)), "9")]
+    args = (GridIndex(), apart, GridIndex(boxes=[bbox_of(s) for s, _ in apart]), ("w", 1))
+    assert nets._under_label(label, [], *args) is None  # at either end: which, is unknown

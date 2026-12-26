@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Keep the net label of a pin when a part library adds the hidden pins stacked under it.
+  With libraries on, a label set straight on such a pin was left unattached.
+- Leave out Eagle's references to other sheets, as in 3V3/5.2B, from boxed net names too.
 - Keep the pin of an Eagle part, such as a capacitor, that a ground or supply sign is set
   straight on, where the pin goes on from a stub of the part's own drawing.
 - Keep a small EasyEDA part's pin when a net flag as large as the part is set straight on

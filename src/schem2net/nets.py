@@ -800,7 +800,7 @@ def _under_label(
             best = (gap, node)
     if best:
         return best[1]
-    tips = []
+    tips = {}  # by where they are: pins stacked on one spot are one tip
     for k in near:
         seg, node = pin_lines[k]
         if geometry.is_horizontal(seg) != vertical or _slanted(seg):
@@ -808,8 +808,8 @@ def _under_label(
         end = geometry.dot(seg[1], along)
         gap = geometry.dot(seg[1], across) - base
         if -0.2 <= gap <= LABEL_TIP_GAP and min(abs(end - lo), abs(end - hi)) <= LABEL_TIP_GAP:
-            tips.append(node)
-    return tips[0] if len(tips) == 1 else None
+            tips.setdefault((round(seg[1][0], 2), round(seg[1][1], 2)), node)
+    return next(iter(tips.values())) if len(tips) == 1 else None
 
 
 def _above(label: Label) -> float:
