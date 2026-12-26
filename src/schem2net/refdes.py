@@ -7,6 +7,7 @@ import re
 REFDES = re.compile(r"^([A-Za-z][A-Za-z_+\-$]*?)(\d+)([A-Z]|G\$?\d+|\.[1-9])?$")
 PIN_NAME = re.compile(r"^P\$\d+$")  # Eagle's own, for a pin given none; parts get U$1
 DIELECTRIC = re.compile(r"^(C0G|[XYZ][4-9][LPRSTUV])$")  # of a capacitor, as X7R: EIA RS-198
+TAPERED = re.compile(r"^[ABCW]\d+[KM]$")  # the value of a potentiometer, as A25K: its taper first
 # OrCAD numbers the units of a part split over many sheets after a dash: "U4-18". Only
 # after a usual prefix, as a library name such as XR22417-48 has the same form.
 NUMBERED_UNIT = re.compile(r"^([A-Z]{1,3})(\d+)(-\d{1,2})$")
@@ -57,7 +58,7 @@ def split_ref(text: str) -> re.Match | None:
         return numbered
     match = REFDES.match(text)
     if match:
-        return None if PIN_NAME.match(text) or DIELECTRIC.match(text) else match
+        return None if any(p.match(text) for p in (PIN_NAME, DIELECTRIC, TAPERED)) else match
     spaced = SPACED_REF.match(text.strip())
     if spaced and spaced.group(1) in COMMON_PREFIXES:
         return spaced

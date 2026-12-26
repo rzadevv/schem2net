@@ -20,6 +20,7 @@ from schem2net.scene import (
     _join_runs,
     _two_apart,
     drop_sheet_references,
+    labels_on_tips,
     values_run,
 )
 from schem2net.scene import build as build_scene
@@ -1539,8 +1540,8 @@ def test_easyeda_ground_with_hidden_name_does_not_take_a_designator():
 
     parts, nets = netlist(b.scene, rules=profile.load("easyeda"))
     assert list(parts) == ["R1"]
-    assert nets["GND"].pins == [("R1", "2")]
-    assert nets["VIN"].pins == [("R1", "1")]
+    assert nets["GND"].pins == [("R1", "1")]
+    assert nets["VIN"].pins == [("R1", "2")]
 
 
 def test_ground_name_over_a_passing_wire_names_the_ground_not_that_wire():
@@ -1563,7 +1564,7 @@ def test_ground_name_over_a_passing_wire_names_the_ground_not_that_wire():
     b.scene.labels.append(Label("GND", "local", (8.5, 24.5, 11.5, 26.2), 0.0))
 
     _, nets = netlist(b.scene, rules=profile.load("easyeda"))
-    assert nets["GND"].pins == [("R1", "2")]
+    assert nets["GND"].pins == [("R1", "1")]
 
 
 def test_a_net_label_joins_the_power_symbol_of_its_name_on_its_page_only():
@@ -1993,6 +1994,18 @@ def test_a_potentiometer_with_an_arrow_of_lines_is_no_transistor():
     rules = profile.load("eagle")
     found = symbols.find(b.scene, rules)
     assert not any(p.how == "role" for s in found for p in s.pins)
+
+
+def test_a_mosfet_whose_letters_are_read_two_ways_takes_the_usual_pads():
+    """D and S lie over their leads, as pad numbers do, and G past the end of its lead."""
+    read = (("D", "read"), ("S", "read"), ("G", "name"))
+    pins = [symbols.Pin(k, ((0, 0), (0, 1)), *how) for k, how in enumerate(read)]
+    part = symbols.Symbol([], (0, 0, 1, 1), pins, ref="Q1", value="BSS138")
+    fields.names_apart([part], profile.load("eagle").role_pads)
+    assert [(p.name, p.number) for p in pins] == [("D", "3"), ("S", "2"), ("G", "1")]
+    pads = [symbols.Pin(k, ((0, 0), (0, 1)), role, "read") for k, role in enumerate("DSG")]
+    fields.names_apart([replace(part, pins=pads)], profile.load("eagle").role_pads)
+    assert [p.number for p in pads] == ["D", "S", "G"]  # all shown as pad numbers
 
 
 def test_a_leaded_transistor_gets_no_guessed_pads():
@@ -2466,6 +2479,155 @@ def test_an_orcad_page(name_at):
         "GND_SIGNAL": {("R1", "1")},
         "SDA": {("R1", "2")},
     }
+
+
+def test_a_part_not_fitted_and_one_with_inverted_pins():
+    """Capture greys a part not fitted, its outline alone or all of it. A circle on an
+    inverted pin is drawn with the pin, after the part's texts."""
+    orcad = profile.load("orcad")
+    blue, red, navy, grey = (0, 0, 255), (255, 0, 0), (0, 0, 128), (128, 128, 128)
+
+    def part(colour, bubbles, pins=2, inks=(red, navy)):
+        paths, texts = [], []
+
+        def line(colour, *points):
+            seq = len(paths) + len(texts)
+            paths.append(Path(len(paths), [list(points)], 0.25, colour, None, seq=seq))
+
+        def text(content, colour, x, y):
+            box = (x, y, x + 0.9 * len(content), y + 1.5)
+            seq = len(paths) + len(texts)
+            texts.append(Text(len(texts), content, box, 1.5, 0.0, colour, seq))
+
+        line(colour, (20, 10), (30, 10), (30, 30), (20, 30), (20, 10))
+        text("P2", inks[1], 20, 7.5)
+        text("HDR", inks[1], 20, 31)
+        for k in range(pins):
+            y = 15.0 + 5 * k
+            if bubbles:
+                line(inks[0], (30, y), (30.75, y - 0.75), (31.5, y), (30.75, y + 0.75), (30, y))
+            line(inks[0], (31.5 if bubbles else 30, y), (37.62, y))
+            text(str(k + 1), (0, 0, 0), 33, y - 2)
+        scene = build_scene(Page(1, 100, 100, paths=paths, texts=texts), orcad)
+        return [(s.ref, [p.number for p in s.pins]) for s in symbols.find(scene, orcad) if s.ref]
+
+    assert part(blue, False) == part(grey, False) == [("P2", ["1", "2"])]
+    assert part(grey, False, inks=(grey, grey)) == [("P2", ["1", "2"])]
+    assert part(blue, True) == [("P2", ["1", "2"])]
+
+
+def test_a_resistor_not_fitted_between_a_wire_and_a_ground_sign():
+    """Capture greys parts not fitted. Its pins and signs are both red, so a pin that ends on
+    the middle of a ground triangle does not start there."""
+    orcad = profile.load("orcad")
+    blue, red, navy, grey = (0, 0, 255), (255, 0, 0), (0, 0, 128), (128, 128, 128)
+
+    def pins(colour, lead=red):
+        paths = [
+            [red, (8, 27.62), (12, 27.62), (10, 30), (8, 27.62)],
+            [(128, 0, 64), (10, 5), (10, 10)],
+            [colour, (10, 12.54), (11, 14), (9, 17), (11, 20), (9, 23), (10, 25.08)],
+            [lead, (10, 10), (10, 12.54)],
+            [lead, (10, 25.08), (10, 27.62)],
+        ]
+        seqs = [0, 1, 2, 5, 6]  # the designator and the value come after the body
+        paths = [
+            Path(k, [points], 0.25, c, None, seq=seq)
+            for k, (seq, (c, *points)) in enumerate(zip(seqs, paths, strict=True))
+        ]
+        texts = [
+            Text(0, "R1", (12, 15, 14, 16.5), 1.5, 0.0, navy, 3),
+            Text(1, "10k", (12, 18, 15, 19.5), 1.5, 0.0, navy, 4),
+        ]
+        scene = build_scene(Page(1, 100, 100, paths=paths, texts=texts), orcad)
+        return [p.at for s in symbols.find(scene, orcad) if s.ref == "R1" for p in s.pins]
+
+    for drawn in (pins(blue), pins(grey), pins(grey, lead=grey)):
+        assert sorted(drawn) == [(10, 10), (10, 27.62)]
+
+
+def test_ground_signs_side_by_side_on_wires_and_pins():
+    """Two triangles a step apart are two signs, each on its own wire, and the net alias
+    under one is not its name. A rake of bars alone connects a pin that ends on its middle."""
+    orcad = profile.load("orcad")
+    blue, red, navy, maroon = (0, 0, 255), (255, 0, 0), (0, 0, 128), (128, 0, 64)
+    paths, texts = [], []
+
+    def line(colour, *points):
+        seq = len(paths) + len(texts)
+        paths.append(Path(len(paths), [list(points)], 0.25, colour, None, seq=seq))
+
+    def text(content, colour, x, y):
+        box = (x, y, x + 0.9 * len(content), y + 1.5)
+        texts.append(Text(len(texts), content, box, 1.5, 0.0, colour, len(paths) + len(texts)))
+
+    for x in (10, 17.62):
+        line(red, (x - 2.54, 30), (x + 2.54, 30), (x, 32.5), (x - 2.54, 30))
+    for k in range(4):
+        line(red, (27.5 + 0.7 * k, 27.62 + 0.76 * k), (32.5 - 0.7 * k, 27.62 + 0.76 * k))
+    text("USB_D", red, 7.8, 33)
+    line(maroon, (5, 35), (15, 35))
+    for k, x in enumerate((10, 17.62, 30)):
+        line(
+            blue,
+            (x - 0.8, 12.54),
+            (x + 0.8, 12.54),
+            (x + 0.8, 25.08),
+            (x - 0.8, 25.08),
+            (x - 0.8, 12.54),
+        )
+        text(f"R{k + 1}", navy, x + 1.2, 15)
+        text("10k", navy, x + 1.2, 18)
+        line(red, (x, 12.54), (x, 10))
+        line(red, (x, 25.08), (x, 27.62))
+        line(maroon, (x, 10), (x, 5 - k))
+        if x < 30:
+            line(maroon, (x, 27.62), (x, 30))
+    scene = build_scene(Page(1, 100, 100, paths=paths, texts=texts), orcad)
+
+    _, nets = netlist(scene, rules=orcad)
+    assert set(nets["GND_SIGNAL"].pins) == {("R1", "2"), ("R2", "2")}
+    assert set(nets["GND"].pins) == {("R3", "2")}
+
+
+def test_easyeda_labels_beside_a_wires_end_and_on_a_pins_tip():
+    """A label starts a little right of the point it names and above it, by its size: the end
+    of a wire down or along the page, or a pin's tip with no wire. A word there that names
+    nothing else is a note."""
+    easyeda = profile.load("easyeda")
+    wires = [((10, 10), (10, 14)), ((20, 10), (30, 10)), ((40, 10), (60, 10))]
+    green, blue = (0, 135, 0), (0, 0, 255)
+
+    def names(*placed, tips=()):
+        texts = []
+        for k, (word, x, y) in enumerate(placed):
+            box = (x + 0.65, y - 2.1, x + 0.65 + 1.1 * len(word), y - 0.5)
+            texts.append(Text(k, word, box, 2.0, 0.0, blue, k))
+        paths = [
+            Path(k, [list(wire)], 0.25, green, None, seq=50 + k) for k, wire in enumerate(wires)
+        ]
+        scene = build_scene(Page(1, 100, 100, paths=paths, texts=texts), easyeda)
+        labels_on_tips(scene, list(tips), [], easyeda)
+        return sorted(label.text for label in scene.labels)
+
+    assert names(("SCL", 10, 14)) == ["SCL"]
+    assert names(("SDA", 30, 10)) == ["SDA"]
+    assert names(("RST", 40, 10), ("RST", 70, 30), tips=[(70, 30)]) == ["RST", "RST"]
+    assert names(("RST", 70, 30), ("RST", 70, 50), tips=[(70, 30), (70, 50)]) == ["RST", "RST"]
+    assert names(("NOTE", 70, 30), tips=[(70, 30)]) == []
+
+
+def test_the_fill_under_a_no_connect_cross_is_not_drawn():
+    """EasyEDA fills each cross, two lines of no area, under its strokes. One without strokes
+    marks where a power name is, and stays."""
+    cross = [[(9, 9), (11, 11)], [(11, 9), (9, 11)]]
+    paths = [
+        Path(0, cross, 0.25, None, (0, 0, 0), seq=0),
+        Path(1, cross, 0.25, (51, 204, 51), None, seq=1),
+    ]
+    easyeda = profile.load("easyeda")
+    assert not build_scene(Page(1, 100, 100, paths=paths), easyeda).shapes
+    assert len(build_scene(Page(1, 100, 100, paths=paths[:1]), easyeda).shapes) == 2
 
 
 def test_a_designator_written_close_to_its_value_is_split_from_it():
@@ -3007,20 +3169,28 @@ def test_easyeda_reads_a_sign_by_a_pin_as_no_number():
 
 
 def test_a_group_splits_where_the_learned_model_links_nothing(monkeypatch):
-    """A supply sign set on a part's pin is drawn touching it, but is a part of its own."""
+    """A supply sign set on a part's pin is drawn touching it, but is a part of its own; the
+    pin is not one without its body. A sign's stem that ends on a flag is not the flag's."""
     b = SceneBuilder()
     b.shape((0, 0), (4, 0), (4, 4), (0, 4), (0, 0))  # a part's body
     b.shape((4, 2), (6.54, 2))  # its pin
     b.shape((6.54, 1), (6.54, 3))  # a supply sign's bar on the pin's tip
     pin = symbols.Pin(1, ((4, 2), (6.54, 2)))
     whole = symbols.Symbol([0, 1, 2], (0, 0, 6.54, 4), [pin], body=(0, 0, 4, 4))
-    for p, pieces in ((0.0, 3), (1.0, 1)):
+    for p, pieces in ((0.0, [[0, 1], [2]]), (1.0, [[0, 1, 2]])):
         monkeypatch.setattr(
             symbols.designators, "probability", lambda m, rows, p=p: [p] * len(rows)
         )
         found = symbols._split_unlinked([whole], b.scene, model=object())
-        assert len(found) == pieces
+        assert sorted(s.shapes for s in found) == pieces
         assert sum(len(s.pins) for s in found) == 1
+    b = SceneBuilder()
+    b.shape((0, 2), (1, 1), (5, 1), (5, 3), (1, 3), (0, 2))  # a flag
+    b.shape((3, 1), (3, -1.5))
+    pin = symbols.Pin(1, ((3, 1), (3, -1.5)))
+    whole = symbols.Symbol([0, 1], (0, -1.5, 5, 3), [pin], body=(0, 1, 5, 3))
+    monkeypatch.setattr(symbols.designators, "probability", lambda m, rows: [0.0] * len(rows))
+    assert len(symbols._split_unlinked([whole], b.scene, model=object())) == 2
 
 
 def test_a_part_drawn_over_itself_is_one_part_per_name_stacked_by_it():
@@ -4370,7 +4540,7 @@ def test_a_plus_names_the_pads_of_the_part_it_is_by_and_not_of_its_neighbour():
 
     found = symbols.find(b.scene, profile.load("eagle"))
     pads = {s.ref: {p.number: p.at[1] for p in s.pins} for s in found}
-    assert sorted(pads.values(), key=str) == [{"+": 17.46, "-": 27.54}, {"1": 17.46, "2": 27.54}]
+    assert sorted(pads.values(), key=str) == [{"+": 17.46, "-": 27.54}, {"2": 17.46, "1": 27.54}]
 
 
 def test_a_capacitors_pin_goes_on_from_its_stub_to_a_ground_sign_set_on_it():
@@ -4499,7 +4669,7 @@ def test_the_pin_by_a_drawn_plus_is_pin_one():
         shapes = [stroke(k, *line) for k, line in enumerate(lines)]
         pins = [symbols.Pin(k, leads[k]) for k in range(2)]
         part = symbols.Symbol(list(range(own or len(lines))), (9.5, 7.5, 14.5, 10.5), pins, ref=ref)
-        fields._number_pins([part], Scene(page=1, shapes=shapes), KICAD, set())
+        fields._number_pins([part], Scene(page=1, shapes=shapes), profile.load("easyeda"), set())
         return [pin.number for pin in pins]
 
     assert numbers(leads + plus) == ["2", "1"]
@@ -4529,3 +4699,131 @@ def test_a_word_drawn_letter_by_letter_has_no_space_after_a_narrow_one():
 
     assert joined(0.64) == ["16"]
     assert joined(1.0) == ["1 6"]
+
+
+def test_an_outline_on_a_drawn_pin_with_a_name_of_its_own_is_a_test_point():
+    from schem2net.fields import name_test_points
+
+    ring = Shape(0, [(0, 0), (1, 0), (1, 1), (0, 1), (0, 0)], 0.2, (0, 0, 1, 1), 0, None)
+    stroke = Shape(0, [(0, 0), (1, 0)], 0.2, (0, 0, 1, 0), 0, None)
+
+    def part(name, shape=ring, pins=1, others=(), stem=2.5):
+        drawn = [symbols.Pin(1, ((1.0, 0.5), (1.0 + stem, 0.5)))] * pins
+        symbol = symbols.Symbol([0], (0, 0, 1, 1), drawn, power=name)
+        name_test_points([(Scene(page=1, shapes=[shape], labels=list(others)), [symbol])])
+        return symbol.ref, symbol.power, [p.number for p in symbol.pins]
+
+    assert part("+5V1") == ("+5V1", None, ["1"])
+    assert part("+5V1", stroke) == (None, "+5V1", [None])  # an arrow or a bar
+    assert part("+5V1", pins=0) == (None, "+5V1", [])
+    assert part("VCC", stem=1.27) == (None, "VCC", [None])  # an older library's supply
+    same = Label("+5V1", "global", (9, 9, 12, 10), 0)
+    assert part("+5V1", others=[same]) == (None, "+5V1", [None])  # it joins something
+
+
+@pytest.mark.parametrize(
+    ("generator", "ref", "numbers"),
+    [
+        ("kicad", "R1", ["2", "1"]),
+        ("orcad", "R1", ["2", "1"]),
+        ("eagle", "R1", ["1", "2"]),  # its library lists a resistor's pin 2 first
+        ("eagle", "C1", ["2", "1"]),
+        ("easyeda", "C1", ["2", "1"]),
+        ("easyeda", "X1", ["1", "2"]),  # no rule: from the left
+    ],
+)
+def test_the_order_pins_are_drawn_in_tells_the_hidden_numbers_of_two(generator, ref, numbers):
+    from schem2net.fields import _number_pins
+
+    left = symbols.Pin(9, ((4.0, 5.0), (2.0, 5.0)))  # drawn last
+    right = symbols.Pin(8, ((8.0, 5.0), (10.0, 5.0)))
+    part = symbols.Symbol([], (4, 4, 8, 6), [left, right], ref=ref)
+    _number_pins([part], Scene(page=1), profile.load(generator), set())
+    assert [p.number for p in (left, right)] == numbers
+
+
+def test_kicad_draws_pins_in_the_order_of_their_numbers():
+    from schem2net.fields import _number_pins
+
+    def numbered(count, *others, name=None, unit=None):
+        pins = [symbols.Pin(k, ((9.0, 90.0 - k), (7.0, 90.0 - k)), name=name) for k in range(count)]
+        part = symbols.Symbol([], (9, 0, 20, 90), pins, ref="J1", unit=unit)
+        _number_pins([part, *others], Scene(page=1), profile.load("kicad"), set())
+        return [p.number for p in pins]
+
+    assert numbered(4) == ["1", "2", "3", "4"]
+    assert numbered(3, unit="A") == [None] * 3  # another page may have the other units
+    assert numbered(4, name="SDA") == [None] * 4  # older libraries list named pins otherwise
+    # A part whose numbers are shown tells how the file sorts them.
+    shown = [
+        symbols.Pin(90 + k, ((60, k), (58, k)), number=n) for k, n in enumerate(["1", "10", "2"])
+    ]
+    other = symbols.Symbol([], (60, 0, 70, 9), shown, ref="U1")
+    assert numbered(11, other)[:4] == ["1", "10", "11", "2"]
+
+
+def test_gates_called_by_words_are_their_parts():
+    def named(*refs, shared=False):
+        parts = [
+            symbols.Symbol(
+                [],
+                (0, 0, 1, 1),
+                [symbols.Pin(k, ((0, 0), (1, 0)), "1" if shared else str(k))],
+                ref=r,
+            )
+            for k, r in enumerate(refs, 1)
+        ]
+        fields.whole_names([parts], pad_gates=True)
+        return [s.ref for s in parts]
+
+    assert named("U9_MCU_PWR", "U9_MCU_PA-PC") == ["U9", "U9"]
+    assert named("U2.PWR", "U2") == ["U2", "U2"]
+    assert named("R1_USB", "R1_EPD", "R1") == ["R1_USB", "R1_EPD", "R1"]  # parts of their own
+    assert named("U9_MCU_PWR") == ["U9_MCU_PWR"]
+    # Two resistors, each with a pad 1: joined, their nets would be shorted.
+    assert named("R1_USB", "R1_EPD", shared=True) == ["R1_USB", "R1_EPD"]
+    assert named("C1.USB", "C1", shared=True) == ["C1.USB", "C1"]
+
+
+def test_a_cross_reference_box_is_a_label_without_a_wire():
+    """Eagle draws the box of a label set straight on a pin; its point tells it from a part."""
+    from schem2net.scene import _is_arrow
+
+    arrow = [(10, 1), (8.7, 0), (0, 0), (0, 2), (8.7, 2), (10, 1)]
+    assert _is_arrow(arrow)
+    assert not _is_arrow([(0, 0), (10, 0), (10, 2), (0, 2), (0, 0)])
+    assert not _is_arrow([(5 * x, 5 * y) for x, y in arrow])  # as high as a part
+    assert not _is_arrow([(10, 1), (10, 0), (0, 0), (0, 2), (10, 2), (10, 1)])  # a plain box
+    assert not _is_arrow([(8, 1), (10, 0), (0, 0), (0, 2), (10, 2), (8, 1)])  # notched
+
+
+def test_a_drawing_joined_from_pins_alone_does_not_fail(monkeypatch):
+    lines = [((0, 0), (2, 0)), ((2, 0), (4, 0))]
+    scene = Scene(
+        page=1,
+        shapes=[Shape(k, list(s), 0.2, geometry.bbox_of(s), k, None) for k, s in enumerate(lines)],
+    )
+    parts = [
+        symbols.Symbol([k], geometry.bbox_of(s), [symbols.Pin(k, s)]) for k, s in enumerate(lines)
+    ]
+    monkeypatch.setattr(symbols, "_woven", lambda *_: [tuple(parts)])
+    joined = symbols._join_drawn_together(parts, scene, profile.load("eagle"))
+    assert [len(s.pins) for s in joined] == [2]
+
+
+def test_short_strokes_do_not_blur_the_scale():
+    """On a page printed in black, strokes of letters may be taken for wires."""
+    from schem2net import grid
+
+    green, step = min(profile.load("eagle").colors["wire"]), 2.54 * 0.42
+    wires = [
+        ((step * a, step * b), (step * (a + 9), step * b))
+        for a in range(3, 12)
+        for b in range(4, 30, 3)
+    ]
+    strokes = [
+        ((50 + 0.37 * k, 60 + 0.53 * k), (50.4 + 0.37 * k, 60 + 0.53 * k)) for k in range(300)
+    ]
+    paths = [Path(k, [list(s)], 0.15, green, None, seq=k) for k, s in enumerate(wires + strokes)]
+    found = grid.scale(Page(1, 279.0, 216.0, paths=paths), profile.load("eagle"), exported=False)
+    assert found == pytest.approx(0.42, abs=0.005)

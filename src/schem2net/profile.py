@@ -53,6 +53,9 @@ class Profile:
     converted: frozenset[Color] = frozenset()
     pin_numbers_above: bool = False
     pin_numbers_overhang: bool = False  # a number may overhang the tip of a short pin
+    pins_in_order: bool = False  # a part's pins are drawn in the order of their numbers
+    # By a two-pin part's letters, whether its pin 1 is drawn "first" or "last".
+    pin_one_drawn: dict[str, str] = field(default_factory=dict)
     hidden_pin_one_at_bottom: bool = False
     pins_of_one_width: bool = False  # every pin on a page is drawn as thin as the others
     pins_at_body_edge: bool = False
@@ -96,6 +99,7 @@ class Profile:
     labels_span_pages: bool = False
     ports_apart: bool = False  # a port and a net label of one name are two nets
     off_sheet_connectors: bool = False  # nets named at double chevrons, on every sheet
+    power_pins_without_length: bool = False  # a power symbol draws no pin
     names_case_blind: bool = False  # net names differing only in case are one net
     labels_in_outlines: bool = False
     labels_on_wires: bool = False  # a field-coloured name laid along a wire is its label
@@ -173,6 +177,8 @@ def parse(name: str, data: dict) -> Profile:
         pin_min_length=pins["min_length"],
         pin_numbers_above=pins.get("numbers_above", False),
         pin_numbers_overhang=pins.get("numbers_overhang", False),
+        pins_in_order=pins.get("in_order", False),
+        pin_one_drawn=pins.get("one_drawn", {}),
         hidden_pin_one_at_bottom=pins.get("hidden_one_at_bottom", False),
         pins_of_one_width=pins.get("one_width", False),
         pins_at_body_edge=bool(pins.get("at_body_edge", False)),
@@ -213,6 +219,7 @@ def parse(name: str, data: dict) -> Profile:
         labels_span_pages=labels.get("span_pages", False),
         ports_apart=labels.get("ports_apart", False),
         off_sheet_connectors=labels.get("off_sheet_connectors", False),
+        power_pins_without_length=power.get("pins_without_length", False),
         names_case_blind=labels.get("case_blind", False),
         labels_in_outlines=labels.get("in_outlines", False),
         labels_on_wires=labels.get("on_wires", False),

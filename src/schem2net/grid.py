@@ -16,11 +16,13 @@ from itertools import pairwise
 
 import numpy as np
 
+from schem2net.geometry import bbox_of, longest_side
 from schem2net.primitives import Page
 from schem2net.profile import Profile
 
 SCALES = np.arange(0.15, 2.5, 0.001)  # scales tried: print-to-fit shrinks or enlarges sheets
 MIN_ENDS = 8  # distinct wire-end coordinates per axis, on average, for an estimate
+SHORT = 1.0  # mm; shorter lines may be strokes of letters taken for wires
 MIN_AGREEMENT = 0.5  # how well the phases must agree at the chosen spacing
 COARSER_AGREEMENT = 0.35  # the same, for a coarser grid nearer 1:1
 PEAK = 0.005  # a peak is searched for this far either side of a scale
@@ -45,7 +47,7 @@ def scale(page: Page, profile: Profile, exported: bool = True) -> float:
         for path in page.paths
         if profile.is_("wire", path.stroke)
         for sub in path.subpaths
-        if len(sub) >= 2 and not path.fill
+        if len(sub) >= 2 and not path.fill and longest_side(bbox_of(sub)) >= SHORT
         for point in sub
     ]
     xs = np.unique(np.round([x for x, _ in ends], 2))

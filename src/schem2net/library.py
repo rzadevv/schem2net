@@ -17,6 +17,7 @@ import os
 import re
 import zlib
 from collections import defaultdict
+from collections.abc import Collection
 from dataclasses import dataclass, replace
 from functools import lru_cache
 from pathlib import Path
@@ -32,7 +33,8 @@ from schem2net.geometry import GridIndex, grown
 
 if TYPE_CHECKING:
     from schem2net.primitives import Text
-    from schem2net.symbols import Symbol
+    from schem2net.scene import Scene
+    from schem2net.symbols import Pin, Symbol
 
 
 @dataclass(frozen=True, slots=True)
@@ -309,6 +311,8 @@ COVER = 0.8  # share of a unit's shown pins that must be drawn
 RENUMBERED = 0.1  # share of the numbers read that may differ from the library's
 NEAR = 5.0  # mm around a part searched for texts that name it
 MIN_NAME = 5  # characters of a part number that tell it from others
+MIN_PINOUT = 8  # named pins that tell a part by its pinout
+NUMBER_REACH = 6.0  # mm from a pin's tip to its number
 MIN_SHAPE = 3  # pins that make a part's shape tell it from others
 
 
@@ -391,6 +395,75 @@ def resolve(
                     symbol.pins.append(replace(pin, number=number, how="library"))
                     gained += 1
     return gained
+
+
+def recognise(pages: list[tuple[Scene, list[Symbol]]], library: Library) -> int:
+    """Add the hidden pins of parts whose printed pinout is a library part's, whatever they
+    are called and however their symbol is drawn: every pin that shows a name has the
+    library's name for its number, and there are enough of them to tell the part by. An
+    unseen pin is under the one pin seen that has its name. One pin alone unseen may be the
+    pad below another package of the chip, and is left. Returns how many were added."""
+    seen: dict[str, dict[str, tuple[Symbol, Pin, str]]] = defaultdict(dict)
+    for scene, symbols in pages if library else ():
+        numbers = [t for t in scene.pin_numbers if t.seq in scene.name_of]
+        index = GridIndex(cell=5.0, boxes=(t.bbox for t in numbers))
+        for symbol in symbols:
+            for pin in symbol.pins if symbol.ref else ():
+                spot = (*pin.at, *pin.at)
+                names = {
+                    scene.name_of[numbers[k].seq]
+                    for k in index.within(grown(spot, NUMBER_REACH))
+                    if numbers[k].text.strip() == pin.number
+                }
+                if pin.number:
+                    name = _plain(names.pop()) if len(names) == 1 else ""
+                    seen[symbol.ref][pin.number] = symbol, pin, name
+    pinouts = {
+        ref: {number: name for number, (_, _, name) in pins.items() if name not in ("", number)}
+        for ref, pins in seen.items()
+    }
+    pinouts = {ref: pinout for ref, pinout in pinouts.items() if len(pinout) >= MIN_PINOUT}
+    probes: dict[tuple[str, str], list[str]] = defaultdict(list)
+    for ref, pinout in pinouts.items():
+        probes[next(iter(pinout.items()))].append(ref)
+    found: dict[str, set[tuple[tuple[str, str], ...]]] = defaultdict(set)
+    for entries in library.values() if probes else ():
+        for _, pins in entries:
+            refs = [r for p in pins for r in probes.get((p.number, _plain(p.name)), ())]
+            named = {p.number: _plain(p.name) for p in pins} if refs else {}
+            for ref in refs:
+                if seen[ref].keys() <= named.keys() and pinouts[ref].items() <= named.items():
+                    found[ref].add(_under_names(named, seen[ref].keys()))
+    gained = 0
+    for ref, hidden in found.items():
+        if len(hidden) != 1:
+            continue
+        for number, carrier in hidden.pop():
+            symbol, pin, _ = seen[ref][carrier]
+            symbol.pins.append(replace(pin, number=number, how="library"))
+            gained += 1
+    return gained
+
+
+def _under_names(named: dict[str, str], seen: Collection[str]) -> tuple[tuple[str, str], ...]:
+    """Each number of a part that is not seen, with the only one seen of the same name."""
+    unseen = sorted(named.keys() - seen)
+    if len(unseen) < 2:
+        return ()
+    carriers: dict[str, list[str]] = defaultdict(list)
+    for number in seen:
+        carriers[named[number]].append(number)
+    return tuple(
+        (number, carriers[named[number]][0])
+        for number in unseen
+        if named[number] and len(carriers[named[number]]) == 1
+    )
+
+
+@lru_cache(maxsize=100_000)
+def _plain(name: str) -> str:
+    """A pin's name without its marks: V_{DD} as VDD, ~{RESET} as RESET."""
+    return re.sub(r"[^A-Z0-9+\-/]", "", name.upper())
 
 
 def _alike(value: str, library: Library) -> list[str]:

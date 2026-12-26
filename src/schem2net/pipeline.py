@@ -40,7 +40,7 @@ from schem2net import (
 from schem2net.ir import Design, Issue, Source, unnumbered
 from schem2net.nets import Netlister, keep_blocks_apart
 from schem2net.primitives import Document, Page
-from schem2net.scene import Scene, name_key
+from schem2net.scene import Scene, name_key, recover_labels
 from schem2net.symbols import Symbol
 
 PROFILES = {"kicad", "altium", "eagle", "easyeda", "orcad"}
@@ -267,12 +267,14 @@ def _run(
     unsure = False
     if generator not in PROFILES:
         profiles = {name: profile.load(name) for name in PROFILES}
-        guessed = ingest.guess_by_colour(doc, profiles)
+        guessed = ingest.named_by_file(doc, profiles) or ingest.guess_by_colour(doc, profiles)
         if not guessed:
             guessed = ingest.unshifted(doc, profiles)
             unsure = guessed is not None
         if not guessed and ingest.has_sheet_line(doc):  # in black, or colours of its own
             guessed = "eagle"
+        if not guessed and not any(page.texts for page in doc.pages):
+            guessed = "eagle" if any(map(_in_eagles_font, doc.pages)) else None
         if not guessed:
             guessed = ingest.guess_by_colour(doc, profiles, converted=True)
         if guessed:
@@ -356,7 +358,8 @@ def _reading_score(nets, components, issues) -> float:
     a part. A wrong reading finds few parts, fewer connections, and leaves designators."""
     known = [[p for p in net.pins if not unnumbered(p[1])] for net in nets]
     joined = sum(len(pins) for pins in known if len(pins) >= 2)
-    per_part = sum(len(c.pins) for c in components) / max(len(components), 1)
+    # The usual part's: one large connector says nothing of those left out.
+    per_part = statistics.median([len(c.pins) for c in components] or [0])
     lost = sum(i.kind == "designator_without_part" for i in issues)
     return joined - per_part * lost
 
@@ -368,6 +371,14 @@ def _lettered(page: Page) -> Page | None:
             return strokes.printed(page)
     except TimeoutError:
         return None
+
+
+def _in_eagles_font(page: Page) -> bool:
+    try:
+        with pdf.time_limit(PAGE_SECONDS):
+            return strokes.in_eagles_font(page)
+    except TimeoutError:
+        return False
 
 
 def _in_colour(page: Page, rules: profile.Profile, role: str) -> bool:
@@ -432,6 +443,17 @@ def _extract(
         with pdf.time_limit(NETLIST_SECONDS):
             _name_sheets([result.scene for result in read])
             drawn = [result.symbols for result in read]
+            # Of a region or with a page unread, a name used once may be used elsewhere too.
+            whole = len(read) == len(pages) and region is None
+            if rules.power_pins_without_length and whole:
+                fields.name_test_points([(result.scene, result.symbols) for result in read])
+            if rules.labels_in_outlines and rules.labels_on_wires and len(read) > 1:
+                names = {
+                    name_key(b.text) for r in read for b in r.scene.labels if "?" not in b.text
+                }
+                for r in read:  # a name known as a net's on one page is so on them all
+                    bodies = [geometry.grown(s.bbox, symbols.TOUCH) for s in r.symbols]
+                    recover_labels(r.scene, bodies, rules, names)
             fields.whole_names(drawn, rules.dotted_units, rules.names_by_layer)
             if rules.pin_library:
                 parts, fingerprint = library.read(library_dir, rules.pin_library)
@@ -439,6 +461,7 @@ def _extract(
                 for result in read:
                     by_name = rules.pin_library in library.BY_NAME
                     library.resolve(result.symbols, parts, by_name, result.scene.fields)
+                library.recognise([(result.scene, result.symbols) for result in read], parts)
             every = [symbol for symbols in drawn for symbol in symbols]
             fields.names_apart(every, rules.role_pads)
             if len(read) == len(pages):  # a name on a page left unread may join the blocks
@@ -505,6 +528,8 @@ def _read_page(
     """One page's scene and symbols, read with the generator's profile."""
     if printed or not _in_colour(result.page, rules, "wire"):
         result.page = ingest.snap_colours(result.page, rules)
+    if rules.text_font:
+        result.page = strokes.lines_apart(result.page)
     result.page = strokes.traced(result.page)
     if (
         ocr
@@ -607,7 +632,8 @@ def _read_drawing(
     """The page's scene and symbols, roles taken from its colours, or from its shapes
     where it is in black, at `times` the scale its grid gives. Returns that scale."""
     page_rules = rules
-    if roles.colourless(result.page):  # printed in black: roles from shapes
+    black = result.page if roles.colourless(result.page) else None
+    if black:  # printed in black: roles from shapes
         # Black, a label's colour in KiCad's classic theme, is here that of texts of no role.
         labels = rules.colors.get("local_label", frozenset()) - {BLACK}
         rules = replace(rules, colors={**rules.colors, "local_label": labels})
@@ -623,6 +649,10 @@ def _read_drawing(
     factor = grid.scale(result.page, rules, exported=not printed) * times
     if factor != 1.0:  # printed to fit the paper: read it at the size it was drawn
         result.page = grid.rescale(result.page, 1 / factor)
+        if black and factor < 1:  # shrunk: the models know sizes as the generator exports them
+            result.page = roles.recolour(grid.rescale(black, 1 / factor), rules)
+            if rules.lines_in_pieces:
+                result.page = ingest.joined_lines(result.page, rules)
     _read(result, page_rules, pages)
     sizes = [t.size for t in result.page.texts if t.visible]
     pitch = grid.pitch_factor(result.symbols, statistics.median(sizes) if sizes else math.inf)

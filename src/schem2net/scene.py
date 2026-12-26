@@ -5,7 +5,7 @@ import itertools
 import math
 import re
 from collections import Counter, defaultdict
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from dataclasses import dataclass, field, replace
 from itertools import dropwhile
 from typing import Literal
@@ -27,6 +27,7 @@ STUB = 6.0  # mm; a longer line in a symbol's colour is no stub between two wire
 ANCHOR_REACH = 1.5  # mm between a label's anchor and its name, or its wire's end
 HAIRLINE = 0.1  # mm; wider than the "+" that marks an anchor, narrower than any part's line
 LABEL_END = 0.5  # mm between a wire's open end and the label set at it
+LABEL_ASIDE = 0.4  # the same in text heights, where the wire runs across the label
 LABEL_AHEAD = 2.6  # mm, a grid step, between a wire's open end and a name in line with it
 LABEL_TRUE = 0.15  # text heights by which that name's baseline may miss the wire's line
 HATCH_GAP = 0.2  # mm between two lines an area is hatched with, at the most
@@ -102,6 +103,7 @@ class Scene:
     fields: list[Text] = field(default_factory=list)
     pin_numbers: list[Text] = field(default_factory=list)
     pin_names: list[Text] = field(default_factory=list)  # where drawing order tells them
+    name_of: dict[int, str] = field(default_factory=dict)  # by the seq of its pin's number
     labels: list[Label] = field(default_factory=list)
     label_seqs: list[int] = field(default_factory=list)  # where label texts are drawn
     sheets: list[Sheet] = field(default_factory=list)
@@ -193,7 +195,11 @@ def _two_apart(text: Text, profile: Profile) -> list[Text]:
 
 
 def build(page: Page, profile: Profile) -> Scene:
-    page = replace(page, paths=_hatching_filled(page.paths))
+    # EasyEDA fills each no-connect cross under its strokes: lines alone, which show nothing.
+    # Those with no strokes over them mark where a power name is.
+    stroked = {repr(p.subpaths) for p in page.paths if p.stroke and len(p.subpaths) == 2}
+    seen = [p for p in page.paths if p.stroke or repr(p.subpaths) not in stroked]
+    page = replace(page, paths=_hatching_filled(seen))
     scene = Scene(page=page.number, marks=page.marks)
     outlines: dict[str, list[list[Point]]] = {"global": [], "hier": []}
     pin_outlines: list[list[Point]] = []
@@ -338,12 +344,14 @@ def build(page: Page, profile: Profile) -> Scene:
         order = sorted([t.seq for t in visible] + [p.seq for p in page.paths])
         numbers = {t.seq for t in scene.pin_numbers}
 
-        def names_pin(text: Text) -> bool:
+        def named_number(text: Text) -> int | None:
             after = bisect.bisect_right(order, text.seq)
-            return after < len(order) and order[after] in numbers
+            return order[after] if after < len(order) and order[after] in numbers else None
 
-        scene.pin_names = [t for t in scene.fields if names_pin(t)]
-        scene.fields = [t for t in scene.fields if not names_pin(t)]
+        named = [(t, named_number(t)) for t in scene.fields]
+        scene.pin_names = [t for t, seq in named if seq is not None]
+        scene.fields = [t for t, seq in named if seq is None]
+        scene.name_of = {seq: t.text for t, seq in named if seq is not None}
     scene.label_seqs = sorted(t.seq for texts in label_texts.values() for t in texts)
     # Global labels share the symbol colour, so their outlines are found among the shapes.
     outlines["global"] = [s.points for s in scene.shapes if s.closed]
@@ -368,7 +376,12 @@ def build(page: Page, profile: Profile) -> Scene:
     wire_index = GridIndex(boxes=(geometry.bbox_of(wire) for wire in scene.wires))
     if profile.labels_in_outlines:
         # Labels share the field colour; they are the ones in an outline on a wire.
-        on_wires = [o for o in outlines_any if _meets_wire(o, scene.wires, wire_index)]
+        on_wires = [
+            o
+            for o in outlines_any
+            if _meets_wire(o, scene.wires, wire_index)
+            or (profile.labels_show_sheet and _is_arrow(o))
+        ]
         boxed = list(_outlined(scene.fields, on_wires))
         for text, outline in boxed:
             scene.labels.append(
@@ -380,16 +393,8 @@ def build(page: Page, profile: Profile) -> Scene:
             # The others name the wire they sit on, as a label laid along it.
             # Where values are drawn together, one of them is no label, however long.
             values = values_run(scene.fields) if profile.names_by_layer else set()
-            drawn = GridIndex(cell=2.0, boxes=(s.bbox for s in scene.shapes))
+            drawn, meets = _met(scene)
             of_signs = _sign_names(scene.fields, paths) if "label_anchor" in profile.colors else ()
-
-            # A pin's end meets symbol graphics; the open end a label is set at, none.
-            def meets(end: Point) -> bool:
-                return any(
-                    geometry.distance_to_segment(end, seg) <= LABEL_END
-                    for i in drawn.near(end, LABEL_END)
-                    for seg in geometry.segments(scene.shapes[i].points)
-                )
 
             found = []
             for text in scene.fields:
@@ -1187,6 +1192,7 @@ def _on_wire(
     lo, hi = _along(text.bbox, text.angle)
     top, base = _across(text.bbox, text.angle)  # the baseline is on the far side across
     rise = LABEL_RISE * text.size
+    aside = max(LABEL_END, LABEL_ASIDE * text.size)
     # An underscore or a letter's tail reaches below the baseline, past the wire.
     drop = -DESCENT * text.size
     short_matches, ending, under_it, pieces = [], [], [], []
@@ -1196,7 +1202,7 @@ def _on_wire(
             # Not along the text: its open end may be where the text is anchored, at the
             # start of its baseline or, turned half a turn to stay readable, at the far top.
             if meets and any(
-                abs(geometry.dot(e, along) - x) <= LABEL_END
+                abs(geometry.dot(e, along) - x) <= aside
                 and abs(geometry.dot(e, across) - y) <= -drop
                 and not meets(e)
                 and not _joined(e, k, wires, index)
@@ -1216,9 +1222,7 @@ def _on_wire(
         if short and drop <= gap <= rise and under >= text.size and lo - min(a, b) >= 0:
             short_matches.append(k)
         # Ending at the text from either side, not running on under it.
-        near = [
-            e for e in ends if min(abs(geometry.dot(e, along) - v) for v in (lo, hi)) <= LABEL_END
-        ]
+        near = [e for e in ends if min(abs(geometry.dot(e, along) - v) for v in (lo, hi)) <= aside]
         open_end = meets is None or not any(meets(e) for e in near)
         if top - base - 0.1 <= gap <= rise and near and under <= LABEL_END and open_end:
             ending.append((abs(gap + (base - top) / 2), k))
@@ -1234,6 +1238,21 @@ def _on_wire(
         if ends_meet and sum(under.values()) >= LABEL_UNDER * (hi - lo):
             return wires[max(under, key=under.get)]
     return wires[short_matches[0]] if len(short_matches) == 1 else None
+
+
+def _met(scene: Scene) -> tuple[GridIndex, Callable[[Point], bool]]:
+    """The page's shapes by place, and whether an end meets one: a pin's end meets symbol
+    graphics; the open end a label is set at, none."""
+    drawn = GridIndex(cell=2.0, boxes=(s.bbox for s in scene.shapes))
+
+    def meets(end: Point) -> bool:
+        return any(
+            geometry.distance_to_segment(end, seg) <= LABEL_END
+            for i in drawn.near(end, LABEL_END)
+            for seg in geometry.segments(scene.shapes[i].points)
+        )
+
+    return drawn, meets
 
 
 def _set_low(text: Text, wire: Segment) -> bool:
@@ -1287,6 +1306,27 @@ def _meets_wire(outline: list[Point], wires: list[Segment], index: GridIndex) ->
         ):
             return True
     return False
+
+
+def _is_arrow(outline: list[Point]) -> bool:
+    """A box with one of its short sides drawn out to a point, as cross-references have:
+    five corners, of which the point is halfway up the box."""
+    corners = outline[:-1] if outline[0] == outline[-1] else outline
+    x0, y0, x1, y1 = geometry.bbox_of(corners)
+    low, along = sorted((x1 - x0, y1 - y0))
+    if len(corners) != 5 or low > LABEL_OUTLINE_MAX_HEIGHT or along <= low:
+        return False
+    lying = along == x1 - x0
+    ends, sides = ((x0, x1), (y0, y1)) if lying else ((y0, y1), (x0, x1))
+    points = [c if lying else c[::-1] for c in corners]
+    tips = [p for p in points if all(abs(p[1] - side) > 0.05 for side in sides)]
+    if len(tips) != 1 or abs(tips[0][1] - sum(sides) / 2) > 0.05:
+        return False
+    end = min(ends, key=lambda e: abs(e - tips[0][0]))
+    # The others stand back from the end the point is at.
+    return abs(end - tips[0][0]) < 0.05 and all(
+        abs(p[0] - end) > 0.05 for p in points if p is not tips[0]
+    )
 
 
 def _outlined(texts: list[Text], outlines: list[list[Point]]):
@@ -1476,17 +1516,68 @@ def _unique_texts(texts: list[Text]) -> list[Text]:
     return out
 
 
-def recover_labels(scene: Scene, bodies: list[BBox], profile: Profile) -> None:
+def labels_on_tips(scene: Scene, tips: list[Point], bodies: list[BBox], profile: Profile) -> None:
+    """Net labels set straight on pins with no wire: each begins at a pin's tip, just above
+    it, as on a wire's end. Its name is a net's elsewhere, or on another pin so."""
+    wires = GridIndex(boxes=(geometry.bbox_of(wire) for wire in scene.wires))
+    free = [
+        tip
+        for tip in tips
+        if not any(
+            geometry.distance_to_segment(tip, scene.wires[k]) <= LABEL_END
+            for k in wires.near(tip, LABEL_END)
+        )
+    ]
+    index = GridIndex(boxes=((*tip, *tip) for tip in free))
+    body_index = GridIndex(boxes=bodies)
+    values = values_run(scene.fields) if profile.names_by_layer else set()
+    set_on: dict[int, tuple[Text, Point]] = {}
+    for text in scene.fields:
+        if id(text) in values or profile.is_("designator", text.color):
+            continue
+        along, across = geometry.reading_frame(text.angle)
+        start, base = _along(text.bbox, text.angle)[0], _across(text.bbox, text.angle)[1]
+        x, y = geometry.center(text.bbox)
+        if any(
+            bodies[k][0] < x < bodies[k][2] and bodies[k][1] < y < bodies[k][3]
+            for k in body_index.near((x, y), 0)
+        ):
+            continue
+        at = [
+            free[k]
+            for k in index.within(geometry.grown(text.bbox, text.size))
+            if 0 <= start - geometry.dot(free[k], along) <= LABEL_ASIDE * text.size
+            and 0 <= geometry.dot(free[k], across) - base <= LABEL_ASIDE * text.size
+        ]
+        if len(at) == 1:
+            set_on[id(text)] = text, at[0]
+    names = Counter(name_key(text.text) for text, _ in set_on.values())
+    names.update(2 * [name_key(label.text) for label in scene.labels])
+    taken = {k for k, (text, _) in set_on.items() if names[name_key(text.text)] > 1}
+    scene.labels += [
+        Label(text.text, "local", text.bbox, text.angle, [at], text.seq)
+        for k, (text, at) in set_on.items()
+        if k in taken
+    ]
+    scene.fields = [t for t in scene.fields if id(t) not in taken]
+    scene.pin_numbers = [t for t in scene.pin_numbers if id(t) not in taken]
+
+
+def recover_labels(
+    scene: Scene, bodies: list[BBox], profile: Profile, elsewhere: Collection[str] = ()
+) -> None:
     """Recover a repeated net name that overhangs its short wire.
 
     Ordinary label recognition supplies the name independently: a value such as DNP may
     repeat too. The occurrence must sit outside complete part bounds, along exactly one
-    wire near its start.
+    wire near its start. `elsewhere` are the keys of names on the file's other pages.
     """
     known = {name_key(label.text) for label in scene.labels if "?" not in label.text}
+    known |= set(elsewhere)
     index = GridIndex(boxes=(geometry.bbox_of(wire) for wire in scene.wires))
     body_index = GridIndex(boxes=bodies)
     values = values_run(scene.fields) if profile.names_by_layer else set()
+    _, meets = _met(scene)
     laid = []
     for text in scene.fields:
         word = text.text.strip()
@@ -1500,7 +1591,10 @@ def recover_labels(scene: Scene, bodies: list[BBox], profile: Profile) -> None:
             for k in body_index.near((x, y), 0)
         ):
             continue
-        if wire := _on_wire(text, scene.wires, index, short=True):
+        wire = _on_wire(text, scene.wires, index, short=True)
+        if not wire and name_key(word) in known:
+            wire = _ahead(text, scene.wires, index, meets)
+        if wire:
             laid.append((text, wire))
     # A wire has one name: another beside it is a note, or a part's.
     names = {label.wire: name_key(label.text) for label in scene.labels if label.wire}

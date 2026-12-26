@@ -12,6 +12,7 @@ into glyphs; each glyph is compared with the table in a frame set by its line's
 baseline and height.
 """
 
+import itertools
 import json
 import re
 from collections import Counter
@@ -86,7 +87,8 @@ KICAD_SPACE = 16 / 21
 KICAD_EDGE = 0.05
 KICAD_SPACES = 4
 KICAD_CAPITAL = 0.718  # a capital's height by the size KiCad's own PDFs give the text
-KICAD_LETTERS = 20  # a page's strokes must spell so many to be taken for its text
+THICK = 0.16  # by a letter's height, lines that a letter alone is not drawn with
+FONT_LETTERS = 20  # a page's strokes must spell so many to be taken for its text
 
 
 @dataclass
@@ -120,6 +122,10 @@ def read(paths: list[Path], font: str) -> tuple[list[Text], set[int]]:
         # Outlines and arrows read as strings of signs; text is mostly letters.
         if sum(bool(c and c.isalnum()) for c in chars) < 0.5 * len(chars):
             return False
+        if len(chars) == 1 and chars[0].isalpha():  # drawn thick, a contact or a cross
+            strokes = line.glyphs[0].strokes
+            if strokes[0].width > THICK * longest_side(line.glyphs[0].box):
+                return False
         texts.extend(_text(part, letters, run) for part, letters in _values_apart(line, chars))
         used.update(s.seq for g in line.glyphs for s in g.strokes)
         return True
@@ -143,8 +149,10 @@ def read(paths: list[Path], font: str) -> tuple[list[Text], set[int]]:
             # Short upright texts set one under another, as pin numbers down a
             # connector, are taller together than wide and look like one turned text.
             # Where that spells nothing, each level is read as a line of its own.
-            for glyph in line.glyphs:
-                for level in _lines(glyph.strokes, upright=True):
+            levels = [lv for g in line.glyphs for lv in _lines(g.strokes, upright=True)]
+            if not any([spelt(level) for level in levels]):
+                # The halves of an 8 or a 3 drawn apart look like two letters of a turned text.
+                for level in _lines(run, upright=True):
                     spelt(level)
     return texts, used
 
@@ -225,11 +233,36 @@ def _eagle_texts(letters: list[_Letter], drawn: list[list[Path]], horizontal: bo
     ]
 
 
+def lines_apart(page: Page) -> Page:
+    """The page with a path for each line. Eagle draws them so, and macOS joins those drawn
+    in turn, the letters of a word among them, as pieces of one path."""
+
+    def joined(path: Path) -> bool:
+        return bool(path.stroke) and not (path.fill or path.dashed) and len(path.subpaths) > 1
+
+    if not any(map(joined, page.paths)):
+        return page
+    paths, texts, seq = [], [], itertools.count()
+    for item in sorted([*page.paths, *page.texts], key=lambda item: item.seq):
+        if isinstance(item, Text):
+            texts.append(replace(item, seq=next(seq)))
+            continue
+        for lines in [[sub] for sub in item.subpaths] if joined(item) else [item.subpaths]:
+            paths.append(replace(item, id=len(paths), subpaths=lines, seq=next(seq)))
+    return replace(page, paths=paths, texts=texts)
+
+
+def in_eagles_font(page: Page) -> bool:
+    """Whether the page's text is bare strokes that spell words in Eagle's font."""
+    spelt, _ = _spelt(lines_apart(page).paths, _eagle_font("eagle"))
+    return sum(len(letters) for letters, *_ in spelt) >= FONT_LETTERS
+
+
 def printed(page: Page) -> Page | None:
     """A page of KiCad's, printed through a driver that leaves its text as bare strokes,
     with the texts they spell; None if the strokes are not of KiCad's font."""
     spelt, used = _spelt(page.paths, _kicad_font())
-    if sum(len(letters) for letters, *_ in spelt) < KICAD_LETTERS:
+    if sum(len(letters) for letters, *_ in spelt) < FONT_LETTERS:
         return None
     texts = []
     for letters, drawn, horizontal in spelt:

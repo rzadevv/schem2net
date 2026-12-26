@@ -4,8 +4,8 @@ import json
 from dataclasses import replace
 from importlib import resources
 
-from schem2net import eagle, profile, scene, strokes, symbols
-from schem2net.primitives import Page, Path, Text
+from schem2net import eagle, pipeline, profile, scene, strokes, symbols
+from schem2net.primitives import Document, Page, Path, Text
 
 SCHEMATIC = """<?xml version="1.0" encoding="utf-8"?>
 <eagle version="9.6.2"><drawing><schematic>
@@ -85,6 +85,61 @@ def test_stroke_text_is_read():
     texts, used = strokes.read(paths, "eagle")
     assert sorted(t.text for t in texts) == ["10k", "R12"]
     assert len(used) == len(paths)
+
+
+def _joined(paths: list[Path], seq: int) -> Path:
+    """The lines as macOS writes them: pieces of one path."""
+    return replace(paths[0], subpaths=[p.subpaths[0] for p in paths], seq=seq)
+
+
+def test_words_joined_into_one_path_each_are_read_and_tell_eagle():
+    words = ("ATMEGA8", "74HC595N", "CONT64", "GND")
+    paths = [_joined(_drawn(w, 10, 20 + 5 * k, 1.8, 0), 2 * k) for k, w in enumerate(words)]
+    between = [Text(9, "note", (50, 50, 60, 52), 2.0, 0.0, (0, 0, 0), 3)]
+    page = strokes.lines_apart(Page(1, 200, 200, paths=paths, texts=between))
+    assert sorted(t.text for t in strokes.read(page.paths, "eagle")[0]) == sorted(words)
+    order = sorted([*page.paths, *page.texts], key=lambda item: item.seq)
+    assert [item.seq for item in order] == list(range(len(order)))
+    second = max(p.seq for p in page.paths if p.bbox[3] < 27)
+    assert page.texts[0].seq == second + 1  # still drawn between the same words
+    assert strokes.in_eagles_font(Page(1, 200, 200, paths=paths))
+    boxes = [
+        Path(k, [[(k, 0), (k, 1), (k + 1, 1)]], 0.1, (0, 0, 0), None, seq=k) for k in range(90)
+    ]
+    assert not strokes.in_eagles_font(Page(1, 200, 200, paths=boxes))
+
+
+def test_a_black_print_in_eagles_font_is_taken_for_eagles(monkeypatch, tmp_path):
+    words = [_joined(_drawn("74HC595N", 10, 20 + 5 * k, 1.8, 0), k) for k in range(4)]
+    black = [replace(p, stroke=(0, 0, 0)) for p in words]
+    file = tmp_path / "sheet.pdf"
+    file.write_bytes(b"")
+    page = Page(1, 200, 200, paths=black)
+    monkeypatch.setattr(pipeline.pdf, "read", lambda *_, **__: Document([page], {}))
+    monkeypatch.setattr(pipeline.bookmarks, "read", lambda *_: None)
+    assert pipeline.run(file, library_dir=None).design.source.generator == "eagle"
+
+
+def test_a_lone_thick_letter_is_drawing():
+    """The contact of a switch is an L of thick lines."""
+    thin, thick = _drawn("L", 10, 20, 1.4, 0), _drawn("L", 10, 20, 1.4, 0)
+    assert [t.text for t in strokes.read(thin, "eagle")[0]] == ["L"]
+    assert strokes.read([replace(p, width=0.4) for p in thick], "eagle")[0] == []
+
+
+def test_a_three_drawn_in_arcs_is_read_upright():
+    """Its two halves do not touch, and look like two letters of a turned text."""
+    lines = [
+        [(99.42, 79.46), (99.8, 79.46)],
+        [(99.8, 79.46), (99.95, 79.42), (100.08, 79.33), (100.16, 79.21), (100.18, 79.06)]
+        + [(100.16, 78.91), (100.08, 78.78), (99.95, 78.7), (99.8, 78.68)],
+        [(99.42, 78.06), (99.89, 78.06)],
+        [(99.89, 78.68), (100.01, 78.66), (100.12, 78.55), (100.18, 78.44), (100.18, 78.3)]
+        + [(100.12, 78.17), (100.01, 78.08), (99.89, 78.06)],
+    ]
+    grey = (128, 128, 128)
+    paths = [Path(k, [line], 0.13, grey, None, seq=k) for k, line in enumerate(lines)]
+    assert [(t.text, t.angle) for t in strokes.read(paths, "eagle")[0]] == [("3", 0.0)]
 
 
 def test_pin_numbers_set_one_under_another_are_read_upright():

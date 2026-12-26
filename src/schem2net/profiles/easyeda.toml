@@ -40,6 +40,8 @@ unnamed_ground = "GND"  # ground flags whose name is hidden
 ground_stems = true  # its stem, ending on the wire, reads as a pin
 
 [pins]
+# Pins are drawn in the order the library lists them: a resistor's pin 2 comes before its 1.
+one_drawn = { C = "first", R = "last", L = "last", JP = "last" }
 max_width = 1.0  # mm; pins and bodies are drawn alike, and printing may thicken lines
 min_length = 0.5  # mm
 numbers_above = true  # above horizontal pins, left of vertical ones

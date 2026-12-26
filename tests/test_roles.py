@@ -497,6 +497,30 @@ def test_designators_learning_includes_orcad():
     assert "f" in learn.KINDS["designators"].corpora
 
 
+def test_a_line_of_another_width_than_the_wires_is_none():
+    """Eagle draws every wire and pin alike thin; a junction dot in their colour is no line."""
+    wire, pin, symbol = map(roles.PATH_ROLES.index, ("wire", "pin", "symbol"))
+
+    def line(width, points=((0, 0), (10, 0))):
+        return Path(1, [list(points)], width, (0, 0, 0), None, seq=1)
+
+    paths = [line(0.15), line(0.15), line(0.16), line(0.4), line(0.4), line(0.02, [(0, 0)] * 9)]
+    found = roles._one_width(paths, [wire, wire, pin, wire, pin, wire])
+    assert found == [wire, wire, pin, symbol, symbol, wire]
+
+
+def test_a_shrunk_black_page_has_its_roles_found_at_true_size(monkeypatch):
+    seen = []
+    monkeypatch.setattr(pipeline.roles, "recolour", lambda page, _: seen.append(page.width) or page)
+    monkeypatch.setattr(pipeline, "_read", lambda *_: None)
+    for factor in (0.5, 1.25):  # a page larger than life is as its generator exports it
+        monkeypatch.setattr(pipeline.grid, "scale", lambda *_, factor=factor, **__: factor)
+        pipeline._read_drawing(
+            pipeline.PageResult(_page((0, 0, 0))), profile.load("eagle"), False, 1
+        )
+    assert seen == [50, 100, 50]
+
+
 def test_a_text_of_no_role_on_a_black_page_is_no_label(monkeypatch):
     """Black is a label's colour in KiCad's classic theme."""
     seen = []

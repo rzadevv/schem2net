@@ -42,11 +42,13 @@ from schem2net.refdes import (
     number_gates,
     split_ref,
 )
-from schem2net.scene import Scene, Shape, values_run
+from schem2net.scene import Scene, Shape, name_key, values_run
 
 if TYPE_CHECKING:
     from schem2net.symbols import Pin, Runs, Symbol
 
+WORDED_GATE = re.compile(r"^([A-Z]+\d+)([._]\w*[A-Z]{2}.*)$")  # U9_MCU_PWR, U2.PWR
+SUPPLY_STEM = 2.0  # mm; the ring of an older library's VCC is on a shorter one
 REF_SEARCH = 10.0  # mm around a symbol body
 PLUS_SIZE = (0.3, 2.0)  # mm; the strokes of a + in a symbol
 POLARISED = re.compile(r"^(C|BT|BAT)\d")  # of these pin 1 is the positive
@@ -62,6 +64,7 @@ ORDER_SHARE = 0.8  # of them, the share that must agree
 POWER_MAX_SIZE = 8.0  # mm
 POWER_GROUND_MAX_SIZE = 12.0  # mm; allows wider shrinking-bar / chassis ground signs
 PIN_NUMBER_GAP = 2.0  # mm between a pin and its number
+SHORT_PIN = 2.54  # mm; the shortest pin a number is set over
 PIN_NUMBER_CLOSE = 0.6  # mm; where it can be no other pin's
 MIN_COVER = 1.0  # mm of a pin a number past its tip covers; on a stub a label covers half
 MAX_OVERHANG = 1.0  # mm by which a pin number's middle may lie past the pin's end
@@ -108,6 +111,8 @@ MEET = 0.15  # mm between lines that meet in a symbol's drawing
 
 # A tolerance, voltage, power or current rating; "1A" may name a pad, "1.5A" does not.
 RATING = re.compile(r"^\d+([./]\d+)?\s*(%|[mkuμµ]?[VW])$|^\d+[./]\d+\s*[muμµ]?A$")
+SIGN_REACH = 0.3  # mm from a supply sign to the wire or pin it is on
+SUPPLY_NAME_GAP = 1.2  # mm between a supply sign and its name, whichever side it is on
 SUPPLY = re.compile(r"^[+-]\d+([.,]\d+)?V\d*$|^V(CC|DD|EE|SS)\w*$")  # a supply's usual names
 BARE_VOLTAGE = re.compile(r"^[+-]\d+([.,]\d+)?$")  # +5, -12
 BALL_NUMBER = re.compile(r"^[A-Z]{1,2}\d{1,2}$")  # of a pin in a grid array, as D2 or AB14
@@ -149,7 +154,10 @@ def annotate(symbols: list[Symbol], scene: Scene, profile: Profile, runs: Runs |
             # A part with a real pin is a component, such as a mounting hole.
             if (
                 not _has_real_pin(symbol, scene, profile)
-                and _looks_like_ground(symbol, scene)
+                and (
+                    _looks_like_ground(symbol, scene)
+                    or ("two_bars" in profile.ground_signs and _is_two_bars(symbol, scene))
+                )
                 and not _wired_apart(symbol, scene, wired, landing)
             ):
                 # A piece drawn beside it, or further along its bits, may have taken its name;
@@ -241,12 +249,45 @@ def _name_power_symbols(
     drawn = symbols
     if not runs:
         drawn = [s for s in symbols if len(s.pins) != 1 or not number_printed(s.pins[0], scene)]
+        # A line that meets no wire or pin, as a dash of a dashed frame, supplies nothing.
+        meets = [geometry.bbox_of(wire) for wire in scene.wires]
+        meets += [(*p.at, *p.at) for s in symbols for p in s.pins]
+        index = GridIndex(boxes=meets)
+        drawn = [
+            s
+            for s in drawn
+            if s.pins
+            or any(
+                geometry.bbox_gap(meets[k], s.bbox) <= SIGN_REACH
+                for k in index.within(grown(s.bbox, SIGN_REACH))
+            )
+        ]
     if profile.names_by_layer:
         _name_contacts(symbols, texts)
         drawn = [s for s in drawn if not s.ref]
     _name_by_texts(drawn, texts, profile, runs, lambda text: _is_power_name(text, profile))
     if profile.ground_stems and not runs:
         _name_arrows_beside(symbols, texts, scene, profile)
+
+
+def name_test_points(pages: list[tuple[Scene, list[Symbol]]]) -> None:
+    """Make parts of the outlines on a drawn pin that were taken for power symbols, as test
+    points called +5V1 or GPIO26, where nothing else in the design has the name: as power
+    symbols they would join nothing."""
+    uses = Counter(name_key(s.power) for _, symbols in pages for s in symbols if s.power)
+    uses.update(name_key(label.text) for scene, _ in pages for label in scene.labels)
+    for scene, symbols in pages:
+        for symbol in symbols:
+            if (
+                symbol.power
+                and uses[name_key(symbol.power)] == 1
+                and len(symbol.pins) == 1
+                and geometry.distance(*symbol.pins[0].line) > SUPPLY_STEM
+                and any(scene.shapes[i].closed for i in symbol.shapes)
+            ):
+                symbol.ref, symbol.power, symbol.anchors = symbol.power, None, []
+                symbol.pins[0].number = symbol.pins[0].number or "1"
+                symbol.pins[0].how = symbol.pins[0].how or "position"
 
 
 def _contacts(texts: list[Text]) -> set[str]:
@@ -300,6 +341,21 @@ def _plus_of(symbol: Symbol, scene: Scene) -> Point | None:
     return pluses[0] if abs(a - b) >= PLUS_REACH else None
 
 
+def _numbered_as_text(symbol: Symbol) -> bool:
+    """Whether the numbers read on a symbol show its pins drawn in the order of text, 10
+    before 2, as older files have them."""
+    drawn = [p.number for p in sorted(symbol.pins, key=lambda p: p.shape)]
+    if not all(n and n.isdigit() for n in drawn):
+        return False
+    return drawn == sorted(drawn) != sorted(drawn, key=int)
+
+
+def _number_in_order(drawn: list[Pin], by_text: bool = False) -> None:
+    count = [str(k) for k in range(1, len(drawn) + 1)]
+    for number, pin in zip(sorted(count) if by_text else count, drawn, strict=True):
+        pin.number, pin.how = number, "position"
+
+
 def _in_turn(two: Pin, ends: list[Pin]) -> list[Pin]:
     """A jumper's pads 1 and 3, as they turn about its pad 2: with 2 to the right, 3 is
     above and 1 below."""
@@ -345,7 +401,21 @@ def _name_arrows_beside(
             level = round(text.angle) % 180 == 90 * along
             if level and SUPPLY.match(text.text) and min(hi, end) - max(lo, start) > (hi - lo) / 2:
                 options.append((gap, k, i))
-    for _, k, i in sorted(options):
+
+    # Last, however they are turned: the name, close by, of another sign drawn the same.
+    def drawing(symbol: Symbol) -> tuple:
+        shapes = [scene.shapes[i] for i in symbol.shapes]
+        return tuple(sorted((len(s.points), s.closed) for s in shapes))
+
+    known = {(s.power, drawing(s)) for s in symbols if s.power}
+    close = [
+        (gap, k, i)
+        for k, symbol in enumerate(symbols)
+        if symbol.pins and _could_be_power(symbol)
+        for gap, i in texts.near(symbol.bbox, SUPPLY_NAME_GAP)
+        if (texts.texts[i].text, drawing(symbol)) in known
+    ]
+    for _, k, i in sorted(options) + sorted(close):
         if not symbols[k].power and i not in texts.used:
             symbols[k].power = texts.texts[i].text
             texts.used.add(i)
@@ -401,7 +471,7 @@ def _name_flags_by_labels_after(symbols: list[Symbol], scene: Scene, profile: Pr
     for symbol in filter(_could_be_power, symbols):
         k = bisect.bisect_right(seqs, max(scene.shapes[i].seq for i in symbol.shapes))
         label = after.get(seqs[k]) if k < len(seqs) else None
-        if label is None or id(label) in claimed:
+        if label is None or id(label) in claimed or _is_ground_triangle(symbol, scene, profile):
             continue
         text = Text(0, label.text, label.bbox, 0.0, label.angle, None)
         near = geometry.bbox_gap(symbol.bbox, label.bbox) <= REF_SEARCH
@@ -452,6 +522,8 @@ def _labels_in_line(
     ends = GridIndex(boxes=((*end, *end) for end in tips))
     found = []
     for symbol in filter(takes, symbols):
+        if _is_ground_triangle(symbol, scene, profile):
+            continue
         joined = None
         if not symbol.pins:
             box = grown(symbol.bbox, CORNER_GAP)
@@ -596,6 +668,8 @@ def _ground_name(symbol: Symbol, scene: Scene, profile: Profile) -> str | None:
         return signs["triangle"]
     if "rake" in signs and _is_rake(symbol, scene):
         return signs["rake"]
+    if "two_bars" in signs and _is_two_bars(symbol, scene):
+        return signs["two_bars"]
     return profile.unnamed_ground
 
 
@@ -609,6 +683,12 @@ def _looks_like_ground(symbol: Symbol, scene: Scene) -> bool:
         or _is_tee(symbol, scene)
         or _bare_triangle_base(symbol, scene) is not None
     )
+
+
+def _is_two_bars(symbol: Symbol, scene: Scene) -> bool:
+    """A stem and two bars across it, one shorter."""
+    lines = all(len(scene.shapes[i].points) == 2 for i in symbol.shapes)
+    return lines and len(symbol.shapes) == 3 and _has_bars(symbol, scene, least=2)
 
 
 def _is_rake(symbol: Symbol, scene: Scene) -> bool:
@@ -650,6 +730,12 @@ def _bare_triangle_base(symbol: Symbol, scene: Scene) -> Point | None:
         if geometry.is_axis_aligned((a, b), 0.01) and centred:
             return mid
     return None
+
+
+def _is_ground_triangle(symbol: Symbol, scene: Scene, profile: Profile) -> bool:
+    """Whether a net label cannot name the symbol: a ground sign, where the generator's
+    library names those itself, and not in the labels' colour."""
+    return "triangle" in profile.ground_signs and _bare_triangle_base(symbol, scene) is not None
 
 
 def _is_tee(symbol: Symbol, scene: Scene) -> bool:
@@ -733,7 +819,7 @@ def _straight_on(a: Segment, b: Segment) -> Segment | None:
     return None
 
 
-def _has_bars(symbol: Symbol, scene: Scene) -> bool:
+def _has_bars(symbol: Symbol, scene: Scene, least: int = 3) -> bool:
     lines = [scene.shapes[i].points for i in symbol.shapes if len(scene.shapes[i].points) == 2]
     for horizontal in (True, False):
         bars = [ln for ln in lines if geometry.is_horizontal(tuple(ln)) == horizontal]
@@ -747,7 +833,7 @@ def _has_bars(symbol: Symbol, scene: Scene) -> bool:
         apart = all(b - a > CORNER_GAP for a, b in itertools.pairwise(offsets))
         centres = [(ln[0][1 - across] + ln[1][1 - across]) / 2 for ln in by_offset]
         centred = max(centres, default=0) - min(centres, default=0) <= CORNER_GAP
-        if len(lengths) >= 3 and shrinking and distinct and apart and centred:
+        if len(lengths) >= least and shrinking and distinct and apart and centred:
             return True
     return False
 
@@ -828,7 +914,7 @@ def _anchors(
         ):
             top = max(segs, key=lambda ln: geometry.distance(*ln))
             mid = ((top[0][0] + top[1][0]) / 2, (top[0][1] + top[1][1]) / 2)
-            on_mid = [end for end in landed if geometry.distance(end, mid) <= 0.4]
+            on_mid = [ends[k] for k in index.within(box) if geometry.distance(ends[k], mid) <= 0.4]
             return on_mid[:1]
     loose = [p for shape in shapes if not shape.closed for p in (shape.points[0], shape.points[-1])]
     segs = [seg for shape in shapes for seg in geometry.segments(shape.points)]
@@ -1441,6 +1527,30 @@ def whole_names(
             usual = match and match.group(1).rstrip("$") in COMMON_PREFIXES
             if match and (not usual or (s.unit.startswith(".") and not dotted_units)):
                 s.ref, s.unit = s.ref + s.unit, None
+    if pad_gates:
+        _join_worded_gates([s for symbols in pages for s in symbols if s.ref])
+
+
+def _join_worded_gates(symbols: list[Symbol]) -> None:
+    """Gates called by words after their part's name, as Eagle prints them: U9_MCU_PWR and
+    U9_MCU_IO, where nothing is U9, and U2.PWR beside a U2. Units of one part share no
+    pads, as R1_USB and R1_EPD do."""
+    pads: dict[str, set[str]] = {}
+    gates: dict[str, set[str]] = {}
+    for s in symbols:
+        pads.setdefault(s.ref, set()).update(p.number for p in s.pins if p.number)
+        if (match := WORDED_GATE.match(s.ref)) and is_common_ref(match[1]):
+            gates.setdefault(match[1], set()).add(s.ref)
+    joined = set()
+    for ref, names in gates.items():
+        if ref in pads:
+            names = {name for name in names if name[len(ref)] == "."} | {ref}
+        shown = [pads[name] for name in names]
+        if len(names) > 1 and all(shown) and len(set().union(*shown)) == sum(map(len, shown)):
+            joined |= names - {ref}
+    for s in symbols:
+        if s.ref in joined:
+            s.ref, s.unit = WORDED_GATE.match(s.ref).groups()
 
 
 def _number_pins(symbols: list[Symbol], scene: Scene, profile: Profile, taken: set[int]) -> None:
@@ -1458,7 +1568,25 @@ def _number_pins(symbols: list[Symbol], scene: Scene, profile: Profile, taken: s
     # The contacts of a connector drawn apart are numbered already, by their labels.
     owned = [(p, s) for s in symbols if s.ref for p in s.pins if p.how != "read"]
     pins = [p for p, _ in owned]
-    index = GridIndex(boxes=(geometry.bbox_of(pin.line) for pin in pins))
+    # A wire drawn over most of a pin hides its length, but the number stays over all of it.
+    wires = GridIndex(boxes=(geometry.bbox_of(wire) for wire in scene.wires))
+
+    def whole(pin: Pin) -> Segment:
+        inner, tip = pin.line
+        if not 0 < geometry.distance(inner, tip) < SHORT_PIN:
+            return pin.line
+        x, y = geometry.unit(inner, tip)
+        end = (inner[0] + SHORT_PIN * x, inner[1] + SHORT_PIN * y)
+        over = (scene.wires[k] for k in wires.near(tip, CORNER_GAP))
+        covered = any(
+            all(geometry.distance_to_segment(p, wire) <= CORNER_GAP for p in (tip, end))
+            for wire in over
+        )
+        return (inner, end) if covered else pin.line
+
+    long = profile.pin_numbers_above
+    lines = [whole(pin) if long else pin.line for pin in pins]
+    index = GridIndex(boxes=(geometry.bbox_of(line) for line in lines))
 
     options = []
     edges = {id(s): _body_edges(s) for s in symbols if s.ref and len(s.pins) > 2 and s.body}
@@ -1468,11 +1596,11 @@ def _number_pins(symbols: list[Symbol], scene: Scene, profile: Profile, taken: s
             if _inside_edges(edges.get(id(owned[i][1])), text):
                 continue  # a pin name
             gap = _number_gap(
-                text.bbox, pins[i].line, profile.pin_numbers_above, profile.pin_numbers_overhang
+                text.bbox, lines[i], profile.pin_numbers_above, profile.pin_numbers_overhang
             )
             if gap is not None:
                 # A number usually reads along its pin; one turned across it costs more.
-                across = geometry.is_horizontal(pins[i].line) == vertical_text
+                across = geometry.is_horizontal(lines[i]) == vertical_text
                 options.append((gap + OTHER_SIDE_COST * across, i, t))
 
     # Each number names one pin and each pin has one number: the pairing of least total
@@ -1523,7 +1651,14 @@ def _number_pins(symbols: list[Symbol], scene: Scene, profile: Profile, taken: s
             by_ref.setdefault(s.ref, []).append(s)
     for parts in by_ref.values():
         part_pins = [p for s in parts for p in s.pins]
-        if len(part_pins) > 2 or any(p.number for p in part_pins):
+        if any(p.number for p in part_pins):
+            continue
+        drawn = sorted(part_pins, key=lambda p: p.shape)
+        in_order = profile.pins_in_order and len(parts) == 1 and not parts[0].unit
+        if in_order and len(drawn) == 2:
+            _number_in_order(drawn)
+            continue
+        if len(part_pins) > 2:
             continue
         plus = _by_plus(parts, pluses, symbols)
         if plus:  # pads named for the + drawn at one of them
@@ -1557,8 +1692,12 @@ def _number_pins(symbols: list[Symbol], scene: Scene, profile: Profile, taken: s
         else:
             down = -1 if profile.hidden_pin_one_at_bottom else 1
             order = sorted(part_pins, key=lambda p: (down * p.at[1], p.at[0]))
-            if len(parts) == 1 and len(order) == 2 and (at := _plus_of(parts[0], scene)):
-                order.sort(key=lambda p: geometry.distance(p.at, at))  # pin 1 is the positive
+            if len(parts) == 1 and len(order) == 2:
+                letters = re.match(r"[A-Z]*", parts[0].ref).group()
+                if at := _plus_of(parts[0], scene):  # pin 1 is the positive
+                    order.sort(key=lambda p: geometry.distance(p.at, at))
+                elif one := profile.pin_one_drawn.get(letters):
+                    order = drawn if one == "first" else drawn[::-1]
         for number, pin in enumerate(order, 1):
             pin.number = str(number)
             pin.how = "polarity" if is_diode else "position"
@@ -1575,10 +1714,16 @@ def _number_pins(symbols: list[Symbol], scene: Scene, profile: Profile, taken: s
     # Last, a transistor with neither numbers nor names shown: its pins by role. A
     # potentiometer or a three-way jumper has two ends facing apart and a wiper or
     # common pad square to them, which is pin 2; its ends count as two-pin parts do.
+    by_text = any(_numbered_as_text(s) for s in symbols)
     down = -1 if profile.hidden_pin_one_at_bottom else 1
     for parts in by_ref.values():
         part_pins = [p for s in parts for p in s.pins]
         if any(p.number for p in part_pins):
+            continue
+        # A unit shows only its own share of the numbers.
+        in_order = profile.pins_in_order and len(parts) == 1 and not parts[0].unit
+        if in_order and not any(p.name for p in part_pins):
+            _number_in_order(sorted(part_pins, key=lambda p: p.shape), by_text)
             continue
         roles = _transistor_roles(parts, scene)
         how = "role"
@@ -1657,6 +1802,16 @@ def names_apart(symbols: list[Symbol], role_pads: dict[str, str] | None = None) 
             and count.issuperset(digits)
             and all(pin.number is None or pin.how == "name" for pin in symbol.pins)
         )
+        # A letter over its lead reads as a number; one past the end of its lead, as a name.
+        letters = {pin.number or pin.name for pin in symbol.pins}
+        if (
+            usual
+            and role_pads
+            and letters in ({"B", "C", "E"}, {"G", "D", "S"})
+            and "name" in {pin.how for pin in symbol.pins}
+        ):
+            for pin in symbol.pins:
+                pin.number, pin.how = pin.number or pin.name, "role"
         for pin in symbol.pins:
             if counted and pin.number in count:
                 pin.name = pin.number

@@ -20,7 +20,7 @@ from schem2net import (
 )
 from schem2net import scene as scenes
 from schem2net.primitives import Document, Page, Path, Text
-from schem2net.refdes import number_gates
+from schem2net.refdes import number_gates, split_ref
 from schem2net.scene import Label, SheetPin
 from tests.test_extract import SceneBuilder, netlist
 
@@ -574,6 +574,57 @@ def test_a_supply_arrow_takes_the_voltage_written_along_its_stem():
     assert [s.power for s in symbols.find(b.scene, EAGLE)] == ["+3V3"]
 
 
+def test_a_supply_sign_takes_the_name_beside_it_that_a_sign_drawn_the_same_has():
+    b = SceneBuilder()
+    for x, word, box in ((20, "3.3V", (17, 15, 23, 16.8)), (60, "3.3V", (62.2, 17, 64, 23))):
+        ring = [
+            (x + 1.3 * c, 18.7 + 1.3 * s) for c, s in ((0, 1), (1, 0), (0, -1), (-1, 0), (0, 1))
+        ]
+        b.shape(*ring, width=0.25, color=RED)
+        b.shape((x, 20), (x, 22.5), width=0.13, color=RED)
+        b.scene.wires.append(((x, 22.5), (x, 40)))
+        b.scene.fields.append(
+            Text(b.seq, word, box, 1.8, 0.0 if x == 20 else 90.0, GREY, b.seq + 1)
+        )
+    signs = symbols.find(b.scene, EAGLE)
+    assert [s.power for s in signs] == ["3.3V", "3.3V"]
+    b.shape((90, 20), (90, 22.5), width=0.13, color=RED)  # a stem alone is another drawing
+    b.scene.wires.append(((90, 22.5), (90, 40)))
+    b.scene.fields.append(Text(b.seq, "3.3V", (91, 17, 92.8, 23), 1.8, 90.0, GREY, b.seq + 1))
+    assert [s.power for s in symbols.find(b.scene, EAGLE)].count("3.3V") == 2
+
+
+def test_two_bars_across_a_stem_are_eagles_analog_ground():
+    b = SceneBuilder()
+    b.shape((18.13, 22.51), (21.87, 22.51), width=0.3, color=RED)
+    b.shape((18.92, 23), (21.08, 23), width=0.3, color=RED)
+    b.shape((20, 20), (20, 22.51), width=0.2, color=RED)
+    b.scene.wires.append(((20, 20), (20, 5)))
+    (sign,) = symbols.find(b.scene, EAGLE)
+    assert (sign.power, sign.power_hidden) == ("AGND", True)
+
+
+def test_a_number_over_the_part_of_a_pin_that_a_wire_covers():
+    """The wire of a connector's pin may be drawn over all of the pin but its last bit."""
+    b = SceneBuilder()
+    b.shape((20, 20), (28, 20), (28, 31), (20, 31), (20, 20), width=0.4, color=RED)
+    for k in range(3):
+        y = 23 + 2.54 * k
+        b.shape((24.4, y), (23.8, y), width=0.13, color=RED)
+        ring = [(25.4 + c, y + s) for c, s in ((-1, 0), (0, 1), (1, 0), (0, -1), (-1, 0))]
+        b.shape(*ring, width=0.25, color=RED)
+        if k < 2:
+            b.scene.wires.append(((23.8, y), (10, y)))
+        number = _text(str(k + 1), 22.6, y - 0.4, b.seq + 1, size=1.4)
+        b.scene.fields.append(number)
+        b.scene.pin_numbers.append(number)
+    name = _text("JP1", 20, 19, 60)
+    b.scene.fields.append(name)
+    (part,) = symbols.find(b.scene, EAGLE)
+    # No wire says the last pin is longer than it looks.
+    assert [p.number for p in sorted(part.pins, key=lambda p: p.at[1])] == ["1", "2", None]
+
+
 def _supply(b, x, y, down):
     """An Altium supply bar on a stem, or a ground sign, hung from (x, y); its stem last."""
     bars = [(1.4, 3.5)] if not down else [(1.8, 1.8), (1.2, 2.3), (0.7, 2.8), (0.2, 3.4)]
@@ -993,3 +1044,62 @@ def test_a_label_and_a_port_of_one_name_meet_across_sheets():
             netlister.add_page(built, symbols.find(built, KICAD))
         together = [n for n in netlister.result().nets if {"R1", "R2"} <= {p[0] for p in n.pins}]
         assert bool(together) == joined
+
+
+@pytest.mark.parametrize(
+    "names, parts", [(["R30", "R31", "R32"], 3), (["RN1"], 1), (["R30", "R30", "R31"], 1)]
+)
+def test_resistors_set_side_by_side_are_one_part_for_each_name(names, parts):
+    """Their boxes share their sides; a network drawn so has one name."""
+    b = SceneBuilder()
+    pins, shapes = [], []
+    for k in range(3):
+        x = 10 + 2.54 * k
+        left, right = x - 1.27, x + 1.27
+        corners = [(left, 10), (right, 10), (right, 15), (left, 15), (left, 10)]
+        for a, c in pairwise(corners):
+            b.shape(a, c)
+        b.shape((x, 10), (x, 7.46))
+        b.shape((x, 15), (x, 17.54))
+        first = len(b.scene.shapes) - 6
+        shapes += range(first, first + 6)
+        pins += [symbols.Pin(first + 4, ((x, 10), (x, 7.46)))]
+        pins += [symbols.Pin(first + 5, ((x, 15), (x, 17.54)))]
+    for k, name in enumerate(names):
+        b.field(name, 10 + 2.54 * k, 13)
+    block = symbols.Symbol(shapes, (8.73, 7.46, 16.35, 17.54), pins)
+    out = symbols._side_by_side(block, b.scene)
+    assert len(out) == parts
+    if parts == 3:
+        assert [round(s.bbox[0], 2) for s in out] == [8.73, 11.27, 13.81]
+        assert all(len(s.pins) == 2 and len(s.shapes) == 6 for s in out)
+
+
+@pytest.mark.parametrize("x, base", [(12, 9.8), (20.2, 10)])  # over the wire's end, or past it
+def test_a_nets_name_known_from_another_page_names_a_wire(x, base):
+    text = _text("BTN1", x, base, 1)
+    wire = ((10, 10), (18 if x > 18 else 14, 10))
+    scene = scenes.Scene(page=2, wires=[wire], fields=[text])
+    scenes.recover_labels(scene, [], EAGLE)
+    assert not scene.labels
+    scenes.recover_labels(scene, [], EAGLE, {scenes.name_key("BTN1")})
+    assert [(label.text, label.wire) for label in scene.labels] == [("BTN1", wire)]
+
+
+def test_a_dash_of_a_frame_takes_no_parts_name():
+    """5V_SATA_PWR over its connector, beside the dashed frame round that part of the sheet."""
+    b = SceneBuilder()
+    corners = [(20, 20), (25, 20), (25, 28), (20, 28), (20, 20)]
+    for a, c in pairwise(corners):
+        b.shape(a, c, color=RED)
+    for y in (22.5, 25.0):
+        b.shape((17, y), (20, y), color=RED)
+        b.scene.wires.append(((10, y), (17, y)))
+    b.shape((32.2, 15.7), (32.2, 18.5), color=RED)
+    b.scene.fields.append(_text("5V_SATA_PWR", 18, 19, 90, size=1.4))
+    assert [s.power for s in symbols.find(b.scene, EAGLE) if s.power] == []
+
+
+def test_a_potentiometers_taper_and_value_is_no_designator():
+    assert not split_ref("A25K") and not split_ref("B1M")
+    assert split_ref("A25") and split_ref("C10")

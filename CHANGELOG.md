@@ -2,6 +2,31 @@
 
 ## Unreleased
 
+- Add the hidden pins of KiCad parts whose printed pinout is that of a library part, with
+  no value shown or a symbol of the designer's own.
+- Read parts drawn in a colour of their own, as those not fitted, OrCAD pins with a circle or
+  set straight on a ground sign, and EasyEDA pins beside a no-connect cross.
+- Read EasyEDA net labels set at the end of a wire on a sheet drawn large, and those set
+  straight on a pin.
+- Read Eagle's analog ground, two bars across a stem, and supply signs whose name is
+  turned or set to one side.
+- Split Eagle parts set side by side, such as a row of pull-ups, by their names, and read a
+  net name that overhangs its wire or stands a step past it where another sheet shows it too.
+- Know an Eagle sheet printed in black on macOS by the font its letters are drawn in, and
+  read words that macOS joins into one path.
+- Read black Eagle prints shrunk to fit the paper at their true size, and take no line of
+  another width than the wires' for a wire or a pin.
+- Number Eagle connectors whose wires are drawn over their pins, and transistors marked G, D
+  and S.
+- Read Eagle's gates called by words, such as U9_MCU_PWR, as units of their part, and its
+  cross-reference boxes set straight on a pin as labels.
+- Find the scale of a black print whose letters are drawn as strokes; no longer lose a page
+  with a drawing made of pins alone.
+- Number the hidden pins of KiCad parts, and the ends of resistors, capacitors and
+  inductors elsewhere, by the order they are drawn in.
+- Read Altium drawings in colours of the designer's own with all their texts in one ink.
+- Tell the generator from a sheet file named in the title block, such as ADAPTER.SchDoc.
+- Read KiCad test points called after a supply or a signal, such as +5V1, as parts.
 - Read black Eagle prints with a model learned from more makers' drawings than SparkFun's.
 - Read a black print at twice the scale its grid gives too, where that is nearer true size.
 - Read numbers such as 10 and 16 whole where a PDF places each digit by itself.

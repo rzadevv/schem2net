@@ -22,8 +22,9 @@ from schem2net.geometry import GridIndex, Segment, UnionFind, contains, dot, gro
 from schem2net.primitives import BBox, Point
 from schem2net.profile import Profile, learned_file
 from schem2net.refdes import PART_VALUE, is_common_ref, split_ref
-from schem2net.scene import Scene, Shape, recover_labels
+from schem2net.scene import Scene, Shape, labels_on_tips, recover_labels
 
+BUBBLE = 2.0  # mm, the widest circle on an inverted pin
 TOUCH = 0.03  # mm, on top of half the stroke widths
 HALF_GAP = 6.0  # mm between the two halves of a capacitor-like symbol
 INWARD_PINS = 4  # leads drawn within their part's box, enough to show they are its pins
@@ -43,6 +44,7 @@ PAD_SIZE = 5.0  # mm; a filled outline smaller than this may be a pad a pin leav
 BRIDGE_STEPS = 10  # points along a line tested for lying in a pad
 BODY_OVER_FLAG = 3.0  # a body is this many times the size of a flag on a pin's tip
 BIT_SIZE = 4.0  # mm; pinless pieces smaller than this may be bits of a neighbour
+NAME_REACH = 3.0  # mm from a part to its designator
 BIT_GAP = 0.8  # mm between such a bit and the piece drawn next to it
 CROSS_LENGTHS = 1.5  # the strokes of a cross mark are about as long as each other
 CROSS_MIDDLE = 0.2  # and meet within this share of their length of both middles
@@ -119,8 +121,11 @@ def find(
         model := roles.forest(learned_file(GROUPS_FILE), profile.name)
     ):
         symbols = _split_unlinked(symbols, scene, model, pins)
+    symbols = [part for s in symbols for part in _side_by_side(s, scene)]
     if profile.labels_in_outlines and profile.labels_on_wires:
-        recover_labels(scene, [grown(s.bbox, TOUCH) for s in symbols], profile)
+        bodies = [grown(s.bbox, TOUCH) for s in symbols]
+        recover_labels(scene, bodies, profile)
+        labels_on_tips(scene, [p.at for s in symbols for p in s.pins], bodies, profile)
     if profile.pins_at_body_edge:
         _add_edge_pins(symbols, scene, profile if profile.pinless_at_body_edge else None)
     _drop_inner_pins(symbols, scene)
@@ -349,6 +354,50 @@ def _join_dashed_bodies(symbols: list[Symbol], scene: Scene, profile: Profile) -
     return out
 
 
+def _side_by_side(symbol: Symbol, scene: Scene) -> list[Symbol]:
+    """Two-pin parts drawn alike and touching, row by row, with a designator for each: the
+    capacitors or pull-ups of a column. A resistor network drawn so has one name."""
+    pins = symbol.pins
+    if len(pins) < 4 or len(pins) % 2:
+        return [symbol]
+    across = 1 if geometry.is_horizontal(pins[0].line) else 0
+    if any(geometry.is_horizontal(p.line) != bool(across) for p in pins):
+        return [symbol]
+    rows: dict[float, list[Pin]] = {}
+    for pin in sorted(pins, key=lambda p: p.at[across]):
+        at = next((r for r in rows if abs(pin.at[across] - r) <= TOUCH), pin.at[across])
+        rows.setdefault(at, []).append(pin)
+    # Several networks show pins called R1, R2; a designator is on the page once.
+    times = Counter(t.text for t in scene.fields if is_common_ref(t.text))
+    names = {
+        t.text
+        for t in scene.fields
+        if times[t.text] == 1 and geometry.bbox_gap(t.bbox, symbol.bbox) <= NAME_REACH
+    }
+    if any(len(pair) != 2 for pair in rows.values()) or len(names) < len(rows):
+        return [symbol]
+    half = min(b - a for a, b in pairwise(rows)) / 2 + TOUCH
+    own = {p.shape for p in pins}
+    drawn: dict[float, dict[tuple, int]] = {row: {} for row in rows}  # by place from the axis
+    left = {i: scene.shapes[i].bbox for i in symbol.shapes if i not in own}
+    used: set[int] = set()
+    for row, held in drawn.items():
+        for i, box in left.items():
+            if abs((box[across] + box[across + 2]) / 2 - row) <= half:
+                place = (round(v - row * (k % 2 == across), 1) + 0.0 for k, v in enumerate(box))
+                held.setdefault((len(scene.shapes[i].points), *place), i)
+                used.add(i)
+    alike = {frozenset(held) for held in drawn.values()}
+    if len(alike) != 1 or not alike.pop() or used != left.keys():
+        return [symbol]
+    out = []
+    for row, pair in rows.items():
+        body = geometry.union_bboxes(scene.shapes[i].bbox for i in drawn[row].values())
+        box = geometry.union_bboxes([body, *(geometry.bbox_of(p.line) for p in pair)])
+        out.append(Symbol([*drawn[row].values(), *(p.shape for p in pair)], box, pair, body))
+    return out
+
+
 def _drawn_over(symbols: list[Symbol], scene: Scene, chances) -> list[Symbol]:
     """A part drawn several times over itself, as alternative parts for one place, with a
     name for each stacked by its own: one part per name, on the same pins. A name is a
@@ -496,6 +545,16 @@ def _split_unlinked(
         if len(batch) >= LINK_BATCH:
             judge()
     judge()
+    # No pin is a part without the body it starts from. A sign's stem may end on a port flag,
+    # an outline of five corners, that lies beside it.
+    for i, (inner, _) in pins.items():
+        if linked[i] <= pins.keys():
+            for j in group[owner[i]] - pins.keys():
+                shape = scene.shapes[j]
+                sides = list(geometry.segments(shape.points))
+                gap = min(geometry.distance_to_segment(inner, side) for side in sides)
+                if gap <= shape.width + TOUCH and not (shape.closed and len(sides) == 5):
+                    link(i, j)
     out = []
     for symbol in symbols:
         pieces: dict[int, list[int]] = {}
@@ -699,7 +758,11 @@ def _find_pins(
     # Reference designators (and external power names where fields follow symbols)
     # end one symbol's drawing and start the next.
     breaks = sorted(t.seq for t in scene.fields if _is_break(t))
-    pin_only = profile.colors.get("pin", frozenset()) - profile.colors.get("symbol", frozenset())
+    # Ends are told first by what is not in the pins' colour, which a sign set on a pin's tip
+    # may have. The one a part has whole, texts too, is no sign's.
+    none = frozenset()
+    pin_colours = profile.colors.get("pin", none) - profile.colors.get("designator", none)
+    pin_only = pin_colours if profile.colors.get("symbol", none) - pin_colours else None
 
     lines = [
         s
@@ -1103,24 +1166,30 @@ def _inner_end(
         return body_a
     if body_a:
         return None
-    return _inner_by_neighbours(chain[0], tips_a, tips_b, scene, profile, breaks)
+    return _inner_by_neighbours(chain[0], tips_a, tips_b, scene, profile, breaks, skip_colors)
 
 
 def _inner_by_neighbours(
-    line: Shape, tips_a: list[int], tips_b: list[int], scene: Scene, profile: Profile, breaks
+    line: Shape,
+    tips_a: list[int],
+    tips_b: list[int],
+    scene: Scene,
+    profile: Profile,
+    breaks: list[int],
+    skip_colors: frozenset | None = None,
 ) -> bool | None:
     """When neither end sits on a body, tell which end belongs to the symbol, if possible.
 
     With pins in their own colour, the inner end meets body graphics tip to tip.
     Otherwise, with parts drawn one at a time, it meets graphics drawn with it.
     """
-    pin_colour = bool(profile.colors.get("pin"))
+    pin_colour = skip_colors or profile.colors.get("pin")
     if not pin_colour and not profile.drawn_by_part:
         return None
 
     def own(tips: list[int]) -> bool:
         if pin_colour:
-            return any(not profile.is_("pin", scene.shapes[j].color) for j in tips)
+            return any(scene.shapes[j].color not in pin_colour for j in tips)
         return any(_drawn_together(line, scene.shapes[j], breaks) for j in tips)
 
     own_a, own_b = own(tips_a), own(tips_b)
@@ -1397,6 +1466,17 @@ def _group(
         uf.union(sign, i)
     # Asked about for every pair of near shapes, so worked out once.
     flag = [flags_apart and _flag(s) for s in scene.shapes]
+    # An inverted pin's circle is drawn with the pin, so it too may follow the part's texts.
+    inner = {scene.shapes[k].seq: p.line[0] for k, p in pins.items()}
+    bubbles = {
+        s.id
+        for s in scene.shapes
+        if s.closed
+        and s.id not in pins
+        and s.seq + 1 in inner
+        and max(s.bbox[2] - s.bbox[0], s.bbox[3] - s.bbox[1]) <= BUBBLE
+        and geometry.bbox_gap(s.bbox, inner[s.seq + 1] * 2) <= s.width + TOUCH
+    }
     lines = geometry.Polylines([s.points for s in scene.shapes])
     for shape in scene.shapes:
         pin = pins.get(shape.id)
@@ -1430,7 +1510,8 @@ def _group(
                 if uf.find(shape.id) == uf.find(j):
                     joined.add(j)
                     continue
-                if not pin and apart is not None and not _drawn_together(shape, other, apart):
+                loose = pin or shape.id in bubbles
+                if not loose and apart is not None and not _drawn_together(shape, other, apart):
                     continue
                 if flag[shape.id] and flag[j]:
                     continue  # port flags stacked edge to edge name nets of their own
@@ -1591,14 +1672,14 @@ def _join_drawn_together(symbols: list[Symbol], scene: Scene, profile: Profile) 
             # Lines taken for pins of a piece that end within the whole drawing, on no
             # wire, are drawing: an arrow's stem, the lead of a body diode.
             own = {pin.shape for pin in symbol.pins}
-            body = geometry.union_bboxes(
-                scene.shapes[i].bbox for i in symbol.shapes if i not in own
-            )
-            symbol.pins = [
-                pin
-                for pin in symbol.pins
-                if not _inside(pin.at, body) or _on_wire(pin.at, scene.wires, wires)
-            ]
+            drawing = [scene.shapes[i].bbox for i in symbol.shapes if i not in own]
+            if drawing:
+                body = geometry.union_bboxes(drawing)
+                symbol.pins = [
+                    pin
+                    for pin in symbol.pins
+                    if not _inside(pin.at, body) or _on_wire(pin.at, scene.wires, wires)
+                ]
         out.append(symbol)
     return out
 
@@ -1815,12 +1896,15 @@ class Runs:
             # A piece on a wire without real pins is a power port, never part of a symbol
             # with pins. Its stem may pass for a pin drawn in the body colour.
             ports = {id(p) for p in parts if not self._real_pins(p) and self._wired(p, wires)}
+            signs = {id(p) for p in parts if self._closed_sign(p, wires)}
             stems = {id(p): self._stem(p) for p in parts}
             for i, a in enumerate(parts):
                 for b in parts[i + 1 :]:
                     if (id(a) in ports and id(b) not in ports and b.pins) or (
                         id(b) in ports and id(a) not in ports and a.pins
                     ):
+                        continue
+                    if {id(a), id(b)} <= signs:
                         continue
                     if geometry.bbox_gap(a.bbox, b.bbox) <= PIECE_GAP and not self._beside(
                         a, stems[id(a)], b, stems[id(b)]
@@ -1891,6 +1975,21 @@ class Runs:
         (x, y), (u, v) = geometry.center(sign.bbox), geometry.center(bar.bbox)
         off = abs((u - x) * stem[1] - (v - y) * stem[0])
         return off > SAME_SIZE and abs(dot(stem, geometry.unit(*line))) < 0.01
+
+    def _closed_sign(self, symbol: Symbol, wires: GridIndex) -> bool:
+        """Whether a drawing with no pins is a whole sign, as a ground's triangle is: an
+        outline with a wire that ends on it."""
+        return not symbol.pins and any(
+            shape.closed
+            and longest_side(shape.bbox) < FLAG_SIZE
+            and any(
+                geometry.distance_to_segment(end, side) <= TOUCH
+                for k in wires.within(shape.bbox)
+                for end in self.scene.wires[k]
+                for side in geometry.segments(shape.points)
+            )
+            for shape in (self.scene.shapes[i] for i in symbol.shapes)
+        )
 
     def _stem(self, symbol: Symbol) -> Point | None:
         """Which way the stem of a power or ground sign points, if the drawing is a bar with
