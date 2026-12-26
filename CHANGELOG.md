@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Read KiCad test points called after a supply or a signal, such as +5V1, as parts.
 - Read black Eagle prints with a model learned from more makers' drawings than SparkFun's.
 - Read a black print at twice the scale its grid gives too, where that is nearer true size.
 - Read numbers such as 10 and 16 whole where a PDF places each digit by itself.

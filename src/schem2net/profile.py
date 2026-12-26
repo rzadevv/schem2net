@@ -96,6 +96,7 @@ class Profile:
     labels_span_pages: bool = False
     ports_apart: bool = False  # a port and a net label of one name are two nets
     off_sheet_connectors: bool = False  # nets named at double chevrons, on every sheet
+    power_pins_without_length: bool = False  # a power symbol draws no pin
     names_case_blind: bool = False  # net names differing only in case are one net
     labels_in_outlines: bool = False
     labels_on_wires: bool = False  # a field-coloured name laid along a wire is its label
@@ -213,6 +214,7 @@ def parse(name: str, data: dict) -> Profile:
         labels_span_pages=labels.get("span_pages", False),
         ports_apart=labels.get("ports_apart", False),
         off_sheet_connectors=labels.get("off_sheet_connectors", False),
+        power_pins_without_length=power.get("pins_without_length", False),
         names_case_blind=labels.get("case_blind", False),
         labels_in_outlines=labels.get("in_outlines", False),
         labels_on_wires=labels.get("on_wires", False),

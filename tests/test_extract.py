@@ -4529,3 +4529,22 @@ def test_a_word_drawn_letter_by_letter_has_no_space_after_a_narrow_one():
 
     assert joined(0.64) == ["16"]
     assert joined(1.0) == ["1 6"]
+
+
+def test_an_outline_on_a_drawn_pin_with_a_name_of_its_own_is_a_test_point():
+    from schem2net.fields import name_test_points
+
+    ring = Shape(0, [(0, 0), (1, 0), (1, 1), (0, 1), (0, 0)], 0.2, (0, 0, 1, 1), 0, None)
+    stroke = Shape(0, [(0, 0), (1, 0)], 0.2, (0, 0, 1, 0), 0, None)
+
+    def part(name, shape=ring, pins=1, others=()):
+        drawn = [symbols.Pin(1, ((1.0, 0.5), (3.5, 0.5)))] * pins
+        symbol = symbols.Symbol([0], (0, 0, 1, 1), drawn, power=name)
+        name_test_points([(Scene(page=1, shapes=[shape], labels=list(others)), [symbol])])
+        return symbol.ref, symbol.power, [p.number for p in symbol.pins]
+
+    assert part("+5V1") == ("+5V1", None, ["1"])
+    assert part("+5V1", stroke) == (None, "+5V1", [None])  # an arrow or a bar
+    assert part("+5V1", pins=0) == (None, "+5V1", [])
+    same = Label("+5V1", "global", (9, 9, 12, 10), 0)
+    assert part("+5V1", others=[same]) == (None, "+5V1", [None])  # it joins something

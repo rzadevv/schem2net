@@ -42,7 +42,7 @@ from schem2net.refdes import (
     number_gates,
     split_ref,
 )
-from schem2net.scene import Scene, Shape, values_run
+from schem2net.scene import Scene, Shape, name_key, values_run
 
 if TYPE_CHECKING:
     from schem2net.symbols import Pin, Runs, Symbol
@@ -247,6 +247,25 @@ def _name_power_symbols(
     _name_by_texts(drawn, texts, profile, runs, lambda text: _is_power_name(text, profile))
     if profile.ground_stems and not runs:
         _name_arrows_beside(symbols, texts, scene, profile)
+
+
+def name_test_points(pages: list[tuple[Scene, list[Symbol]]]) -> None:
+    """Make parts of the outlines on a drawn pin that were taken for power symbols, as test
+    points called +5V1 or GPIO26, where nothing else in the design has the name: as power
+    symbols they would join nothing."""
+    uses = Counter(name_key(s.power) for _, symbols in pages for s in symbols if s.power)
+    uses.update(name_key(label.text) for scene, _ in pages for label in scene.labels)
+    for scene, symbols in pages:
+        for symbol in symbols:
+            if (
+                symbol.power
+                and uses[name_key(symbol.power)] == 1
+                and len(symbol.pins) == 1
+                and any(scene.shapes[i].closed for i in symbol.shapes)
+            ):
+                symbol.ref, symbol.power, symbol.anchors = symbol.power, None, []
+                symbol.pins[0].number = symbol.pins[0].number or "1"
+                symbol.pins[0].how = symbol.pins[0].how or "position"
 
 
 def _contacts(texts: list[Text]) -> set[str]:

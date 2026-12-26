@@ -432,6 +432,8 @@ def _extract(
         with pdf.time_limit(NETLIST_SECONDS):
             _name_sheets([result.scene for result in read])
             drawn = [result.symbols for result in read]
+            if rules.power_pins_without_length and len(read) == len(pages):
+                fields.name_test_points([(result.scene, result.symbols) for result in read])
             fields.whole_names(drawn, rules.dotted_units, rules.names_by_layer)
             if rules.pin_library:
                 parts, fingerprint = library.read(library_dir, rules.pin_library)
