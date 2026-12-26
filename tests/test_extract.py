@@ -1996,6 +1996,18 @@ def test_a_potentiometer_with_an_arrow_of_lines_is_no_transistor():
     assert not any(p.how == "role" for s in found for p in s.pins)
 
 
+def test_a_mosfet_whose_letters_are_read_two_ways_takes_the_usual_pads():
+    """D and S lie over their leads, as pad numbers do, and G past the end of its lead."""
+    read = (("D", "read"), ("S", "read"), ("G", "name"))
+    pins = [symbols.Pin(k, ((0, 0), (0, 1)), *how) for k, how in enumerate(read)]
+    part = symbols.Symbol([], (0, 0, 1, 1), pins, ref="Q1", value="BSS138")
+    fields.names_apart([part], profile.load("eagle").role_pads)
+    assert [(p.name, p.number) for p in pins] == [("D", "3"), ("S", "2"), ("G", "1")]
+    pads = [symbols.Pin(k, ((0, 0), (0, 1)), role, "read") for k, role in enumerate("DSG")]
+    fields.names_apart([replace(part, pins=pads)], profile.load("eagle").role_pads)
+    assert [p.number for p in pads] == ["D", "S", "G"]  # all shown as pad numbers
+
+
 def test_a_leaded_transistor_gets_no_guessed_pads():
     """2N7000, in TO-92, has its pads in another order than the usual SOT-23."""
     pins = [symbols.Pin(k, ((0, 0), (0, 1)), role, "role") for k, role in enumerate("GSD")]

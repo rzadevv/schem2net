@@ -613,7 +613,8 @@ def _read_drawing(
     """The page's scene and symbols, roles taken from its colours, or from its shapes
     where it is in black, at `times` the scale its grid gives. Returns that scale."""
     page_rules = rules
-    if roles.colourless(result.page):  # printed in black: roles from shapes
+    black = result.page if roles.colourless(result.page) else None
+    if black:  # printed in black: roles from shapes
         # Black, a label's colour in KiCad's classic theme, is here that of texts of no role.
         labels = rules.colors.get("local_label", frozenset()) - {BLACK}
         rules = replace(rules, colors={**rules.colors, "local_label": labels})
@@ -629,6 +630,10 @@ def _read_drawing(
     factor = grid.scale(result.page, rules, exported=not printed) * times
     if factor != 1.0:  # printed to fit the paper: read it at the size it was drawn
         result.page = grid.rescale(result.page, 1 / factor)
+        if black and factor < 1:  # shrunk: the models know sizes as the generator exports them
+            result.page = roles.recolour(grid.rescale(black, 1 / factor), rules)
+            if rules.lines_in_pieces:
+                result.page = ingest.joined_lines(result.page, rules)
     _read(result, page_rules, pages)
     sizes = [t.size for t in result.page.texts if t.visible]
     pitch = grid.pitch_factor(result.symbols, statistics.median(sizes) if sizes else math.inf)

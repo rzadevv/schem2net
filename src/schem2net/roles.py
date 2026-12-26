@@ -42,6 +42,7 @@ NEAR = 3.0  # mm around a text searched for what it sits on
 ALONG_GAP = 1.0  # mm between a net label and the wire it sits on
 FAR = 20.0  # mm between two things drawn in turn, at most
 OWN_DRAWING = 1.0  # mm from a text to drawing in its own colour that goes with it
+WIDTH_SLACK = 0.1  # by which lines of one width may differ, printed
 GREY_SPREAD = 8  # an ink whose red, green and blue differ by no more than this is grey
 
 
@@ -353,6 +354,8 @@ def recolour(page: Page, profile: Profile, models=None) -> Page:
     base = path_features(paths, texts, touching)
     guesses = context_features(first.scores(base), touching, len(paths))
     path_roles = [int(r) for r in second.predict(second_features(base, guesses))]
+    if profile.pins_of_one_width:
+        path_roles = _one_width(paths, path_roles)
     text_roles = (
         [int(r) for r in texts_model.predict(text_features(texts, paths, path_roles))]
         if texts
@@ -384,6 +387,27 @@ def recolour(page: Page, profile: Profile, models=None) -> Page:
         paths=[coloured(p) for p in page.paths],
         texts=[replace(t, color=text_colour.get(id(t)) or t.color) for t in page.texts],
     )
+
+
+def _one_width(paths: list[Path], path_roles: list[int]) -> list[int]:
+    """The roles, with no line a wire or a pin that is drawn thinner or thicker than most
+    wires are. Junction dots, in the wires' colour, may be."""
+    wire, pin, symbol = map(PATH_ROLES.index, ("wire", "pin", "symbol"))
+    lines = [not p.fill and all(len(sub) == 2 for sub in p.subpaths) for p in paths]
+    drawn = Counter(
+        round(p.width, 3)
+        for p, role, line in zip(paths, path_roles, lines, strict=True)
+        if line and role == wire
+    )
+    if not drawn:
+        return path_roles
+    usual = max(drawn, key=drawn.get)
+    return [
+        symbol
+        if line and role in (wire, pin) and abs(path.width - usual) > WIDTH_SLACK * usual
+        else role
+        for path, role, line in zip(paths, path_roles, lines, strict=True)
+    ]
 
 
 def name_unknown_texts(page: Page, profile: Profile, models=None) -> Page:

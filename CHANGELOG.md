@@ -10,6 +10,10 @@
   straight on a pin.
 - Read Eagle's analog ground, two bars across a stem, and supply signs whose name is
   turned or set to one side.
+- Read black Eagle prints shrunk to fit the paper at their true size, and take no line of
+  another width than the wires' for a wire or a pin.
+- Number Eagle connectors whose wires are drawn over their pins, and transistors marked G, D
+  and S.
 - Read Eagle's gates called by words, such as U9_MCU_PWR, as units of their part, and its
   cross-reference boxes set straight on a pin as labels.
 - Find the scale of a black print whose letters are drawn as strokes; no longer lose a page

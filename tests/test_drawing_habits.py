@@ -604,6 +604,27 @@ def test_two_bars_across_a_stem_are_eagles_analog_ground():
     assert (sign.power, sign.power_hidden) == ("AGND", True)
 
 
+def test_a_number_over_the_part_of_a_pin_that_a_wire_covers():
+    """The wire of a connector's pin may be drawn over all of the pin but its last bit."""
+    b = SceneBuilder()
+    b.shape((20, 20), (28, 20), (28, 31), (20, 31), (20, 20), width=0.4, color=RED)
+    for k in range(3):
+        y = 23 + 2.54 * k
+        b.shape((24.4, y), (23.8, y), width=0.13, color=RED)
+        ring = [(25.4 + c, y + s) for c, s in ((-1, 0), (0, 1), (1, 0), (0, -1), (-1, 0))]
+        b.shape(*ring, width=0.25, color=RED)
+        if k < 2:
+            b.scene.wires.append(((23.8, y), (10, y)))
+        number = _text(str(k + 1), 22.6, y - 0.4, b.seq + 1, size=1.4)
+        b.scene.fields.append(number)
+        b.scene.pin_numbers.append(number)
+    name = _text("JP1", 20, 19, 60)
+    b.scene.fields.append(name)
+    (part,) = symbols.find(b.scene, EAGLE)
+    # No wire says the last pin is longer than it looks.
+    assert [p.number for p in sorted(part.pins, key=lambda p: p.at[1])] == ["1", "2", None]
+
+
 def _supply(b, x, y, down):
     """An Altium supply bar on a stem, or a ground sign, hung from (x, y); its stem last."""
     bars = [(1.4, 3.5)] if not down else [(1.8, 1.8), (1.2, 2.3), (0.7, 2.8), (0.2, 3.4)]

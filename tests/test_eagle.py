@@ -87,6 +87,21 @@ def test_stroke_text_is_read():
     assert len(used) == len(paths)
 
 
+def test_a_three_drawn_in_arcs_is_read_upright():
+    """Its two halves do not touch, and look like two letters of a turned text."""
+    lines = [
+        [(99.42, 79.46), (99.8, 79.46)],
+        [(99.8, 79.46), (99.95, 79.42), (100.08, 79.33), (100.16, 79.21), (100.18, 79.06)]
+        + [(100.16, 78.91), (100.08, 78.78), (99.95, 78.7), (99.8, 78.68)],
+        [(99.42, 78.06), (99.89, 78.06)],
+        [(99.89, 78.68), (100.01, 78.66), (100.12, 78.55), (100.18, 78.44), (100.18, 78.3)]
+        + [(100.12, 78.17), (100.01, 78.08), (99.89, 78.06)],
+    ]
+    grey = (128, 128, 128)
+    paths = [Path(k, [line], 0.13, grey, None, seq=k) for k, line in enumerate(lines)]
+    assert [(t.text, t.angle) for t in strokes.read(paths, "eagle")[0]] == [("3", 0.0)]
+
+
 def test_pin_numbers_set_one_under_another_are_read_upright():
     """Numbers down a connector are drawn in turn, from the bottom up. Together they
     are taller than wide, as a text turned on its side is; so is a digit alone."""

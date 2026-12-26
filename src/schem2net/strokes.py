@@ -143,8 +143,10 @@ def read(paths: list[Path], font: str) -> tuple[list[Text], set[int]]:
             # Short upright texts set one under another, as pin numbers down a
             # connector, are taller together than wide and look like one turned text.
             # Where that spells nothing, each level is read as a line of its own.
-            for glyph in line.glyphs:
-                for level in _lines(glyph.strokes, upright=True):
+            levels = [lv for g in line.glyphs for lv in _lines(g.strokes, upright=True)]
+            if not any([spelt(level) for level in levels]):
+                # The halves of an 8 or a 3 drawn apart look like two letters of a turned text.
+                for level in _lines(run, upright=True):
                     spelt(level)
     return texts, used
 

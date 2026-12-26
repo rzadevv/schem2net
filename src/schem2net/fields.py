@@ -64,6 +64,7 @@ ORDER_SHARE = 0.8  # of them, the share that must agree
 POWER_MAX_SIZE = 8.0  # mm
 POWER_GROUND_MAX_SIZE = 12.0  # mm; allows wider shrinking-bar / chassis ground signs
 PIN_NUMBER_GAP = 2.0  # mm between a pin and its number
+SHORT_PIN = 2.54  # mm; the shortest pin a number is set over
 PIN_NUMBER_CLOSE = 0.6  # mm; where it can be no other pin's
 MIN_COVER = 1.0  # mm of a pin a number past its tip covers; on a stub a label covers half
 MAX_OVERHANG = 1.0  # mm by which a pin number's middle may lie past the pin's end
@@ -1553,7 +1554,25 @@ def _number_pins(symbols: list[Symbol], scene: Scene, profile: Profile, taken: s
     # The contacts of a connector drawn apart are numbered already, by their labels.
     owned = [(p, s) for s in symbols if s.ref for p in s.pins if p.how != "read"]
     pins = [p for p, _ in owned]
-    index = GridIndex(boxes=(geometry.bbox_of(pin.line) for pin in pins))
+    # A wire drawn over most of a pin hides its length, but the number stays over all of it.
+    wires = GridIndex(boxes=(geometry.bbox_of(wire) for wire in scene.wires))
+
+    def whole(pin: Pin) -> Segment:
+        inner, tip = pin.line
+        if not 0 < geometry.distance(inner, tip) < SHORT_PIN:
+            return pin.line
+        x, y = geometry.unit(inner, tip)
+        end = (inner[0] + SHORT_PIN * x, inner[1] + SHORT_PIN * y)
+        over = (scene.wires[k] for k in wires.near(tip, CORNER_GAP))
+        covered = any(
+            all(geometry.distance_to_segment(p, wire) <= CORNER_GAP for p in (tip, end))
+            for wire in over
+        )
+        return (inner, end) if covered else pin.line
+
+    long = profile.pin_numbers_above
+    lines = [whole(pin) if long else pin.line for pin in pins]
+    index = GridIndex(boxes=(geometry.bbox_of(line) for line in lines))
 
     options = []
     edges = {id(s): _body_edges(s) for s in symbols if s.ref and len(s.pins) > 2 and s.body}
@@ -1563,11 +1582,11 @@ def _number_pins(symbols: list[Symbol], scene: Scene, profile: Profile, taken: s
             if _inside_edges(edges.get(id(owned[i][1])), text):
                 continue  # a pin name
             gap = _number_gap(
-                text.bbox, pins[i].line, profile.pin_numbers_above, profile.pin_numbers_overhang
+                text.bbox, lines[i], profile.pin_numbers_above, profile.pin_numbers_overhang
             )
             if gap is not None:
                 # A number usually reads along its pin; one turned across it costs more.
-                across = geometry.is_horizontal(pins[i].line) == vertical_text
+                across = geometry.is_horizontal(lines[i]) == vertical_text
                 options.append((gap + OTHER_SIDE_COST * across, i, t))
 
     # Each number names one pin and each pin has one number: the pairing of least total
@@ -1769,6 +1788,16 @@ def names_apart(symbols: list[Symbol], role_pads: dict[str, str] | None = None) 
             and count.issuperset(digits)
             and all(pin.number is None or pin.how == "name" for pin in symbol.pins)
         )
+        # A letter over its lead reads as a number; one past the end of its lead, as a name.
+        letters = {pin.number or pin.name for pin in symbol.pins}
+        if (
+            usual
+            and role_pads
+            and letters in ({"B", "C", "E"}, {"G", "D", "S"})
+            and "name" in {pin.how for pin in symbol.pins}
+        ):
+            for pin in symbol.pins:
+                pin.number, pin.how = pin.number or pin.name, "role"
         for pin in symbol.pins:
             if counted and pin.number in count:
                 pin.name = pin.number
