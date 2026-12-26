@@ -148,3 +148,30 @@ def test_contacts_drawn_apart_make_one_connector_and_a_lone_supply_none():
 
     assert [(s.ref, s.pins[0].number) for s in marks] == [("SK1", "1"), ("SK1", "2"), (None, None)]
     assert texts.used == {0, 1}
+
+
+def test_a_solder_jumpers_ends_turn_about_its_middle_pad():
+    from schem2net import fields
+    from schem2net.symbols import Pin
+
+    def pin(x, y):
+        return Pin(0, ((0.0, 0.0), (x, y)))
+
+    right, up, left, down = pin(5, 0), pin(0, -5), pin(-5, 0), pin(0, 5)
+    assert fields._in_turn(right, [up, down]) == [down, up]  # pad 1, pad 3
+    assert fields._in_turn(up, [left, right]) == [right, left]
+    assert fields._in_turn(left, [down, up]) == [up, down]
+
+
+def test_a_plus_by_one_pin_of_a_capacitor_marks_it():
+    from schem2net import fields
+    from schem2net.primitives import Text
+    from schem2net.symbols import Pin, Symbol
+
+    top, bottom = Pin(0, ((0.0, 4.0), (0.0, 0.0))), Pin(1, ((0.0, 6.0), (0.0, 10.0)))
+    part = Symbol([], (-2.0, 0.0, 2.0, 10.0), [top, bottom])
+    plus = Text(0, "+", (-1.0, 6.5, -0.2, 7.5), 1.0, 0.0, None)
+    far = Text(1, "+", (30.0, 6.5, 31.0, 7.5), 1.0, 0.0, None)
+
+    assert fields._by_plus([part], [plus, far]) is bottom
+    assert fields._by_plus([part], [far]) is None

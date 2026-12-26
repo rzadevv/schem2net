@@ -47,6 +47,7 @@ if TYPE_CHECKING:
     from schem2net.symbols import Pin, Runs, Symbol
 
 REF_SEARCH = 10.0  # mm around a symbol body
+PLUS_GAP = 1.5  # mm between a polarised part and the + printed by its pin
 FAR_REF_SEARCH = 40.0  # mm, for a large part and a designator that are all that is left
 POWER_NAME_GAP = 2.5  # mm between a power symbol and its name
 PRINT_SCALES = (1.0, 0.5, 2.0, math.sqrt(0.5), math.sqrt(2.0))  # A-series steps
@@ -255,6 +256,30 @@ def _contacts(texts: list[Text]) -> set[str]:
         if match := CONTACT.match(text.text):
             stems[match[1]].add(text.text)
     return {name for names in stems.values() if len(names) > 1 for name in names}
+
+
+def _by_plus(parts: list[Symbol], texts: list[Text]) -> Pin | None:
+    """The pin of a two-pin part that a printed + marks."""
+    if len(parts) != 1 or len(parts[0].pins) != 2:
+        return None
+    signs = {
+        t.bbox
+        for t in texts
+        if t.text == "+" and geometry.bbox_gap(t.bbox, parts[0].bbox) <= PLUS_GAP
+    }
+    if len(signs) != 1:
+        return None
+    x0, y0, x1, y1 = signs.pop()
+    centre = ((x0 + x1) / 2, (y0 + y1) / 2)
+    return min(parts[0].pins, key=lambda p: geometry.distance(p.at, centre))
+
+
+def _in_turn(two: Pin, ends: list[Pin]) -> list[Pin]:
+    """A jumper's pads 1 and 3, as they turn about its pad 2: with 2 to the right, 3 is
+    above and 1 below."""
+    (ax, ay), (bx, by) = ends[0].at, ends[1].at
+    side = (two.at[0] - (ax + bx) / 2, two.at[1] - (ay + by) / 2)
+    return ends if side[0] * (by - ay) < side[1] * (bx - ax) else ends[::-1]
 
 
 def _name_contacts(symbols: list[Symbol], texts: _Texts) -> None:
@@ -1469,6 +1494,13 @@ def _number_pins(symbols: list[Symbol], scene: Scene, profile: Profile, taken: s
         part_pins = [p for s in parts for p in s.pins]
         if len(part_pins) > 2 or any(p.number for p in part_pins):
             continue
+        signs = [*scene.fields, *numbers, *scene.pin_names]
+        plus = _by_plus(parts, signs) if profile.plus_pin_names else None
+        if plus:  # pads named for the + drawn at one of them
+            minus = next(p for p in part_pins if p is not plus)
+            plus.number, minus.number = profile.plus_pin_names
+            plus.how = minus.how = "pad names"
+            continue
         triangles = [t for s in parts for t in _diode_triangles(s, scene)]
         tips = [] if triangles else [v for s in parts for v in _triangle_corners(s, scene)]
         # Two that face each other, as in a bidirectional suppressor, show no cathode.
@@ -1534,9 +1566,12 @@ def _number_pins(symbols: list[Symbol], scene: Scene, profile: Profile, taken: s
             roles = [(ends[0], "1"), (middle, "2"), (ends[1], "3")]
             how = "position"
             # A solder jumper's ends lie in pads alike: which is 1 depends on how it was
-            # turned. A wrong guess joins nets wrongly, so only the common pad is named.
+            # turned. A wrong guess joins nets wrongly, so only the common pad is named
+            # where the generator's symbols do not all turn alike.
             if all(_in_any(p.line[0], pads) for p in ends):
                 roles = [(middle, "2")]
+                if profile.pads_turn_from_two:
+                    roles += zip(_in_turn(middle, ends), ("1", "3"), strict=True)
         for pin, role in roles:
             pin.number = role
             pin.how = how

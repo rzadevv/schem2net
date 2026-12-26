@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Number the ends of Eagle's three-way solder jumpers, whose pads turn about pad 2 alike in
+  most libraries, and mark them as inferred. They were left without numbers.
+- Name the pads of Eagle's polarised capacitors + and -, as its libraries do, where a + is
+  printed by one pin.
 - Read the supply pins that EasyEDA draws in red on its chips. They were left out, with
   their connections.
 - Read Eagle connectors drawn contact by contact, each labelled SV5-1, SV5-2. The contacts

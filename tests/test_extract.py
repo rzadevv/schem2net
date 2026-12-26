@@ -1420,7 +1420,7 @@ def test_eagle_pin_names_in_the_number_colour_name_one_pin_each():
 def test_eagle_three_pad_solder_jumper_is_one_part():
     """SparkFun's I2C jumper: two half-round pads either side of a square one, a bridge
     drawn across all three, and a pin into each. The bridge joins the pads into one
-    part and is no transistor's bar: the middle pin is 2."""
+    part and is no transistor's bar: the middle pin is 2, and 3 and 1 turn about it."""
     red, grey = (128, 0, 0), (128, 128, 128)
     b = SceneBuilder()
     y = 98.93
@@ -1445,9 +1445,9 @@ def test_eagle_three_pad_solder_jumper_is_one_part():
     (jumper,) = [s for s in found if s.pins]
     assert jumper.ref == "I2C" and not jumper.power
     assert sorted((p.number or "", p.at) for p in jumper.pins) == [
-        ("", (50.93, y)),
-        ("", (61.09, y)),
+        ("1", (61.09, y)),
         ("2", (56.0, 93.9)),
+        ("3", (50.93, y)),
     ]
 
 
@@ -2067,8 +2067,8 @@ def test_eagle_value_drawn_among_values_does_not_name_the_part():
 
 
 def test_solder_jumper_pins_end_inside_filled_pads():
-    """A three-way solder jumper: its pins end inside the pads. Its common pad is pin 2;
-    which end is 1 depends on how it was turned, so the ends stay unnumbered."""
+    """A three-way solder jumper: its pins end inside the pads. Its common pad is pin 2,
+    and in Eagle's symbols, with that to the right, 3 is above and 1 below."""
     red = (128, 0, 0)
     b = SceneBuilder()
     for y0, y1 in ((20.4, 21.7), (22.5, 23.8), (24.5, 25.8)):  # top, middle, bottom pads
@@ -2086,7 +2086,7 @@ def test_solder_jumper_pins_end_inside_filled_pads():
 
     found = [s for s in symbols.find(b.scene, profile.load("eagle")) if s.ref == "SJ1"]
     numbers = sorted((p.number or "", p.at) for s in found for p in s.pins)
-    assert numbers == [("", (21.7, 18.0)), ("", (21.7, 28.2)), ("2", (26.8, 23.1))]
+    assert numbers == [("1", (21.7, 28.2)), ("2", (26.8, 23.1)), ("3", (21.7, 18.0))]
 
 
 def test_potentiometer_wiper_is_pin_two():
