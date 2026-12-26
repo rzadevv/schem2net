@@ -4413,6 +4413,9 @@ def test_a_known_name_over_a_wire_drawn_in_pieces_is_a_label():
     pieces = [((8.0, 6.2), (11.5, 6.2)), ((11.5, 6.2), (30.0, 6.2)), ((11.5, 6.2), (11.5, 20.0))]
     assert left(["IPSOUT"], pieces) == []
     assert left(["HDMI"], pieces) == ["HDMI"]  # no net's name elsewhere: a part's
+    # Past the wire's end, and well after its start.
+    assert left(["IPSOUT"], [((2.0, 6.2), (14.0, 6.2))]) == []
+    assert left(["HDMI"], [((2.0, 6.2), (14.0, 6.2))]) == ["HDMI"]
     apart = [((8.0, 6.2), (11.0, 6.2)), ((12.0, 6.2), (30.0, 6.2))]
     assert left(["IPSOUT"], apart) == ["IPSOUT"]
 
@@ -4444,3 +4447,20 @@ def test_the_name_of_an_easyeda_sign_is_no_label_of_the_wire_below_it():
     assert not build_scene(page, easyeda).labels
     page.paths[1].stroke = green  # a wire: the text is not a sign's
     assert [label.text for label in build_scene(page, easyeda).labels] == ["+5V"]
+
+
+def test_a_stem_between_two_wires_joins_them_in_easyeda():
+    """A ground sign's pin and its stem, which a printed page may give the wires' colour."""
+    green, red = (0, 136, 0), (153, 0, 0)
+    pin, stem = ((20.0, 6.3), (20.0, 5.0)), ((20.0, 8.8), (20.0, 6.3))
+    page = Page(1, 100.0, 80.0)
+    page.paths = [
+        Path(k, [list(line)], 0.25, color, None, seq=k)
+        for k, (line, color) in enumerate(
+            [(((5.0, 5.0), (20.0, 5.0)), green), (pin, red), (stem, green)]
+        )
+    ]
+    easyeda = profile.load("easyeda")
+    assert pin in build_scene(page, easyeda).wires
+    page.paths.pop()  # nothing at its other end: a pin
+    assert pin not in build_scene(page, easyeda).wires

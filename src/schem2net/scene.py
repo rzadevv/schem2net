@@ -22,6 +22,7 @@ LABEL_OUTLINE_MAX_HEIGHT = 4.0  # mm, across the text direction
 LABEL_RISE = 0.6  # text heights between a label laid on a wire and the wire
 DESCENT = 0.32  # text heights a tail or an underscore reaches below the baseline
 LABEL_UNDER = 0.9  # share of the label's length the wire runs under
+STUB = 6.0  # mm; a longer line in a symbol's colour is no stub between two wires
 ANCHOR_REACH = 1.5  # mm between a label's anchor and its name, or its wire's end
 HAIRLINE = 0.1  # mm; wider than the "+" that marks an anchor, narrower than any part's line
 LABEL_END = 0.5  # mm between a wire's open end and the label set at it
@@ -463,6 +464,8 @@ def build(page: Page, profile: Profile) -> Scene:
     scene.shapes = [s for s in scene.shapes if id(s.points) not in used]
     for i, shape in enumerate(scene.shapes):
         shape.id = i
+    if profile.symbols_in_pieces and profile.ground_stems:
+        _join_by_stubs(scene)
     return scene
 
 
@@ -497,6 +500,22 @@ def _no_connect_crosses(paths: list[Path]) -> tuple[set[int], list[Point]]:
                 continue
             centres.append(((mid_a[0] + mid_b[0]) / 2, (mid_a[1] + mid_b[1]) / 2))
     return seqs, centres
+
+
+def _join_by_stubs(scene: Scene) -> None:
+    """Make a wire of each short line in a symbol's colour that starts where one wire ends
+    and stops where another does, as a ground sign's stem split from its bars: a pin's far
+    end meets its part."""
+    ends = GridIndex(cell=2.0, boxes=((*e, *e) for wire in scene.wires for e in wire))
+    points = [e for wire in scene.wires for e in wire]
+    for shape in scene.shapes:
+        if len(shape.points) != 2 or not 0.5 < geometry.distance(*shape.points) <= STUB:
+            continue
+        if all(
+            any(geometry.distance(end, points[k]) <= 0.05 for k in ends.near(end, 0.05))
+            for end in shape.points
+        ):
+            scene.wires.append(tuple(shape.points))
 
 
 PAD_NAME = re.compile(r"^[A-Z]{0,2}\d{0,3}$")  # 7, A12, MP
@@ -1158,12 +1177,7 @@ def _on_wire(
             continue
         if short and drop <= gap <= rise and under > 0:
             pieces.append((round(gap, 2), min(a, b), max(a, b), k))
-        if (
-            short
-            and drop <= gap <= rise
-            and under >= text.size
-            and 0 <= lo - min(a, b) <= ANCHOR_REACH * text.size
-        ):
+        if short and drop <= gap <= rise and under >= text.size and lo - min(a, b) >= 0:
             short_matches.append(k)
         # Ending at the text from either side, not running on under it.
         near = [

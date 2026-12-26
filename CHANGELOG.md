@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Attach a known net name that reaches past the end of its wire.
+- Join an EasyEDA ground sign whose stem is printed in the wires' colour.
 - Read #, $, @ and square brackets in Eagle's vector font.
 - Read EasyEDA net labels given a colour of their own, by the dot in that colour.
 - Leave the name of an EasyEDA supply sign to it where another net's wire runs below it.

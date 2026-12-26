@@ -48,8 +48,8 @@ So a new run alone does not reproduce the file.
 the others being as they were. `$`, `@`, `[` and `]` were learned by `bench.font` on
 2026-12-26 from the Eagle designs with a source in the dev splits of C, D, K, L and W;
 `$` and the brackets were found in `vmayoral-beaglebone-capes` (K), `lightshaker` and
-`picotracker-lora` (L) and `phi` (W). `#` was measured by hand from the strokes of
-`vera-atari-pbi` (L), as the learner takes its left upright for a letter of its own. A
+`picotracker-lora` (L) and `phi` (W). Only `phi` (MIT) states a licence. `#` was measured by hand from the strokes of
+`vera-atari-pbi` (L, BSD-2-Clause), as the learner takes its left upright for a letter of its own. A
 table learned anew from all five corpora read 419 pins fewer and was not used.
 
 ## What can be established
