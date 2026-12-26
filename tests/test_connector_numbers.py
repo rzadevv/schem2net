@@ -173,5 +173,5 @@ def test_a_plus_by_one_pin_of_a_capacitor_marks_it():
     plus = Text(0, "+", (-1.0, 6.5, -0.2, 7.5), 1.0, 0.0, None)
     far = Text(1, "+", (30.0, 6.5, 31.0, 7.5), 1.0, 0.0, None)
 
-    assert fields._by_plus([part], [plus, far]) is bottom
-    assert fields._by_plus([part], [far]) is None
+    assert fields._by_plus([part], [plus, far], [part]) is bottom
+    assert fields._by_plus([part], [far], [part]) is None

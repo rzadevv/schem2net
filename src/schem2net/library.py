@@ -352,7 +352,9 @@ def resolve(
             others = [e for key in sorted(keys) for e in library.get(key, ())]
             placed = [f for entry in others for f in _fits(symbol, entry[1], unit)]
             entries = others if placed else entries
-        if not entries and not by_name and len(symbol.pins) >= MIN_SHAPE:
+        # Relations of one part share an outline and number it apart: a number must agree.
+        numbered = len(symbol.pins) >= MIN_SHAPE and any(p.number for p in symbol.pins)
+        if not entries and not by_name and numbered:
             entries = [e for name in _alike(value, library) for e in library[name]]
             placed = [f for entry in entries for f in _fits(symbol, entry[1], unit)]
             # A module may take its chip's name, and number its own few pins as the chip does.

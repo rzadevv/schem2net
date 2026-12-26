@@ -253,19 +253,20 @@ def _contacts(texts: list[Text]) -> set[str]:
     numbered so."""
     stems = defaultdict(set)
     for text in texts:
-        if match := CONTACT.match(text.text):
+        if (match := CONTACT.match(text.text)) and not SUPPLY_LIKE.search(match[1]):
             stems[match[1]].add(text.text)
     return {name for names in stems.values() if len(names) > 1 for name in names}
 
 
-def _by_plus(parts: list[Symbol], texts: list[Text]) -> Pin | None:
+def _by_plus(parts: list[Symbol], pluses: list[Text], symbols: list[Symbol]) -> Pin | None:
     """The pin of a two-pin part that a printed + marks."""
     if len(parts) != 1 or len(parts[0].pins) != 2:
         return None
     signs = {
         t.bbox
-        for t in texts
-        if t.text == "+" and geometry.bbox_gap(t.bbox, parts[0].bbox) <= PLUS_GAP
+        for t in pluses
+        if geometry.bbox_gap(t.bbox, parts[0].bbox) <= PLUS_GAP
+        and min(symbols, key=lambda s: geometry.bbox_gap(t.bbox, s.bbox)) is parts[0]
     }
     if len(signs) != 1:
         return None
@@ -521,7 +522,9 @@ def _pieces(symbols: list[Symbol]) -> dict[int, list[int]]:
 
 def _could_be_power(symbol: Symbol, max_size: float = POWER_MAX_SIZE) -> bool:
     small = longest_side(symbol.bbox) <= max_size
-    return not symbol.power and len(symbol.pins) <= 1 and bool(symbol.body) and small
+    return (
+        not (symbol.power or symbol.ref) and len(symbol.pins) <= 1 and bool(symbol.body) and small
+    )
 
 
 def number_printed(pin: Pin, scene: Scene) -> bool:
@@ -1427,7 +1430,8 @@ def _number_pins(symbols: list[Symbol], scene: Scene, profile: Profile, taken: s
     numbered = not profile.pin_numbers_have_digits
     numbers = [t for t in texts if numbered or any(c.isdigit() for c in t.text)]
     words = [t for t in texts if not (numbered or any(c.isdigit() for c in t.text))]
-    owned = [(p, s) for s in symbols if s.ref for p in s.pins]
+    # The contacts of a connector drawn apart are numbered already, by their labels.
+    owned = [(p, s) for s in symbols if s.ref for p in s.pins if p.how != "read"]
     pins = [p for p, _ in owned]
     index = GridIndex(boxes=(geometry.bbox_of(pin.line) for pin in pins))
 
@@ -1486,6 +1490,8 @@ def _number_pins(symbols: list[Symbol], scene: Scene, profile: Profile, taken: s
 
     # Small parts often hide pin numbers. Diodes are numbered from one end of
     # the triangle, other parts from the top or bottom, then the left.
+    signs = [*scene.fields, *numbers, *scene.pin_names] if profile.plus_pin_names else []
+    pluses = [t for t in signs if t.text == "+"]
     by_ref: dict[str, list[Symbol]] = {}
     for s in symbols:
         if s.ref:
@@ -1494,8 +1500,7 @@ def _number_pins(symbols: list[Symbol], scene: Scene, profile: Profile, taken: s
         part_pins = [p for s in parts for p in s.pins]
         if len(part_pins) > 2 or any(p.number for p in part_pins):
             continue
-        signs = [*scene.fields, *numbers, *scene.pin_names]
-        plus = _by_plus(parts, signs) if profile.plus_pin_names else None
+        plus = _by_plus(parts, pluses, symbols)
         if plus:  # pads named for the + drawn at one of them
             minus = next(p for p in part_pins if p is not plus)
             plus.number, minus.number = profile.plus_pin_names

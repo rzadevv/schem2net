@@ -195,11 +195,13 @@ def test_a_near_name_serves_only_where_its_symbol_lies_over_the_drawing(tmp_path
         [], (0, 0, 9, 9), [_pin((0, y), (9, y), n) for y, n in ((1, "1"), (2, "2"), (3, "4"))]
     )
     module.ref, module.value = "U2", value
+    bare = Symbol([], chip.bbox, [_pin(*p.line) for p in drawn], ref="U3", value=value)
 
-    library.resolve([chip, module], parts)
+    library.resolve([chip, module, bare], parts)
 
     assert sorted(p.number for p in chip.pins) == ["1", "2", "3", "4"]
     assert sorted(p.number for p in module.pins) == ["1", "2", "4"]
+    assert [p.number for p in bare.pins] == [None] * 3  # its relations share the outline
 
 
 def test_eagle_devices_are_indexed_by_the_values_eagle_prints(tmp_path):

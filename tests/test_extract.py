@@ -4303,3 +4303,71 @@ def test_a_line_that_ends_inside_the_joined_part_is_no_pin():
     b.field("Q1", 14, 12)
     (part,) = [s for s in symbols.find(b.scene, KICAD) if s.ref == "Q1"]
     assert sorted(p.at for p in part.pins) == [(4.32, 12.09), (11.94, 7.01), (11.94, 17.17)]
+
+
+def _grey(b, text, x, y):
+    """Eagle prints names, pads and signs in one grey."""
+    b.seq += 1
+    box = (x, y, x + 0.8 * len(text), y + 1.27)
+    b.scene.fields.append(Text(b.seq, text, box, 1.27, 0.0, (128, 128, 128), b.seq))
+    b.scene.pin_numbers.append(b.scene.fields[-1])
+
+
+def _bar_sign(b, x, name):
+    red = (128, 0, 0)
+    b.shape((x, 50), (x, 52.54), width=0.15, color=red)
+    b.shape((x - 1.9, 52.54), (x + 1.9, 52.54), width=0.25, color=red)
+    b.scene.wires.append(((x, 50), (x, 40)))
+    _grey(b, name, x - 1.5, 53.2)
+
+
+def test_supplies_that_differ_by_a_number_stay_apart_and_contacts_are_no_supplies():
+    profile_ = profile.load("eagle")
+    b = SceneBuilder()
+    _bar_sign(b, 20, "VCC-1")
+    _bar_sign(b, 50, "VCC-2")
+    found = symbols.find(b.scene, profile_)
+    assert sorted((s.ref, s.power) for s in found) == [(None, "VCC-1"), (None, "VCC-2")]
+
+    b = SceneBuilder()
+    _bar_sign(b, 20, "SV5-1")
+    _bar_sign(b, 50, "SV5-2")
+    found = symbols.find(b.scene, profile_)
+    assert sorted((s.ref, s.power, s.pins[0].number) for s in found) == [
+        ("SV5", None, "1"),
+        ("SV5", None, "2"),
+    ]
+
+
+@pytest.mark.parametrize("above", [("VIN", None), ("VIN", "SDA")])
+def test_a_word_over_a_contacts_pin_is_not_its_pad(above):
+    red = (128, 0, 0)
+    b = SceneBuilder()
+    for k, (y, word) in enumerate(zip((20, 30), above, strict=True), 1):
+        b.shape((20, y), (17.46, y), width=0.15, color=red)
+        outline = ((17.46, y - 0.6), (16.2, y - 0.6), (16.2, y + 0.6), (17.46, y + 0.6))
+        b.shape(*outline, width=0.25, color=red)
+        b.scene.wires.append(((20, y), (30, y)))
+        _grey(b, f"SV5-{k}", 11.5, y - 0.6)
+        if word:
+            _grey(b, word, 18, y - 1.6)
+
+    found = symbols.find(b.scene, profile.load("eagle"))
+    assert sorted((s.ref, p.number) for s in found for p in s.pins) == [("SV5", "1"), ("SV5", "2")]
+
+
+def test_a_plus_names_the_pads_of_the_part_it_is_by_and_not_of_its_neighbour():
+    red = (128, 0, 0)
+    b = SceneBuilder()
+    for x, ref, value in ((20, "C1", "10uF"), (16.6, "R1", "10k")):
+        b.shape((x - 1, 20), (x + 1, 20), (x + 1, 25), (x - 1, 25), (x - 1, 20), color=red)
+        b.shape((x, 20), (x, 17.46), width=0.15, color=red)
+        b.shape((x, 25), (x, 27.54), width=0.15, color=red)
+        b.scene.wires += [((x, 17.46), (x, 11)), ((x, 27.54), (x, 34))]
+        _grey(b, ref, x + 3.5, 21)
+        _grey(b, value, x + 3.5, 23)
+    _grey(b, "+", 18.7, 18.6)
+
+    found = symbols.find(b.scene, profile.load("eagle"))
+    pads = {s.ref: {p.number: p.at[1] for p in s.pins} for s in found}
+    assert sorted(pads.values(), key=str) == [{"+": 17.46, "-": 27.54}, {"1": 17.46, "2": 27.54}]
