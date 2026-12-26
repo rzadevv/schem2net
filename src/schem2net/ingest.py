@@ -66,6 +66,17 @@ def has_sheet_line(doc: Document) -> bool:
     return any(SHEET_LINE.search(t.text) for page in doc.pages for t in page.texts)
 
 
+def named_by_file(doc: Document, profiles: dict) -> str | None:
+    """The generator whose sheet files a title block names: PCIE_ADP.SchDoc is Altium's."""
+    words = [t.text.strip().lower() for page in doc.pages for t in page.texts]
+    found = {
+        name
+        for name, rules in profiles.items()
+        if rules.sheet_file_suffixes and any(w.endswith(rules.sheet_file_suffixes) for w in words)
+    }
+    return found.pop() if len(found) == 1 else None
+
+
 def guess_by_colour(doc: Document, profiles: dict, converted: bool = False) -> str | None:
     """The generator whose colours the drawing is in, for a PDF that does not say who
     made it, such as one printed from a browser: the profile whose wire colour is

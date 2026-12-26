@@ -3,7 +3,7 @@
 import pytest
 
 from schem2net import grid, ingest, palette, profile
-from schem2net.primitives import Page, Path, Text
+from schem2net.primitives import Document, Page, Path, Text
 
 KICAD = profile.load("kicad")
 ALTIUM = profile.load("altium")
@@ -120,3 +120,58 @@ def test_kicads_labels_in_grey_are_no_bus_names():
     back = palette.ungreyed(Page(1, 50, 50, paths=paths, texts=[label]), rules)
     assert [p.stroke for p in back.paths] == list(inks)
     assert back.texts[0].color == (15, 15, 15)
+
+
+def test_texts_of_one_ink_take_their_roles_from_what_they_stand_on():
+    """An Altium drawing with black wires and texts, and pins and supply ports in red."""
+    black, red, blue = (0, 0, 0), (255, 0, 0), (0, 0, 204)
+    lines = [((0, 10), (20, 10), black), ((20, 10), (24, 10), red), ((0, 20), (20, 20), black)]
+    lines += [((20, 20), (24, 20), red), ((0, 10), (0, 20), black)]
+    paths = [Path(k, [[a, b]], 0.17, ink, None, seq=k) for k, (a, b, ink) in enumerate(lines)]
+    body = [(24, 5), (40, 5), (40, 25), (24, 25), (24, 5)]
+    paths.append(Path(9, [body], 0.17, blue, None, seq=9))
+    # A round pad: its chords, however many, are no lines.
+    ring = [(60 + k % 2 / 10, 60 + k / 100) for k in range(60)]
+    paths.append(Path(10, [ring], 0.17, black, None, curved=True, seq=10))
+
+    def text(k, word, box, ink=black):
+        return Text(k, word, box, 1.5, 0.0, ink, 20 + k)
+
+    texts = [text(0, "SDA", (5, 8, 9, 9.8)), text(1, "A01", (21, 8, 23, 9.8))]
+    texts += [text(2, "SDA_IN", (25, 9, 30, 11)), text(3, "J1", (24, 2, 26, 4))]
+    texts += [text(4, "SCL", (5, 18, 9, 19.8)), text(5, "PP3300", (-8, 9, -2, 11), red)]
+    mapped = palette.recolour_by_channels(Page(1, 100, 80, paths=paths, texts=texts), ALTIUM)
+    assert ALTIUM.is_("wire", mapped.paths[0].stroke)
+    assert ALTIUM.is_("pin", mapped.paths[1].stroke)
+    assert [t.text for t in mapped.texts if ALTIUM.is_("local_label", t.color)] == [
+        "SDA",
+        "SCL",
+        "PP3300",
+    ]
+    assert ALTIUM.is_("pin_number", mapped.texts[1].color)
+    assert all(ALTIUM.is_("field", t.color) for t in mapped.texts[2:4])
+
+
+def test_a_sheet_file_named_in_the_title_block_tells_the_generator():
+    profiles = {name: profile.load(name) for name in ("altium", "easyeda", "kicad")}
+
+    def named(*words):
+        texts = [Text(k, w, (0, k, 9, k + 1), 1.0, 0.0, None, k) for k, w in enumerate(words)]
+        doc = Document([Page(1, 50, 50, texts=texts)], {})
+        return ingest.named_by_file(doc, profiles)
+
+    assert named("REV1", "PCIE_ADP_V1.SchDoc") == "altium"
+    assert named("REV1") is None
+    assert named("A.SchDoc", "B.esch") is None
+
+
+def test_one_large_connector_does_not_weigh_the_names_left_over():
+    from schem2net.ir import Component, Issue, Pin
+    from schem2net.pipeline import _reading_score
+
+    def part(ref, pins):
+        return Component(ref=ref, pins=[Pin(num=str(k)) for k in range(pins)])
+
+    parts = [part("J1", 200), part("R1", 2), part("R2", 2)]
+    lost = [Issue(kind="designator_without_part")] * 3
+    assert _reading_score([], parts, lost) == -6

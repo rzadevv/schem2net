@@ -267,7 +267,7 @@ def _run(
     unsure = False
     if generator not in PROFILES:
         profiles = {name: profile.load(name) for name in PROFILES}
-        guessed = ingest.guess_by_colour(doc, profiles)
+        guessed = ingest.named_by_file(doc, profiles) or ingest.guess_by_colour(doc, profiles)
         if not guessed:
             guessed = ingest.unshifted(doc, profiles)
             unsure = guessed is not None
@@ -356,7 +356,8 @@ def _reading_score(nets, components, issues) -> float:
     a part. A wrong reading finds few parts, fewer connections, and leaves designators."""
     known = [[p for p in net.pins if not unnumbered(p[1])] for net in nets]
     joined = sum(len(pins) for pins in known if len(pins) >= 2)
-    per_part = sum(len(c.pins) for c in components) / max(len(components), 1)
+    # The usual part's: one large connector says nothing of those left out.
+    per_part = statistics.median([len(c.pins) for c in components] or [0])
     lost = sum(i.kind == "designator_without_part" for i in issues)
     return joined - per_part * lost
 

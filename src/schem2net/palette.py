@@ -21,7 +21,10 @@ WHITE: Color = (255, 255, 255)
 INK_RADIUS = 12  # Chebyshev distance merging nearly identical RGB inks into one channel
 MIN_WIRE_ORTHO = 0.70
 MAX_WIRE_CLOSED = 0.25
+MIN_PIN_ORTHO = 0.5  # crosses on unconnected pins may share their colour
 MIN_WIRE_LEN = 1.0  # mm; rejects tiny stroke-font glyph clusters as wires
+ONE_INK = 0.8  # share of the texts in one ink that shows the ink tells no kinds apart
+STANDS = (-0.3, 1.0)  # mm from a text's foot to the wire or pin it stands on
 LABEL_WIRE_GAP = 2.0  # mm from a text box to the nearest wire segment
 LUMA = (0.30, 0.59, 0.11)  # weights of red, green and blue in the grey a colour prints as
 
@@ -99,7 +102,8 @@ def _path_stats(paths: list[Path]) -> dict[str, float]:
                 is_closed = True
             for seg in geometry.segments(sub):
                 segs.append(seg)
-                lengths.append(geometry.distance(*seg))
+                if not p.curved:  # the chords of a circle are no lines
+                    lengths.append(geometry.distance(*seg))
                 if not geometry.is_axis_aligned(seg):
                     all_axis = False
                 endpoints[(round(seg[0][0], 1), round(seg[0][1], 1))] += 1
@@ -116,6 +120,30 @@ def _path_stats(paths: list[Path]) -> dict[str, float]:
         "median_len": statistics.median(lengths) if lengths else 0.0,
         "junction": deg_multi / max(len(endpoints), 1),
     }
+
+
+def _by_place(
+    texts: list[Text], wires: list[geometry.Segment], pins: list[geometry.Segment], rules: Profile
+) -> dict[int, Color]:
+    """Roles of texts all in one ink: on a wire stands its label, on a pin its number."""
+    lines = [("local_label", w) for w in wires] + [("pin_number", p) for p in pins]
+    index = geometry.GridIndex(cell=4.0, boxes=(geometry.bbox_of(s) for _, s in lines))
+    out = {}
+    for t in texts:
+        x0, y0, x1, y1 = t.bbox
+        upright = t.angle % 180 == 90
+        middle, foot = ((y0 + y1) / 2, x1) if upright else ((x0 + x1) / 2, y1)
+        best = (STANDS[1], "field")
+        for k in index.within(geometry.grown(t.bbox, STANDS[1])):
+            role, (a, b) = lines[k]
+            along, across = (1, 0) if upright else (0, 1)
+            level = abs(a[across] - b[across]) < 0.05
+            low, high = sorted((a[along], b[along]))
+            gap = a[across] - foot
+            if level and low <= middle <= high and STANDS[0] <= gap:
+                best = min(best, (gap, role))
+        out[id(t)] = min(rules.colors[best[1]])
+    return out
 
 
 def _recolour_texts(
@@ -251,7 +279,7 @@ def recolour_by_channels(page: Page, rules: Profile) -> Page | None:
         if (
             pin_col is not None
             and pin_col != sym_col
-            and st["ortho"] >= 0.8
+            and st["ortho"] >= MIN_PIN_ORTHO
             and st["closed"] <= 0.1
             and st["median_len"] <= 6.0
         ):
@@ -284,5 +312,23 @@ def recolour_by_channels(page: Page, rules: Profile) -> Page | None:
                 replace(p, stroke=mapped if p.stroke else None, fill=mapped if p.fill else None)
             )
     text_colours = _recolour_texts(page.texts, wire_segs, rules)
+    pin_channels = {ch for ch, colour in ch_color.items() if colour == pin_col != sym_col}
+    shown = Counter(t.color for t in page.texts if t.visible)
+    ink, count = shown.most_common(1)[0] if shown else (None, 0)
+    if pin_channels and count >= ONE_INK * shown.total():
+        pin_segs = [
+            seg
+            for ch in pin_channels
+            for p in by_ch[ch]
+            if len(p.subpaths) == 1 and len(p.subpaths[0]) == 2
+            for seg in geometry.segments(p.subpaths[0])
+        ]
+        mixed = [t for t in page.texts if t.visible and t.color == ink]
+        text_colours |= _by_place(mixed, wire_segs, pin_segs, rules)
+        if rules.power_names_in_labels:  # and ports in the pins' ink
+            label = min(rules.colors["local_label"])
+            text_colours |= {
+                id(t): label for t in page.texts if t.color != ink and t.color in pin_channels
+            }
     new_texts = [replace(t, color=text_colours.get(id(t), t.color)) for t in page.texts]
     return replace(page, paths=new_paths, texts=new_texts)
