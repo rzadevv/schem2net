@@ -24,6 +24,7 @@ from schem2net.profile import Profile, learned_file
 from schem2net.refdes import PART_VALUE, is_common_ref, split_ref
 from schem2net.scene import Scene, Shape, recover_labels
 
+BUBBLE = 2.0  # mm, the widest circle on an inverted pin
 TOUCH = 0.03  # mm, on top of half the stroke widths
 HALF_GAP = 6.0  # mm between the two halves of a capacitor-like symbol
 INWARD_PINS = 4  # leads drawn within their part's box, enough to show they are its pins
@@ -1397,6 +1398,17 @@ def _group(
         uf.union(sign, i)
     # Asked about for every pair of near shapes, so worked out once.
     flag = [flags_apart and _flag(s) for s in scene.shapes]
+    # An inverted pin's circle is drawn with the pin, so it too may follow the part's texts.
+    inner = {scene.shapes[k].seq: p.line[0] for k, p in pins.items()}
+    bubbles = {
+        s.id
+        for s in scene.shapes
+        if s.closed
+        and s.id not in pins
+        and s.seq + 1 in inner
+        and max(s.bbox[2] - s.bbox[0], s.bbox[3] - s.bbox[1]) <= BUBBLE
+        and geometry.bbox_gap(s.bbox, inner[s.seq + 1] * 2) <= s.width + TOUCH
+    }
     lines = geometry.Polylines([s.points for s in scene.shapes])
     for shape in scene.shapes:
         pin = pins.get(shape.id)
@@ -1430,7 +1442,8 @@ def _group(
                 if uf.find(shape.id) == uf.find(j):
                     joined.add(j)
                     continue
-                if not pin and apart is not None and not _drawn_together(shape, other, apart):
+                loose = pin or shape.id in bubbles
+                if not loose and apart is not None and not _drawn_together(shape, other, apart):
                     continue
                 if flag[shape.id] and flag[j]:
                     continue  # port flags stacked edge to edge name nets of their own

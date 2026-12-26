@@ -2468,6 +2468,53 @@ def test_an_orcad_page(name_at):
     }
 
 
+def test_a_part_drawn_in_a_colour_of_its_own_with_inverted_pins():
+    """A designer may colour a part's outline: pins on its edge tell it is one. A circle on
+    an inverted pin is drawn with the pin, after the part's texts."""
+    orcad = profile.load("orcad")
+    blue, red, navy, grey = (0, 0, 255), (255, 0, 0), (0, 0, 128), (128, 128, 128)
+
+    def part(colour, bubbles, pins=2):
+        paths, texts = [], []
+
+        def line(colour, *points):
+            seq = len(paths) + len(texts)
+            paths.append(Path(len(paths), [list(points)], 0.25, colour, None, seq=seq))
+
+        def text(content, colour, x, y):
+            box = (x, y, x + 0.9 * len(content), y + 1.5)
+            seq = len(paths) + len(texts)
+            texts.append(Text(len(texts), content, box, 1.5, 0.0, colour, seq))
+
+        line(colour, (20, 10), (30, 10), (30, 30), (20, 30), (20, 10))
+        text("P2", navy, 20, 7.5)
+        text("HDR", navy, 20, 31)
+        for k in range(pins):
+            y = 15.0 + 5 * k
+            if bubbles:
+                line(red, (30, y), (30.75, y - 0.75), (31.5, y), (30.75, y + 0.75), (30, y))
+            line(red, (31.5 if bubbles else 30, y), (37.62, y))
+            text(str(k + 1), (0, 0, 0), 33, y - 2)
+        scene = build_scene(Page(1, 100, 100, paths=paths, texts=texts), orcad)
+        return [(s.ref, [p.number for p in s.pins]) for s in symbols.find(scene, orcad) if s.ref]
+
+    assert part(blue, False) == part(grey, False) == [("P2", ["1", "2"])]
+    assert part(blue, True) == [("P2", ["1", "2"])]
+
+
+def test_the_fill_under_a_no_connect_cross_is_not_drawn():
+    """EasyEDA fills each cross, two lines of no area, under its strokes. One without strokes
+    marks where a power name is, and stays."""
+    cross = [[(9, 9), (11, 11)], [(11, 9), (9, 11)]]
+    paths = [
+        Path(0, cross, 0.25, None, (0, 0, 0), seq=0),
+        Path(1, cross, 0.25, (51, 204, 51), None, seq=1),
+    ]
+    easyeda = profile.load("easyeda")
+    assert not build_scene(Page(1, 100, 100, paths=paths), easyeda).shapes
+    assert len(build_scene(Page(1, 100, 100, paths=paths[:1]), easyeda).shapes) == 2
+
+
 def test_a_designator_written_close_to_its_value_is_split_from_it():
     """A printer may write "R22 0" as one text; navy is the designators' own colour."""
     navy = (0, 0, 128)

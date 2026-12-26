@@ -18,6 +18,7 @@ from schem2net.primitives import BBox, Color, Page, Path, Point, Text
 from schem2net.profile import Profile
 from schem2net.refdes import PART_VALUE, SUPPLY_LIKE, is_common_ref
 
+EDGE = 0.1  # mm between a body's edge and the end of a pin on it
 LABEL_OUTLINE_MAX_HEIGHT = 4.0  # mm, across the text direction
 LABEL_RISE = 0.6  # text heights between a label laid on a wire and the wire
 DESCENT = 0.32  # text heights a tail or an underscore reaches below the baseline
@@ -194,7 +195,11 @@ def _two_apart(text: Text, profile: Profile) -> list[Text]:
 
 
 def build(page: Page, profile: Profile) -> Scene:
-    page = replace(page, paths=_hatching_filled(page.paths))
+    # EasyEDA fills each no-connect cross under its strokes: lines alone, which show nothing.
+    # Those with no strokes over them mark where a power name is.
+    stroked = {repr(p.subpaths) for p in page.paths if p.stroke and len(p.subpaths) == 2}
+    seen = [p for p in page.paths if p.stroke or repr(p.subpaths) not in stroked]
+    page = replace(page, paths=_hatching_filled(seen))
     scene = Scene(page=page.number, marks=page.marks)
     outlines: dict[str, list[list[Point]]] = {"global": [], "hier": []}
     pin_outlines: list[list[Point]] = []
@@ -226,6 +231,7 @@ def build(page: Page, profile: Profile) -> Scene:
         wire_like = _drawn_with_wires(paths, page.texts, profile, _is_line)
         dot_like = _drawn_with_wires(paths, page.texts, profile, _is_dot)
 
+    bodies = _bodies_by_pins(paths, profile)
     anchors: list[Point] = []  # marks where a net label meets its wire
     own_anchors: list[tuple[Point, Color]] = []  # maybe the same, in the label's own colour
     marked = _marked_texts(paths, page.texts) if profile.colors.get("label_anchor") else {}
@@ -241,7 +247,7 @@ def build(page: Page, profile: Profile) -> Scene:
             scene.buses.extend(_segments(path))
         elif _is_wire(path, wire_like, profile):
             scene.wires.extend(_chords(path) if _is_hop(path) else _segments(path))
-        elif profile.is_("symbol", color) or profile.is_("pin", color):
+        elif path.seq in bodies or profile.is_("symbol", color) or profile.is_("pin", color):
             for sub in path.subpaths:
                 box = geometry.bbox_of(sub)
                 if box[2] - box[0] > 1e-3 or box[3] - box[1] > 1e-3:  # skip zero-length dots
@@ -964,6 +970,30 @@ def _loops(lines: list[tuple[Point, Point]]) -> list[list[Point]]:
             points.append(q if key(p) == key(points[-1]) else p)
         loops.append(points)
     return loops
+
+
+def _bodies_by_pins(paths: list[Path], profile: Profile) -> set[int]:
+    """Outlines in a colour no role has that pins start from: a body its designer coloured."""
+    known = set().union(*profile.colors.values())
+    boxes = [
+        p
+        for p in paths
+        if p.stroke and p.stroke not in known and len(p.subpaths) == 1 and _closed(p.subpaths[0])
+    ]
+    index = GridIndex(boxes=(p.bbox for p in boxes))
+    pins: Counter = Counter()
+    for path in paths if boxes else ():
+        if not profile.is_("pin", path.stroke) or [len(s) for s in path.subpaths] != [2]:
+            continue
+        line = path.subpaths[0]
+        for near, far in (line, line[::-1]):
+            for k in index.within(geometry.grown((*near, *near), EDGE)):
+                x0, y0, x1, y1 = boxes[k].bbox
+                beyond = (far[0] < x0, far[0] > x1, far[1] < y0, far[1] > y1)
+                gaps = (abs(near[0] - x0), abs(near[0] - x1), abs(near[1] - y0), abs(near[1] - y1))
+                if any(b and gap < EDGE for b, gap in zip(beyond, gaps, strict=True)):
+                    pins[boxes[k].seq] += 1
+    return {seq for seq, count in pins.items() if count > 1}
 
 
 def _closed(points: list[Point]) -> bool:
