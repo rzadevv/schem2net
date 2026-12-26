@@ -493,9 +493,15 @@ def test_multi_unit_component_keeps_value_from_later_unit():
     assert comp.value == "LM358" and comp.units == ["A", "B"]
 
 
-@pytest.mark.parametrize(("scale", "tried"), [(0.36, [1, 2]), (0.8, [1])])
-def test_a_black_print_is_read_at_twice_a_scale_far_from_true_size(monkeypatch, scale, tried):
-    """A grid fits at half the true scale as well; the reading that joins more is kept."""
+@pytest.mark.parametrize(
+    ("rules", "scale", "tried"),
+    [("eagle", 0.36, [1, 2]), ("eagle", 0.8, [1]), ("orcad", 0.36, [1])],
+)
+def test_a_black_print_is_read_at_twice_a_scale_far_from_true_size(
+    monkeypatch, rules, scale, tried
+):
+    """A grid fits at half the true scale as well; the reading that joins more is kept. Shown
+    to help for Eagle alone."""
     from schem2net import pipeline, profile
     from schem2net.primitives import Path
 
@@ -522,6 +528,6 @@ def test_a_black_print_is_read_at_twice_a_scale_far_from_true_size(monkeypatch, 
     line = Path(0, [[(0.0, 0.0), (5.0, 0.0)]], 0.2, (0, 0, 0), None)
     result = pipeline.PageResult(Page(1, 100.0, 80.0, paths=[line] * 60))
     monkeypatch.setattr(pipeline.ingest, "page_kind", lambda *_, **__: "vector")
-    pipeline._read_page(result, [], profile.load("eagle"), True, None, 1)
+    pipeline._read_page(result, [], profile.load(rules), True, None, 1)
     assert seen == tried
     assert result.symbols == tried[-1:]

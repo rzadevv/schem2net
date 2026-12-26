@@ -1,0 +1,599 @@
+# Corpus O: KiCad, Altium and OrCAD designs in the wild, December 2026, watched: each version
+# is scored on it and only totals per program are read; no design of it is opened or named.
+# Paired by rule from the searches registered in bench/discovery_n.json; no owner is in
+# another corpus but its sealed sibling's search, corpus N. Only references are stored.
+
+tier = "development"
+test_share = 1.0
+holdout_share = 0.0
+
+[[project]]
+name = "framework701c"  # altium
+repo = "https://github.com/basketofkittens/framework701c"
+commit = "96682b1cf0689585a88787b40367ff466c531de5"
+pcb = "PCB/USB U-Turn/USB U-Turn.PcbDoc"
+pdf = "PCB/USB U-Turn/Project Outputs for USB U-Turn/USB U-Turn.PDF"
+license = "MIT"
+group = "basketofkittens"
+
+[[project]]
+name = "ultranetreceiver"  # altium
+repo = "https://github.com/xn--nding-jua/UltranetReceiver"
+commit = "9d7ab5cfa430d509de808e78880ac1556c45c8dc"
+pcb = "PCB/PCB.PcbDoc"
+pdf = "PCB/FPGA_AudioMischpult.pdf"
+license = "none"
+group = "xn--nding-jua"
+
+[[project]]
+name = "mezzanine-community"  # altium
+repo = "https://github.com/96boards/mezzanine-community"
+commit = "dc3436f15b237abbbc0c9ed9f40a885d369011da"
+pcb = "template/altium/mezza.PcbDoc"
+pdf = "template/altium/mezza.pdf"
+license = "none"
+group = "96boards"
+
+[[project]]
+name = "ttymay-linux-board"  # altium
+repo = "https://github.com/circuitvalley/ttyMAY_linux_board"
+commit = "0d4be96814a7cb2b88def9aeac920ff8d658c1be"
+pcb = "PCB_Source_V1.0/Allwinner_A13_BRD.PcbDoc"
+pdf = "Schematic_PDF/Allwinner_A13_SCH.pdf"
+license = "none"
+group = "circuitvalley"
+
+[[project]]
+name = "stlink-v2-1-pcb"  # altium
+repo = "https://github.com/leiyitan/Stlink_V2.1_PCB"
+commit = "c1e63c03f98a85fd65570d7e3300c4f36d2b5dc8"
+pcb = "Stlink_V2.1_PCB/STLINKV2-1.PcbDoc"
+pdf = "Docs/STLINKV2-1.pdf"
+license = "MIT"
+group = "leiyitan"
+
+[[project]]
+name = "electronbot"  # altium
+repo = "https://github.com/gropery/ElectronBot"
+commit = "b434b815a70d604a857b2334a222081e1c5aa8b3"
+pcb = "1.Hardware/ServoDrive-DK/ServoDrive-DK.PcbDoc"
+pdf = "1.Hardware/ServoDrive-DK/ServoDrive-DK.pdf"
+license = "GPL-3.0"
+group = "gropery"
+
+[[project]]
+name = "pic16f877"  # altium
+repo = "https://github.com/TRANVY06/PIC16F877"
+commit = "35df8ff75615ca842bc6e53641debb52b1d1552d"
+pcb = "PIC16f877A/PCB1.PcbDoc"
+pdf = "PIC16f877A/PIC16F877.pdf"
+license = "none"
+group = "tranvy06"
+
+[[project]]
+name = "incubation-projects"  # altium
+repo = "https://github.com/Time-Appliances-Project/Incubation-Projects"
+commit = "cf68a8c3abf13bd488fa8814dec509e899e38138"
+pcb = "Hardware/MosaicT_RCB/MOSAIC_RCB.PcbDoc"
+pdf = "Hardware/MosaicT_RCB/MosaicT_RCB_Sch.pdf"
+license = "none"
+group = "time-appliances-project"
+
+[[project]]
+name = "smart-garden-master"  # altium
+repo = "https://github.com/khoizguyez/Smart-garden-master"
+commit = "2670bb06b546b52cda06b791ed43297948e93eed"
+pcb = "Smart garden controller/Controller-PCB.PcbDoc"
+pdf = "Smart garden controller/PCB-footprint.pdf"
+license = "none"
+group = "khoizguyez"
+
+[[project]]
+name = "kolibri-fc-hardware"  # altium
+repo = "https://github.com/bastian2001/Kolibri-FC-Hardware"
+commit = "3ea2894b98bb3e0e5f2df50d106d7e6adde7d9a2"
+pcb = "other/ELRS RX/ELRS_RX_TD_PA_v0.1/PCB v0.1.PcbDoc"
+pdf = "other/ELRS RX/ELRS_RX_TD_PA_v0.1/ELRS_RX_TD_PA_v0.1.pdf"
+license = "GPL-3.0"
+group = "bastian2001"
+
+[[project]]
+name = "electronics-resources"  # altium
+repo = "https://github.com/foggystar/Electronics-Resources"
+commit = "afa69feb4f329a0e56c0da263bbce85e115b37f9"
+pcb = "MCU/Arduino nano/Nano-reference/Imported NanoV3.3.PrjPcb/NanoV3.3.PcbDoc"
+pdf = "MCU/Arduino nano/NanoV3.3_sch.pdf"
+license = "none"
+group = "foggystar"
+
+[[project]]
+name = "esp32-s3-hil-tester"  # altium
+repo = "https://github.com/DangViTin/ESP32_S3_HIL_Tester"
+commit = "35a1f2a22f1e19caba4b7dea34fc86fcc277ae41"
+pcb = "Hardware/PCB.PcbDoc"
+pdf = "Hardware/ESP32_S3_HIL_tester.pdf"
+license = "none"
+group = "dangvitin"
+
+[[project]]
+name = "esp32-pcbdesign"  # altium
+repo = "https://github.com/MoSamir59-coder/ESP32_PCBdesign"
+commit = "bf15bbc78acbbd7ebff23069ad9f5a4f8a34ca11"
+pcb = "Hardware_Source/PCB1.PcbDoc"
+pdf = "Docs/My ESP32.pdf"
+license = "none"
+group = "mosamir59-coder"
+
+[[project]]
+name = "pcb"  # altium
+repo = "https://github.com/shivam6279/PCB"
+commit = "c6e614ff8d7d224ab1eccfcccfcc80c6ded695d3"
+pcb = "ESC_4in1/Rev1/ESC_4in1.PcbDoc"
+pdf = "ESC_4in1/Rev1/ESC_4in1.pdf"
+license = "none"
+group = "shivam6279"
+
+[[project]]
+name = "solid-connections"  # altium
+repo = "https://github.com/John-A-Chen/Solid-Connections"
+commit = "8d571ae36889ce82d78e56c389e2c85a611dfd02"
+pcb = "electronics/Altium_Project/Solid Connections/JohnPCB2.PcbDoc"
+pdf = "electronics/Altium_Project/Solid Connections/Solid Connections.pdf"
+license = "MIT"
+group = "john-a-chen"
+
+[[project]]
+name = "blog"  # altium
+repo = "https://github.com/chengzidun/blog"
+commit = "a0a0ff609a653e4c9385b6b045c2da53c8746afc"
+pcb = "CP100-(5V1A)/circuit/CP100-(5V1A)_V1.0/CP100-(5V1A)_V1.0.PcbDoc"
+pdf = "CP100-(5V1A)/circuit/CP100-(5V1A)_V1.0/CP100-(5V1A)_SCH_V1.0.pdf"
+license = "none"
+group = "chengzidun"
+
+[[project]]
+name = "pcb-piano"  # altium
+repo = "https://github.com/jacoblgit/pcb-piano"
+commit = "86f00b9270f237238a8370e4bd2a97a063b44ac9"
+pcb = "Piano_PCB.PcbDoc"
+pdf = "Piano_Schem.pdf"
+license = "none"
+group = "jacoblgit"
+
+[[project]]
+name = "mini-grid-project"  # altium
+repo = "https://github.com/RISHI4440/MINI_GRID_PROJECT"
+commit = "2e6b37dd4d3ad2ae7f5609e06ec0f1046ff9714e"
+pcb = "Micro_Grid_Module/PCB2.PcbDoc"
+pdf = "Micro_Grid_Module/Micro_Grid_Sch.pdf"
+license = "none"
+group = "rishi4440"
+
+[[project]]
+name = "miniscope-daq-pcb"  # altium
+repo = "https://github.com/daharoni/Miniscope_DAQ_PCB"
+commit = "b1d381dc9f417a1f13ce4cf3e0acca601a9933ad"
+pcb = "v2_01/Design Files/USB_Control.PcbDoc"
+pdf = "v3_2/Miniscope_USB_Controlv3_2.PDF"
+license = "MIT"
+group = "daharoni"
+
+[[project]]
+name = "ex2-hyperion-solar-panel-hardware"  # altium
+repo = "https://github.com/AlbertaSat/ex2_hyperion_solar_panel_hardware"
+commit = "8860d493125f0cea17049e519a6e9751b4dd9422"
+pcb = "PCB_Design_Files/ExAlta2SolarPanels/Zenith/Zenith Solar Panel.PcbDoc"
+pdf = "PCB_Design_Files/ExAlta2SolarPanels/Zenith/Zenith.PDF"
+license = "Apache-2.0"
+group = "albertasat"
+
+[[project]]
+name = "dsadsadsa"  # altium
+repo = "https://github.com/Chenner/dsadsadsa"
+commit = "c3b43da6c4695a73fd05b2cd358066a5ee0ce1d8"
+pcb = "PixHack_v3/V3X/PIXHACK_V3X2.PcbDoc"
+pdf = "PixHack_v3/V3X/Pixhack_v3X2.pdf"
+license = "none"
+group = "chenner"
+
+[[project]]
+name = "a-ultra-high-audio-compression-rate-codi"  # altium
+repo = "https://github.com/leiyitan/A-Ultra-High-Audio-Compression-Rate-Coding-and-Decoding-Module-Based-on-MA2400_P2"
+commit = "1f4d77f28743d4a2ff150ab3b8ea5e4bb7dac078"
+pcb = "MA2400_P2_MODUAL/MA2400_P2_MODUAL.PcbDoc"
+pdf = "Docs/MA2400_P2_MODUAL.pdf"
+license = "MIT"
+group = "leiyitan"
+
+[[project]]
+name = "ikea-environmental-sensor"  # altium
+repo = "https://github.com/GeorgeIoak/Ikea_Environmental_Sensor"
+commit = "3e6f5420c5699d58ebbc267a5d67fa14263e05de"
+pcb = "Ikea Environmental Sensor-Module.PcbDoc"
+pdf = "Ikea Environmental Sensor.pdf"
+license = "none"
+group = "georgeioak"
+
+[[project]]
+name = "adc-dac-board"  # altium
+repo = "https://github.com/onedino/ADC_DAC_Board"
+commit = "f6ab8f6fb6c0a7a12134f477918bf0b15dc03d4e"
+pcb = "ADC_DAC.PcbDoc"
+pdf = "ADC_DAC2021.pdf"
+license = "none"
+group = "onedino"
+
+[[project]]
+name = "xbreak"  # altium
+repo = "https://github.com/glennswest/xbreak"
+commit = "33213f4a42b1dc3728ff9ec5cd305c9b245c147c"
+pcb = "xbreak-k/xbreak-k.PcbDoc"
+pdf = "doc/xbreak-k.pdf"
+license = "none"
+group = "glennswest"
+
+[[project]]
+name = "watchx"  # altium
+repo = "https://github.com/FASTSHIFT/WatchX"
+commit = "bc4bf99ba632797105b2939efb66ed9ee2420de9"
+pcb = "Hardware/WatchX\uff08\u539f\u7248\uff09/WatchX.PcbDoc"
+pdf = "Hardware/WatchX\uff08\u539f\u7248\uff09/WatchX.pdf"
+license = "GPL-3.0"
+group = "fastshift"
+
+[[project]]
+name = "tdrone"  # altium
+repo = "https://github.com/ShenZhenAccelerationTechCo/Tdrone"
+commit = "80383f9929a6344bc595ca6e183fa865e952a0c1"
+pcb = "software/OpenPilot-RELEASE-15.02.02/hardware/beta/CopterControl Mag & Pressure/CopterControl Mag & Pressure.PcbDoc"
+pdf = "software/OpenPilot-RELEASE-15.02.02/hardware/beta/CopterControl Mag & Pressure/CopterControl Mag & Pressure Schematic.pdf"
+license = "none"
+group = "shenzhenaccelerationtechco"
+
+[[project]]
+name = "personal-projects"  # orcad
+repo = "https://github.com/alixic/Personal-Projects"
+commit = "e6f7db5380707c97b6f6af75980b1e05bf5f0f64"
+pcb = "Proiect-TIE-Diapazon-design/PCB/PCB-DIAPAZON880.brd"
+pdf = "Proiect-TIE-Diapazon-design/PCB/PCB-PROIECT.pdf"
+license = "none"
+group = "alixic"
+
+[[project]]
+name = "activerobot"  # orcad
+repo = "https://github.com/strawbot/ActiveRobot"
+commit = "7f910d13cce083b4b9ccbdfd4f77224a22f02d0c"
+pcb = "board-MCXA/HW Package FRDM-A-S32K356/FRDM-A-S32K356_PCBLayout.brd"
+pdf = "board-MCXA/HW Package FRDM-A-S32K356/FRDM-A-S32K356_RevA_Schematic.pdf"
+license = "none"
+group = "strawbot"
+
+[[project]]
+name = "microcorelabs-projects"  # kicad
+repo = "https://github.com/MicroCoreLabs/Projects"
+commit = "78f3fb0eb230e014f4a53397d8577c3570681b9d"
+schematic = "MCL68+/PCB/MCL68.kicad_sch"
+pdf = "MCL68+/PCB/MCL68+.pdf"
+license = "none"
+group = "microcorelabs"
+
+[[project]]
+name = "zx81-keyboard"  # kicad
+repo = "https://github.com/swetland/zx81-keyboard"
+commit = "1a891f093ba5873b884517b54dcf5ba1a8f5a372"
+schematic = "zx81-kbd.kicad_sch"
+pdf = "export/zx81-kbd.schematic.pdf"
+license = "MIT"
+group = "swetland"
+
+[[project]]
+name = "midi-guy"  # kicad
+repo = "https://github.com/kinoshita-lab/MIDI-guy"
+commit = "dde330097aa9a2df1ff155ff4fd603b3f30851f7"
+schematic = "MIDI-Guy.kicad_sch"
+pdf = "MIDI-Guy-schematics.pdf"
+license = "MIT"
+group = "kinoshita-lab"
+
+[[project]]
+name = "smartdiskii"  # kicad
+repo = "https://github.com/btb/SmartDiskII"
+commit = "0006d6a60d5679dac2e7046bd99e4f28759af5c8"
+schematic = "SmartDiskII.kicad_sch"
+pdf = "SmartDiskII.pdf"
+license = "Apache-2.0"
+group = "btb"
+
+[[project]]
+name = "aircube"  # kicad
+repo = "https://github.com/StuckAtPrototype/AirCube"
+commit = "f86aef577d690cf624e2bb593d91ec97894c8ad8"
+schematic = "kicad/Pro/AirCube.kicad_sch"
+pdf = "kicad/Pro/AirCube_schematic.pdf"
+license = "Apache-2.0"
+group = "stuckatprototype"
+
+[[project]]
+name = "bbq20kbd-hw"  # kicad
+repo = "https://github.com/solderparty/bbq20kbd_hw"
+commit = "92fab7f4bf7c7a1552015d544ce958155a5b1877"
+schematic = "bbq20_keyboard.kicad_sch"
+pdf = "schematics.pdf"
+license = "CERN-OHL-1.2"
+group = "solderparty"
+
+[[project]]
+name = "hog"  # kicad
+repo = "https://github.com/shmoergh/hog"
+commit = "54f8bcb831f9f7da7a32361738a922f8e8ffd721"
+schematic = "boards/ui/ui.kicad_sch"
+pdf = "boards/ui/ui-schematics.pdf"
+license = "none"
+group = "shmoergh"
+
+[[project]]
+name = "wirsa"  # kicad
+repo = "https://github.com/nullvalue0/WiRSa"
+commit = "7c5eccab5a4e48b394210bb053ab6cb53513eb4a"
+schematic = "PCB/WiRSa.kicad_sch"
+pdf = "PCB/WiRSa V3 Schematic.pdf"
+license = "MIT"
+group = "nullvalue0"
+
+[[project]]
+name = "badge2024"  # kicad
+repo = "https://github.com/bornhack/badge2024"
+commit = "db6baaefed720f54af6da705d441c68f8ff73736"
+schematic = "pov_badge.kicad_sch"
+pdf = "schematic.pdf"
+license = "CC-BY-SA-4.0"
+group = "bornhack"
+
+[[project]]
+name = "qspi-pmod"  # kicad
+repo = "https://github.com/mole99/qspi-pmod"
+commit = "250aee2c4e1e92606529e1285b97740970104465"
+schematic = "qspi-pmod.kicad_sch"
+pdf = "qspi-pmod.pdf"
+license = "Apache-2.0"
+group = "mole99"
+
+[[project]]
+name = "ducky-board-esp32-s3-with-1-52-inch-e-pa"  # kicad
+repo = "https://github.com/MakersFunDuck/Ducky-board-ESP32-S3-with-1.52-inch-e-paper-display"
+commit = "52e08f9848545a5c60cd3fb1d62d77060733b3fd"
+schematic = "hardware.kicad_sch"
+pdf = "Schematic.pdf"
+license = "GPL-3.0"
+group = "makersfunduck"
+
+[[project]]
+name = "homekey-esp32-pcb"  # kicad
+repo = "https://github.com/lollokara/HomeKey-ESP32-PCB"
+commit = "c1b5b4de47b001d3cc4ef5ecf40c205c5d17bb4d"
+schematic = "Homekey.kicad_sch"
+pdf = "Homekey.pdf"
+license = "none"
+group = "lollokara"
+
+[[project]]
+name = "patchloop"  # kicad
+repo = "https://github.com/hennichodernich/patchloop"
+commit = "c43df1d8017b4a11277909ac93cb03c7f47e6257"
+schematic = "patchloop.kicad_sch"
+pdf = "patchloop.pdf"
+license = "CC-BY-SA-3.0"
+group = "hennichodernich"
+
+[[project]]
+name = "badge2022"  # kicad
+repo = "https://github.com/bornhack/badge2022"
+commit = "21e36bbaf49f419cf26830a309e75c5f9c657b25"
+schematic = "game-on.kicad_sch"
+pdf = "schematic.pdf"
+license = "CC-BY-SA-4.0"
+group = "bornhack"
+
+[[project]]
+name = "mq7-adapter-board"  # kicad
+repo = "https://github.com/fablab-paderborn/mq7-adapter-board"
+commit = "c9ce68275ce76121760ae31be71bbc08c304f874"
+schematic = "mq7adapter.kicad_sch"
+pdf = "schematic.pdf"
+license = "none"
+group = "fablab-paderborn"
+
+[[project]]
+name = "nu180"  # kicad
+repo = "https://github.com/NuZondar/NU180"
+commit = "20f507946e8a5c4a7a14aec8156a1fea381f5133"
+schematic = "NU180.kicad_sch"
+pdf = "NU180.pdf"
+license = "none"
+group = "nuzondar"
+
+[[project]]
+name = "apple-iie-mmu-3v3"  # kicad
+repo = "https://github.com/frozen-signal/Apple_IIe_MMU_3V3"
+commit = "4a32c553c75b0ac9166ea41c98f23740115d1b94"
+schematic = "MMU_3V3.kicad_sch"
+pdf = "Schematics.pdf"
+license = "CC-BY-4.0"
+group = "frozen-signal"
+
+[[project]]
+name = "keyboard"  # kicad
+repo = "https://github.com/friggeri/keyboard"
+commit = "809f05690e56b78f81e3031d3fd322770e9a5aa2"
+schematic = "pcb/keybed.kicad_sch"
+pdf = "pcb/schematic.pdf"
+license = "none"
+group = "friggeri"
+
+[[project]]
+name = "glider"  # kicad
+repo = "https://github.com/Modos-Labs/Glider"
+commit = "ed94ef7fd95a42cfdcdaf5e5da1dcdd709122763"
+schematic = "pcb/mainboard/pcb.kicad_sch"
+license = "CERN-OHL-S-2.0"
+group = "modos-labs"
+
+[[project]]
+name = "stront"  # kicad
+repo = "https://github.com/zzeneg/stront"
+commit = "af3aa184322a7269d9bcb19c1c83c41cc2f3a553"
+schematic = "pcb/mx/pcb.kicad_sch"
+license = "MIT"
+group = "zzeneg"
+
+[[project]]
+name = "pslab-hardware"  # kicad
+repo = "https://github.com/fossasia/pslab-hardware"
+commit = "c9d668747cf6cb6dd6fb204b8ea2e61044dfdfcc"
+schematic = "schematics/PSLab.kicad_sch"
+license = "Apache-2.0"
+group = "fossasia"
+
+[[project]]
+name = "pica40"  # kicad
+repo = "https://github.com/zzeneg/pica40"
+commit = "41b4a86d5ad0cbd54cf16cac60e43055cc2cca84"
+schematic = "pcb/full.kicad_sch"
+license = "GPL-2.0"
+group = "zzeneg"
+
+[[project]]
+name = "kicad-kbplacer"  # kicad
+repo = "https://github.com/adamws/kicad-kbplacer"
+commit = "5b3d93d3e87484ee09995ef01816c3c9347e49c2"
+schematic = "demo/demo.kicad_sch"
+license = "GPL-3.0"
+group = "adamws"
+
+[[project]]
+name = "casserole"  # kicad
+repo = "https://github.com/puddly/casserole"
+commit = "7b2c1e61ea6e5723062de55d72cb4635717e3075"
+schematic = "board/board.kicad_sch"
+license = "Apache-2.0"
+group = "puddly"
+
+[[project]]
+name = "opentama"  # kicad
+repo = "https://github.com/Sparkr-tech/opentama"
+commit = "9f8c795b6962068e6c8a74596315881a9efe06cc"
+schematic = "OpenTama.kicad_sch"
+license = "CERN-OHL-S-2.0"
+group = "sparkr-tech"
+
+[[project]]
+name = "os3m-hardware"  # kicad
+repo = "https://github.com/spoter368/os3m-hardware"
+commit = "71aa5c4a5fbabafb5ee05000f25426f36df42691"
+schematic = "PCB/OS3M_Mouse.kicad_sch"
+license = "none"
+group = "spoter368"
+
+[[project]]
+name = "mnhttn"  # kicad
+repo = "https://github.com/fooker/mnhttn"
+commit = "225189daa129870f7de4fdc400de0b561a48a8bd"
+schematic = "board/mnhttn.kicad_sch"
+license = "CC0-1.0"
+group = "fooker"
+
+[[project]]
+name = "dingopdm"  # kicad
+repo = "https://github.com/corygrant/dingoPDM"
+commit = "70eed5c70dc006cd31973c485804229831783aaf"
+schematic = "DingoPDM/DingoPDM.kicad_sch"
+license = "MIT"
+group = "corygrant"
+
+[[project]]
+name = "0xb2"  # kicad
+repo = "https://github.com/plut0nium/0xB2"
+commit = "de74a9c21284a59241c3cb8b80c52d971196d073"
+schematic = "pcb/0xB2.kicad_sch"
+license = "CERN-OHL-S-2.0"
+group = "plut0nium"
+
+[[project]]
+name = "bluster"  # kicad
+repo = "https://github.com/LIV2/Bluster"
+commit = "d5636e67cf82da5e60242252896920507d89563d"
+schematic = "Kicad/Bluster.kicad_sch"
+license = "CERN-OHL-1.2"
+group = "liv2"
+
+[[project]]
+name = "halo-90"  # kicad
+repo = "https://github.com/openKolibri/halo-90"
+commit = "1a751e3de14997b9f5548becf006a614dc780807"
+schematic = "pcb/halo-90.kicad_sch"
+license = "none"
+group = "openkolibri"
+
+[[project]]
+name = "k02"  # kicad
+repo = "https://github.com/luimmich/K02"
+commit = "8de20ce6af583070184c63b602e439ed1140d26a"
+schematic = "TRRS/K02.kicad_sch"
+license = "CC-BY-NC-4.0"
+group = "luimmich"
+
+[[project]]
+name = "pb-16"  # kicad
+repo = "https://github.com/computergeek1507/PB_16"
+commit = "f2ebd4d5c9b02e415ef449e06661d14dfca5787c"
+schematic = "PB_16v1/PB_16.kicad_sch"
+license = "CERN-OHL-S-2.0"
+group = "computergeek1507"
+
+[[project]]
+name = "frankenpi"  # kicad
+repo = "https://github.com/eigenco/frankenpi"
+commit = "87f84d3511d599ea831ddafc65c7097b12e8d465"
+schematic = "KiCad/CPU.kicad_sch"
+license = "none"
+group = "eigenco"
+
+[[project]]
+name = "ds4-type-c"  # kicad
+repo = "https://github.com/CasualCodersProjects/DS4-Type-C"
+commit = "ea4fb99778ea226f78e109af980c7838af0d62cb"
+schematic = "001-v2/001-v2.kicad_sch"
+license = "MIT"
+group = "casualcodersprojects"
+
+[[project]]
+name = "zx-spectrum-pico-rom"  # kicad
+repo = "https://github.com/derekfountain/zx-spectrum-pico-rom"
+commit = "89747d0abb728c250ca7b285bd575bd754646e7e"
+schematic = "srom/srom.kicad_sch"
+license = "GPL-2.0"
+group = "derekfountain"
+
+[[project]]
+name = "zx-spectrum-pico-interface-one"  # kicad
+repo = "https://github.com/derekfountain/zx-spectrum-pico-interface-one"
+commit = "b3d5dcb10bfa79ab9cda552e6e59b80307013c0e"
+schematic = "srom/srom.kicad_sch"
+license = "GPL-2.0"
+group = "derekfountain"
+
+[[project]]
+name = "misc"  # kicad
+repo = "https://github.com/GBert/misc"
+commit = "fafa332b76237878faeb6a7a11081ed7df4d46aa"
+schematic = "srse2/SRSE2.kicad_sch"
+license = "none"
+group = "gbert"
+
+[[project]]
+name = "c64pico"  # kicad
+repo = "https://github.com/silvervest/c64pico"
+commit = "f9fabc57fdeff4992232c8aa71d9ab5d287b6d99"
+schematic = "c64pico.kicad_sch"
+license = "CERN-OHL-S-2.0"
+group = "silvervest"

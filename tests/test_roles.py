@@ -519,6 +519,10 @@ def test_a_shrunk_black_page_has_its_roles_found_at_true_size(monkeypatch):
             pipeline.PageResult(_page((0, 0, 0))), profile.load("eagle"), False, 1
         )
     assert seen == [50, 100, 50]
+    seen.clear()  # another program's page keeps the roles found at the printed size
+    monkeypatch.setattr(pipeline.grid, "scale", lambda *_, **__: 0.5)
+    pipeline._read_drawing(pipeline.PageResult(_page((0, 0, 0))), profile.load("orcad"), False, 1)
+    assert seen == [50]
 
 
 def test_a_text_of_no_role_on_a_black_page_is_no_label(monkeypatch):

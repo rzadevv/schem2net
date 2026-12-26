@@ -62,6 +62,7 @@ class Profile:
     pinless_at_body_edge: bool = False  # only parts drawn with no pin line at all
     flags_on_pins: bool = False  # port flags may sit straight on a pin's tip
     symbols_in_pieces: bool = False  # symbols drawn as separate lines, as ground bars
+    black_to_scale: bool = False  # a shrunk black print's roles are told at true size
     lines_in_pieces: bool = False  # outlines printed one line at a time
     pin_name_gap: float = 1.5  # mm between a pin's inner end and its name
     diode_pin_one_is_anode: bool = False
@@ -185,6 +186,7 @@ def parse(name: str, data: dict) -> Profile:
         pinless_at_body_edge=pins.get("at_body_edge") == "pinless",
         flags_on_pins=pins.get("flags_on_tips", False),
         symbols_in_pieces=order.get("symbols_in_pieces", False),
+        black_to_scale=wires.get("black_to_scale", False),
         lines_in_pieces=order.get("lines_in_pieces", False),
         pin_name_gap=pins.get("name_gap", 1.5),
         diode_pin_one_is_anode=pins.get("diode_one_is_anode", False),

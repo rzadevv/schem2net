@@ -18,6 +18,7 @@ designators_outside = true  # >NAME sits outside the box; texts inside are pin n
 
 [wires]
 grid = [2.54, 1.27, 0.635]  # mm, standard first; pages printed to fit are scaled back by it
+black_to_scale = true  # black ones have their roles told at true size, twice the scale tried too
 
 [text]
 font = "eagle"  # text drawn as strokes in Eagle's vector font, or as filled outlines

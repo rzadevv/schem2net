@@ -618,7 +618,7 @@ def _read_page(
                 score = _reading_score(found.nets, found.components, found.issues)
                 readings.append((score, trial))
                 # A grid fits at half the true scale too: try both where twice is nearer 1:1.
-                if factor >= HALF_SCALE:
+                if factor >= HALF_SCALE or not rules.black_to_scale:
                     break
         best = max(readings, key=lambda r: r[0])[1]
         result.page, result.scene, result.symbols = best.page, best.scene, best.symbols
@@ -649,7 +649,9 @@ def _read_drawing(
     factor = grid.scale(result.page, rules, exported=not printed) * times
     if factor != 1.0:  # printed to fit the paper: read it at the size it was drawn
         result.page = grid.rescale(result.page, 1 / factor)
-        if black and factor < 1:  # shrunk: the models know sizes as the generator exports them
+        if (
+            black and factor < 1 and rules.black_to_scale
+        ):  # shrunk: the models know sizes as the generator exports them
             result.page = roles.recolour(grid.rescale(black, 1 / factor), rules)
             if rules.lines_in_pieces:
                 result.page = ingest.joined_lines(result.page, rules)
