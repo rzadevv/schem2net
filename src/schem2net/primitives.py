@@ -61,6 +61,7 @@ class Page:
     to_mm: tuple[float, ...] | None = None  # the matrix from the file's points; unread: None
     # The designator and box of each symbol, where the file's bookmarks give them.
     marks: list[tuple[str, BBox]] = field(default_factory=list)
+    lettered: bool = False  # its texts were spelt from bare strokes, not read from the file
     block: str | None = None  # the hierarchical block it is of, where bookmarks name one
 
 

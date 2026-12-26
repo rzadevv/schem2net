@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Read KiCad sheets printed through a driver that leaves points out of the letters or, on
+  macOS, shifts the colours, and no longer take such a print for a board.
 - Add the hidden pins of KiCad parts whose printed pinout is that of a library part, with
   no value shown or a symbol of the designer's own.
 - Read parts drawn in a colour of their own, as those not fitted, OrCAD pins with a circle or

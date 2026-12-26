@@ -6,6 +6,9 @@ from collections import Counter
 from dataclasses import replace
 from typing import Literal
 
+import numpy as np
+from scipy.optimize import linear_sum_assignment
+
 from schem2net.primitives import Document, Page
 
 # Matched against the PDF Creator and Producer fields, lower-cased.
@@ -98,11 +101,16 @@ def guess_by_colour(doc: Document, profiles: dict, converted: bool = False) -> s
     return found
 
 
+def from_quartz(doc: Document) -> bool:
+    """Whether macOS wrote the file, which converts every ink to another colour space."""
+    return "Quartz" in doc.metadata.get("Producer", "")
+
+
 def unshifted(doc: Document, profiles: dict) -> str | None:
     """The generator whose colours lie closest to those of a drawing printed on macOS,
     which converts every ink to another colour space, if they cover most of its ink; its
     pages' inks are set back."""
-    if "Quartz" not in doc.metadata.get("Producer", ""):
+    if not from_quartz(doc):
         return None
     inks = Counter(
         p.stroke or p.fill for page in doc.pages for p in page.paths if p.stroke or p.fill
@@ -126,6 +134,35 @@ def unshifted(doc: Document, profiles: dict) -> str | None:
     if found:
         doc.pages = [snap_colours(page, profiles[found], QUARTZ_SHIFT) for page in doc.pages]
     return found
+
+
+def unshift_apart(doc: Document, rules) -> None:
+    """Set the inks macOS shifted back to the profile's own, each to another: shifted, the
+    red of KiCad's symbols lies nearer to that of its pin numbers than to itself."""
+
+    def pairs(inks, roles):
+        alike = {}  # each ink's stand-in: the same colour may come out a step apart
+        for ink in sorted({ink for ink in inks if ink and not _is_grey(ink)}):
+            alike[ink] = next((a for a in alike.values() if _distance(a, ink) <= SNAP), ink)
+        inks = sorted(set(alike.values()))
+        known = sorted({c for r in roles for c in rules.colors.get(r, ()) if not _is_grey(c)})
+        if not inks or not known:
+            return {}
+        away = np.array([[_distance(ink, c) for c in known] for ink in inks])
+        cost = np.where(away <= QUARTZ_SHIFT, away, QUARTZ_SHIFT * len(inks) * 2)
+        found = zip(*linear_sum_assignment(cost), strict=True)
+        back = {inks[i]: known[k] for i, k in found if away[i, k] <= QUARTZ_SHIFT}
+        return {ink: back[a] for ink, a in alike.items() if a in back}
+
+    paths = [p for page in doc.pages for p in page.paths]
+    lines = pairs((ink for p in paths for ink in (p.stroke, p.fill)), LINE_ROLES)
+    words = pairs((t.color for page in doc.pages for t in page.texts), TEXT_ROLES)
+    for page in doc.pages:
+        page.paths = [
+            replace(p, stroke=lines.get(p.stroke, p.stroke), fill=lines.get(p.fill, p.fill))
+            for p in page.paths
+        ]
+        page.texts = [replace(t, color=words.get(t.color, t.color)) for t in page.texts]
 
 
 def snap_colours(page: Page, rules, reach: int = SNAP) -> Page:

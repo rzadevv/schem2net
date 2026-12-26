@@ -7,9 +7,10 @@ from itertools import pairwise
 
 import pytest
 
-from schem2net import fields, pipeline, profile, strokes, symbols
+from schem2net import fields, geometry, ingest, pipeline, profile, strokes, symbols
 from schem2net import scene as scenes
-from schem2net.primitives import Page, Path, Text
+from schem2net.ir import Design, Source
+from schem2net.primitives import Document, Page, Path, Text
 from schem2net.profile import font_file
 from tests.test_extract import SceneBuilder
 
@@ -196,3 +197,65 @@ def test_a_sheet_whose_file_is_not_printed_still_has_its_name():
         (sheet,) = built.sheets
         assert sheet.name == ("Module_A1" if shown else "")
         assert [p.name for p in sheet.pins] == ["SDA"] and not built.fields
+
+
+@pytest.mark.parametrize("turned", [False, True])
+def test_a_letter_whose_curves_lost_points_is_read(turned):
+    """A printer's driver leaves out points that lie almost on the line past them."""
+    words = ["D12", "C5", "R10", "GPIO0", "PB2", "DOUT_C0"]
+    page = _page([(word, 10, 20 + 10 * k, {"turned": turned}) for k, word in enumerate(words)])
+    for path in page.paths:
+        points = path.subpaths[0]
+        if len(points) > 9:
+            sides = zip(points, points[2:], strict=False)
+            off = [
+                geometry.distance_to_segment(p, s) for p, s in zip(points[1:], sides, strict=False)
+            ]
+            del points[1 + off.index(min(off))]
+    assert sorted(t.text for t in strokes.printed(page).texts) == sorted(words)
+
+
+def test_points_are_put_back_only_where_some_are_missing():
+    whole = _written("D", 10, 20)
+    box = Path(9, [[(0, 0), (2, 0), (2, 1), (0, 1), (0, 0)]], 0.15, RED, None, seq=9)
+    assert strokes._with_points_back([*whole, box]) == [*whole, box]
+
+
+def test_inks_macos_shifted_are_set_back_each_to_its_own():
+    """The shifted red of symbols is nearer to that of pin numbers than to itself."""
+    name, number = (Text(0, "A", (0, 0, 1, 1), 1, 0, ink, 0) for ink in [(151, 0, 0), (193, 0, 0)])
+    wire = Path(0, [[(0, 0), (9, 0)]], 0.15, (0, 155, 0), None)
+    near = replace(name, color=(152, 0, 0))  # the same red, a step apart
+    doc = Document([Page(1, 297, 210, paths=[wire], texts=[name, near, number])], {})
+    ingest.unshift_apart(doc, KICAD)
+    assert [t.color for t in doc.pages[0].texts] == [RED, RED, (169, 0, 0)]
+    assert doc.pages[0].paths[0].stroke == GREEN
+
+
+def test_a_print_from_macos_that_names_no_maker_gets_its_inks_back(tmp_path, monkeypatch):
+    page = _page([(w, 10, 20 + 10 * k, {}) for k, w in enumerate(WORDS)])
+    page.paths.append(Path(999, [[(0, 5), (90, 5)]], 0.15, (0, 170, 30), None, seq=999))
+    doc = Document([page], {"Producer": "macOS Version 14.1 Quartz PDFContext"})
+    monkeypatch.setattr(pipeline.pdf, "read", lambda *_, **__: doc)
+    file = tmp_path / "print.pdf"
+    file.write_bytes(b"")
+    pipeline.run(file, embedded=False)
+    assert doc.pages[0].paths[-1].stroke == GREEN
+
+
+def test_a_page_spelt_from_strokes_with_wires_is_no_board():
+    """Its ink outnumbers the words read from it, as a board's does."""
+
+    def read(lettered):
+        lines = [Path(k, [[(k, 0), (k, 9)]], 0.15, GREEN, None, seq=k) for k in range(60)]
+        words = [Text(0, "R1", (5, 20, 8, 21), 1.27, 0, TEAL, 0)]
+        page = Page(1, 297, 210, paths=lines, texts=words, lettered=lettered)
+        design = pipeline._extract(Document([page], {}), _design(), "kicad", True, None).design
+        return any(i.kind == "board_page" for i in design.issues)
+
+    assert read(lettered=False)
+    assert not read(lettered=True)
+
+
+def _design():
+    return Design(source=Source(file="x"))

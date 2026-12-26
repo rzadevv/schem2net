@@ -253,7 +253,10 @@ def _run(
     if ingest.signed_by(doc) in (None, "kicad") and not any(page.texts for page in doc.pages):
         spelt = [_lettered(page) for page in doc.pages]
         lettered = any(spelt)
-        doc.pages = [new or page for new, page in zip(spelt, doc.pages, strict=True)]
+        doc.pages = [
+            replace(new or page, lettered=new is not None)
+            for new, page in zip(spelt, doc.pages, strict=True)
+        ]
     if region:
         if region.page > len(doc.pages):
             raise pdf.InputError(f"{file}: no page {region.page}; it has {len(doc.pages)}")
@@ -288,6 +291,10 @@ def _run(
         )
     )
     carried = bookmarks.read(file, design.source) if embedded else None
+    if generator == "kicad" and ingest.from_quartz(doc):
+        rules = profile.load(generator)
+        if not any(_in_colour(page, rules, "wire") for page in doc.pages):
+            ingest.unshift_apart(doc, rules)
     if embedded and generator == "kicad":
         for i, marks in bookmarks.marks(file, [p.to_mm for p in doc.pages]).items():
             doc.pages[i].marks = marks
@@ -574,7 +581,10 @@ def _read_page(
             )
     # Text drawn as strokes leaves a page with almost no text objects, like a board.
     kind = ingest.page_kind(result.page, text_as_strokes=bool(region or rules.text_font))
-    if kind == "board" and ingest.has_wires(result.page, rules):
+    if kind == "board" and (
+        ingest.has_wires(result.page, rules)
+        or (result.page.lettered and _in_colour(result.page, rules, "wire"))
+    ):
         kind = "vector"  # a dense schematic, with few texts for its drawing
     # Another tool's schematic may show the path of its board; one of unknown origin may not.
     if (printed or rules.name == "eagle") and ingest.is_board_print(result.page):

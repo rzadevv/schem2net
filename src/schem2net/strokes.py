@@ -88,6 +88,7 @@ KICAD_EDGE = 0.05
 KICAD_SPACES = 4
 KICAD_CAPITAL = 0.718  # a capital's height by the size KiCad's own PDFs give the text
 THICK = 0.16  # by a letter's height, lines that a letter alone is not drawn with
+MOST_POINTS = 32  # in a stroke of a letter
 FONT_LETTERS = 20  # a page's strokes must spell so many to be taken for its text
 
 
@@ -261,7 +262,7 @@ def in_eagles_font(page: Page) -> bool:
 def printed(page: Page) -> Page | None:
     """A page of KiCad's, printed through a driver that leaves its text as bare strokes,
     with the texts they spell; None if the strokes are not of KiCad's font."""
-    spelt, used = _spelt(page.paths, _kicad_font())
+    spelt, used = _spelt(_with_points_back(page.paths), _kicad_font())
     if sum(len(letters) for letters, *_ in spelt) < FONT_LETTERS:
         return None
     texts = []
@@ -276,6 +277,85 @@ def printed(page: Page) -> Page | None:
         ink, seq = strokes[0].stroke, strokes[0].seq
         texts.append(Text(-1, text, box, size / KICAD_CAPITAL, angle, ink, seq))
     return replace(page, paths=[p for p in page.paths if p.seq not in used], texts=texts)
+
+
+def _with_points_back(paths: list[Path]) -> list[Path]:
+    """The paths, with the points a printer's driver left out of the curves of KiCad's
+    letters put back: it draws no point that lies almost on the line past it."""
+    fonts = [_kicad_strokes(turned) for turned in (False, True)]
+    tallest = float(fonts[0][2].max())
+    out = []
+    for path in paths:
+        points = path.subpaths[0] if len(path.subpaths) == 1 else []
+        box = path.bbox
+        if (
+            path.stroke
+            and path.fill is None
+            and 3 <= len(points) <= MOST_POINTS
+            and longest_side(box) < tallest * TEXT_SIZES[1]
+        ):
+            whole = _whole_stroke(np.asarray(points, dtype=float), fonts)
+            if whole is not None:
+                path = replace(path, subpaths=[[(float(x), float(y)) for x, y in whole]])
+        out.append(path)
+    return out
+
+
+def _whole_stroke(drawn: np.ndarray, fonts: list[tuple]) -> np.ndarray | None:
+    """The stroke of a letter that the drawn points are some of, all of its points in the
+    drawing's place and size. None if no point is missing, or no stroke has them."""
+    low, extent = drawn.min(axis=0), np.ptp(drawn, axis=0)
+    middle = low + extent / 2
+    sides = list(pairwise(map(tuple, drawn)))
+    best, found = np.inf, None
+    for strokes, counts, wide, ends in fonts:
+        sizes = wide @ extent / (wide**2).sum(axis=1)
+        slacks = ROUNDING + FIT * sizes / 2
+        far = np.hypot(*(ends * sizes[:, None, None] + middle - drawn[[0, -1]]).transpose(2, 0, 1))
+        fits = (
+            (counts >= len(drawn))
+            & (sizes >= TEXT_SIZES[0])
+            & (np.abs(extent - sizes[:, None] * wide).max(axis=1) <= slacks)
+            & (far.max(axis=1) <= slacks)
+        )
+        for s in np.flatnonzero(fits):
+            points, size, slack = strokes[s], float(sizes[s]), float(slacks[s])
+            placed = points * size + middle
+            away = np.hypot(*(drawn[:, None] - placed[None]).transpose(2, 0, 1))
+            at, k, off = [], 0, 0.0
+            for row, left in zip(away, range(len(drawn) - 1, -1, -1), strict=True):
+                k += int(row[k : len(points) - left].argmin())  # in order, one each
+                at.append(k)
+                off = max(off, float(row[k]))
+                k += 1
+            if at[0] != 0 or at[-1] != len(points) - 1 or off > slack or off / size >= best:
+                continue
+            skipped = [
+                geometry.distance_to_segment(tuple(placed[m]), side)
+                for side, (a, b) in zip(sides, pairwise(at), strict=True)
+                for m in range(a + 1, b)
+            ]
+            if max(skipped, default=0.0) <= slack:
+                best, found = off / size, placed
+    return None if found is None or len(found) == len(drawn) else found
+
+
+@cache
+def _kicad_strokes(turned: bool) -> tuple:
+    """The curves of KiCad's letters as a page draws them, y down, level or reading up, each
+    about its middle; and their points' number, their extents and their two ends."""
+    letters = json.loads(font_file("kicad_font.json").read_text(encoding="utf-8"))
+    curves = sorted({tuple(map(tuple, s)) for e in letters for s in e["strokes"] if len(s) >= 4})
+    drawn = [np.asarray(s, dtype=float) * (1, -1) for s in curves]
+    if turned:
+        drawn = [np.stack((p[:, 1], -p[:, 0]), axis=1) for p in drawn]
+    drawn = [p - (p.min(axis=0) + p.max(axis=0)) / 2 for p in drawn]
+    return (
+        drawn,
+        np.array([len(p) for p in drawn]),
+        np.array([np.ptp(p, axis=0) for p in drawn]),
+        np.array([p[[0, -1]] for p in drawn]),
+    )
 
 
 def _goes_on(letters: list[_Letter], ends: np.ndarray, spelt: set[int]) -> bool:
