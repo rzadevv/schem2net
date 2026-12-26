@@ -450,3 +450,41 @@ def test_index_handles_unusual_unit_names_and_blank_eagle_pads(tmp_path):
     (tmp_path / "Blank.lbr").write_text(blank_pad)
     eagle_parts = library.index_eagle(tmp_path)
     assert "lm358" in eagle_parts
+
+
+def test_a_part_is_told_by_its_printed_pinout():
+    """The symbol is the designer's own and shows no value: names and numbers tell the part."""
+    from schem2net import library, symbols
+    from schem2net.primitives import Text
+    from schem2net.scene import Scene
+
+    names = ["V_{IN}", "EN", "FB", "SW", "BOOT", "PG", "MODE", "GND", "V_{IN}", "GND", "SW"]
+    pins = [library.LibPin(str(k), n, 1, (0, k), k > 8) for k, n in enumerate(names, 1)]
+    parts = {"sic431a": [("Regulator:SIC431A", pins)]}
+
+    def read(drawn, parts=parts):
+        scene, own = Scene(page=1), []
+        for k, (number, name) in enumerate(drawn):
+            y = 5.0 * k
+            scene.pin_numbers.append(Text(k, number, (1, y - 1, 2, y), 1.0, 0.0, None, 100 + k))
+            scene.name_of[100 + k] = name
+            own.append(symbols.Pin(k, ((3.0, y), (0.0, y)), number=number, how="read"))
+        symbol = symbols.Symbol([], (3, 0, 9, 50), own, ref="U1")
+        library.recognise([(scene, [symbol])], parts)
+        return [(p.number, p.at, p.how) for p in symbol.pins[len(drawn) :]]
+
+    shown = [(str(k), n.strip("V_{}")) for k, n in enumerate(names[:8], 1)]
+    shown = [(k, "VIN" if n == "IN" else n) for k, n in shown]
+    added = [
+        ("10", (0.0, 35.0), "library"),
+        ("11", (0.0, 15.0), "library"),
+        ("9", (0.0, 0.0), "library"),
+    ]
+    assert read(shown) == added
+    assert read([*shown[:7], ("8", "AGND")]) == []  # one name differs: another part
+    assert read(shown[:7]) == []  # too few to tell a part by
+    # A lone pin unseen may be the pad of another package.
+    assert read(shown, {"x": [("X:X", pins[:9])]}) == []
+    # Two parts that would add different pins say nothing.
+    other = [*pins[:8], *(library.LibPin(str(k), "GND", 1, (0, k), True) for k in (9, 10))]
+    assert read(shown, {**parts, "y": [("Y:Y", other)]}) == []

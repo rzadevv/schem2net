@@ -444,6 +444,7 @@ def _extract(
                 for result in read:
                     by_name = rules.pin_library in library.BY_NAME
                     library.resolve(result.symbols, parts, by_name, result.scene.fields)
+                library.recognise([(result.scene, result.symbols) for result in read], parts)
             every = [symbol for symbols in drawn for symbol in symbols]
             fields.names_apart(every, rules.role_pads)
             if len(read) == len(pages):  # a name on a page left unread may join the blocks

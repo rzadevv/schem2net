@@ -142,6 +142,8 @@ fits compare visible pin positions, known numbers/names, unit and orientation;
 stacked pins may be recovered where those constraints agree. Eagle indexes supply
 pin names without guessing package-specific numbers. An ambiguous fit is left
 unresolved. The IR records the index fingerprint.
+A KiCad part whose printed names and numbers are all a library part's is taken for it
+without a fit, and its unseen pins go under the one seen pin of their name.
 
 Runtime inference uses NumPy arrays and flattened decision trees, plus measured
 glyph tables; it does not import scikit-learn. Model generation is in

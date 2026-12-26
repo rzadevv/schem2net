@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add the hidden pins of KiCad parts whose printed pinout is that of a library part, with
+  no value shown or a symbol of the designer's own.
 - Read Eagle's gates called by words, such as U9_MCU_PWR, as units of their part, and its
   cross-reference boxes set straight on a pin as labels.
 - Find the scale of a black print whose letters are drawn as strokes; no longer lose a page

@@ -102,6 +102,7 @@ class Scene:
     fields: list[Text] = field(default_factory=list)
     pin_numbers: list[Text] = field(default_factory=list)
     pin_names: list[Text] = field(default_factory=list)  # where drawing order tells them
+    name_of: dict[int, str] = field(default_factory=dict)  # by the seq of its pin's number
     labels: list[Label] = field(default_factory=list)
     label_seqs: list[int] = field(default_factory=list)  # where label texts are drawn
     sheets: list[Sheet] = field(default_factory=list)
@@ -338,12 +339,14 @@ def build(page: Page, profile: Profile) -> Scene:
         order = sorted([t.seq for t in visible] + [p.seq for p in page.paths])
         numbers = {t.seq for t in scene.pin_numbers}
 
-        def names_pin(text: Text) -> bool:
+        def named_number(text: Text) -> int | None:
             after = bisect.bisect_right(order, text.seq)
-            return after < len(order) and order[after] in numbers
+            return order[after] if after < len(order) and order[after] in numbers else None
 
-        scene.pin_names = [t for t in scene.fields if names_pin(t)]
-        scene.fields = [t for t in scene.fields if not names_pin(t)]
+        named = [(t, named_number(t)) for t in scene.fields]
+        scene.pin_names = [t for t, seq in named if seq is not None]
+        scene.fields = [t for t, seq in named if seq is None]
+        scene.name_of = {seq: t.text for t, seq in named if seq is not None}
     scene.label_seqs = sorted(t.seq for texts in label_texts.values() for t in texts)
     # Global labels share the symbol colour, so their outlines are found among the shapes.
     outlines["global"] = [s.points for s in scene.shapes if s.closed]
