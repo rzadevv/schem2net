@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Keep a net name that two hierarchical blocks of an OrCAD design use apart, where the
+  PDF's bookmarks give the design hierarchy.
 - Name in the warning about a guessed EasyEDA diode end the pin that end alone connects to.
 - Keep the net label of a pin when a part library adds the hidden pins stacked under it.
   With libraries on, a label set straight on such a pin was left unattached.

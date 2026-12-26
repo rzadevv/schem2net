@@ -10,6 +10,7 @@ from typing import NamedTuple
 
 from schem2net import buses as busnames
 from schem2net import geometry
+from schem2net.fields import SUPPLY_LIKE
 from schem2net.geometry import GridIndex, Segment, UnionFind
 from schem2net.ir import UNNUMBERED, Component, Evidence, Issue, Net
 from schem2net.ir import Pin as PinOut
@@ -82,6 +83,34 @@ class Result(NamedTuple):
     nets: list[Net]
     issues: list[Issue]
     wire_nets: dict[tuple[int, int], str]  # (page, wire index) -> net id, for drawing
+
+
+def keep_blocks_apart(
+    pages: list[tuple[str | None, Scene, list[Symbol]]], case_blind: bool
+) -> None:
+    """Write the block after a name that two blocks use and the root's pages do not, as
+    OrCAD's netlists do: a name is its own block's, and blocks meet on the page that holds
+    them. Supplies are the whole design's. `pages` come with their block, None in the root."""
+
+    def key(name: str) -> str:
+        return name_key(name).upper() if case_blind else name_key(name)
+
+    used: dict[str, set[str | None]] = defaultdict(set)
+    for block, scene, symbols in pages:
+        for name in [s.power for s in symbols if s.power] + [n.text for n in scene.labels]:
+            used[key(name)].add(block)
+    apart = {
+        name
+        for name, where in used.items()
+        if len(where) > 1 and None not in where and not SUPPLY_LIKE.search(name)
+    }
+    for block, scene, symbols in pages:
+        for symbol in symbols:
+            if symbol.power and key(symbol.power) in apart:
+                symbol.power += f"_{block}"
+        for label in scene.labels:
+            if key(label.text) in apart:
+                label.text += f"_{block}"
 
 
 class Netlister:

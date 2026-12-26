@@ -238,3 +238,40 @@ def test_a_part_listed_without_a_designator_is_left_out():
 
     assert [c.ref for c in design.components] == ["R1"]
     assert design.nets[0].pins == [("R1", "1")]
+
+
+def test_a_name_two_orcad_blocks_use_is_each_blocks_own():
+    from schem2net.bookmarks import blocks_from_outline
+    from schem2net.nets import keep_blocks_apart
+    from schem2net.scene import Label, Scene
+
+    outline = [
+        (0, "Design Hierarchy", None),
+        (1, "Root [DEMO]", 0),
+        (2, "P2: Block Diagram", 1),
+        (3, "MCU Module [MCU]", 3),
+        (4, "P4: MCU", 3),
+        (3, "LED Module [LED]", 2),
+        (4, "P3: LED", 2),
+        (2, "P1: Contents", 0),
+    ]
+    blocks = blocks_from_outline(outline)
+    assert blocks == {3: "MCU Module", 2: "LED Module"}
+    assert blocks_from_outline([(0, "Top", 0), (1, "P1: Main", 0)]) == {}
+
+    # RUN is on the root's page too, GND a supply, and ONE in a single block.
+    names = {0: ["RUN"], 2: ["LED1", "RUN", "GND"], 3: ["led1", "RUN", "GND", "ONE"]}
+    pages = [
+        (
+            blocks.get(i),
+            Scene(page=i + 1, labels=[Label(n, "local", (0, 0, 1, 1), 0) for n in on]),
+            [],
+        )
+        for i, on in names.items()
+    ]
+    keep_blocks_apart(pages, case_blind=True)
+    assert [[label.text for label in scene.labels] for _, scene, _ in pages] == [
+        ["RUN"],
+        ["LED1_LED Module", "RUN", "GND"],
+        ["led1_MCU Module", "RUN", "GND", "ONE"],
+    ]

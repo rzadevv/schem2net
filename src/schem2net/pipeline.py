@@ -38,7 +38,7 @@ from schem2net import (
     ocr as ocr_reader,
 )
 from schem2net.ir import Design, Issue, Source, unnumbered
-from schem2net.nets import Netlister
+from schem2net.nets import Netlister, keep_blocks_apart
 from schem2net.primitives import Document, Page
 from schem2net.scene import Scene, name_key
 from schem2net.symbols import Symbol
@@ -288,6 +288,9 @@ def _run(
     if embedded and generator == "kicad":
         for i, marks in bookmarks.marks(file, [p.to_mm for p in doc.pages]).items():
             doc.pages[i].marks = marks
+    if embedded and generator == "orcad":
+        for i, block in bookmarks.blocks(file).items():
+            doc.pages[i].block = block
     if carried:
         design = carried
     elif generator in PROFILES:
@@ -437,6 +440,9 @@ def _extract(
                     library.resolve(result.symbols, parts, by_name, result.scene.fields)
             every = [symbol for symbols in drawn for symbol in symbols]
             fields.names_apart(every, rules.role_pads)
+            keep_blocks_apart(
+                [(r.page.block, r.scene, r.symbols) for r in read], rules.names_case_blind
+            )
             for result in read:
                 try:
                     netlister.add_page(result.scene, result.symbols)

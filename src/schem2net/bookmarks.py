@@ -8,6 +8,7 @@ KiCad's lists the symbols of each page, each bookmark named by the designator, s
 the page or not, and leading to the box of the symbol with its texts.
 """
 
+import re
 from collections.abc import Iterable
 from contextlib import closing
 from dataclasses import dataclass, field
@@ -27,6 +28,10 @@ class _Node:
     children: list["_Node"] = field(default_factory=list)
 
 
+BLOCK = re.compile(r"(.+) \[[^\]]+\]")  # an instance and its schematic: MCU Module [MCU]
+SHEET = re.compile(r"P\d+: ")
+
+
 def read(file: str | Path, source: Source) -> Design | None:
     """The netlist in the file's bookmarks, or None if it has none."""
     pdf = pdfium.PdfDocument(file)
@@ -35,6 +40,31 @@ def read(file: str | Path, source: Source) -> Design | None:
     finally:
         pdf.close()
     return from_outline(outline, source)
+
+
+def blocks(file: str | Path) -> dict[int, str]:
+    """The hierarchical block each page is of, by page index, from OrCAD's design hierarchy:
+    `Root [DEMO] > P2: Diagram > MCU Module [MCU] > P5: MCU`. Pages of the root are left out."""
+    with closing(pdfium.PdfDocument(file)) as pdf:
+        outline = [
+            (item.level, item.get_title(), dest.get_index() if (dest := item.get_dest()) else None)
+            for item in pdf.get_toc(max_depth=32)
+        ]
+    return blocks_from_outline(outline)
+
+
+def blocks_from_outline(outline: list[tuple[int, str, int | None]]) -> dict[int, str]:
+    if not outline or outline[0][1] != "Design Hierarchy":
+        return {}
+    found, above = {}, []  # the blocks above: level, name
+    for level, title, page in outline[1:]:
+        while above and above[-1][0] >= level:
+            above.pop()
+        if block := BLOCK.fullmatch(title):
+            above.append((level, block[1]))
+        elif page is not None and SHEET.match(title) and len(above) > 1:
+            found[page] = above[-1][1]
+    return found
 
 
 def marks(
