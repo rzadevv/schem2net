@@ -21,7 +21,7 @@ def test_run_writes_design_last(tmp_path, monkeypatch):
             path.write_text("{}")
 
     extraction = SimpleNamespace(design=Design())
-    monkeypatch.setattr(worker.pipeline, "run", lambda file, library_dir=None: extraction)
+    monkeypatch.setattr(worker.pipeline, "run", lambda file, **options: extraction)
     monkeypatch.setattr(worker.report, "pictures", lambda file, e: [])
     monkeypatch.setattr(worker.report, "render", lambda e, pictures: "<html/>")
     monkeypatch.setattr(worker.report, "review", lambda d, e: ["a"])

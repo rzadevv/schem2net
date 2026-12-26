@@ -1230,10 +1230,11 @@ def _number_pins(symbols: list[Symbol], scene: Scene, profile: Profile, taken: s
     index = GridIndex(boxes=(geometry.bbox_of(pin.line) for pin in pins))
 
     options = []
+    edges = {id(s): _body_edges(s) for s in symbols if s.ref and len(s.pins) > 2 and s.body}
     for t, text in enumerate(numbers):
         vertical_text = round(text.angle) % 180 == 90
         for i in index.near(geometry.center(text.bbox), PIN_NUMBER_GAP + 1):
-            if _inside_body(owned[i][1], text):
+            if _inside_edges(edges.get(id(owned[i][1])), text):
                 continue  # a pin name
             gap = _number_gap(
                 text.bbox, pins[i].line, profile.pin_numbers_above, profile.pin_numbers_overhang
@@ -2074,12 +2075,12 @@ def _read_as_number(symbol: Symbol, text: Text) -> bool:
     )
 
 
-def _inside_body(symbol: Symbol, text: Text) -> bool:
+def _inside_edges(edges: list[tuple[float, float]] | None, text: Text) -> bool:
     """Inside the edge the pins start from, which markers drawn outside it do not move."""
-    if len(symbol.pins) <= 2 or not symbol.body:
+    if not edges:
         return False
     c = geometry.center(text.bbox)
-    return all(lo + 0.3 <= c[k] <= hi - 0.3 for k, (lo, hi) in enumerate(_body_edges(symbol)))
+    return all(lo + 0.3 <= c[k] <= hi - 0.3 for k, (lo, hi) in enumerate(edges))
 
 
 def _body_edges(symbol: Symbol) -> list[tuple[float, float]]:

@@ -21,12 +21,16 @@ class Path:
     curved: bool = False
     seq: int = 0  # position in the page's drawing order
     dashed: bool = False  # stroked with a dash pattern, as notes and frames are
+    # Worked out when first asked for; replace() leaves it out, so new points get a new one.
+    _bbox: BBox | None = field(default=None, init=False, repr=False, compare=False)
 
     @property
     def bbox(self) -> BBox:
-        xs = [x for sub in self.subpaths for x, _ in sub]
-        ys = [y for sub in self.subpaths for _, y in sub]
-        return min(xs), min(ys), max(xs), max(ys)
+        if self._bbox is None:
+            xs = [x for sub in self.subpaths for x, _ in sub]
+            ys = [y for sub in self.subpaths for _, y in sub]
+            self._bbox = min(xs), min(ys), max(xs), max(ys)
+        return self._bbox
 
 
 @dataclass(slots=True)

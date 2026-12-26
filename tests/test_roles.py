@@ -557,7 +557,7 @@ def test_learned_rows_take_a_pages_own_colours_and_skip_unknown_ones(monkeypatch
 def test_texts_in_unknown_colours_are_judged_beside_the_pages_own_wires(monkeypatch):
     seen = []
     monkeypatch.setattr(
-        roles, "text_features", lambda texts, _paths, path_roles: seen.extend(path_roles) or texts
+        roles, "text_features", lambda texts, *a: seen.extend(a[1]) or np.array(texts)
     )
     model = SimpleNamespace(scores=lambda rows, kinds: np.zeros((len(rows), len(kinds) + 1)))
     page = _altium_page_with_magenta_wires()

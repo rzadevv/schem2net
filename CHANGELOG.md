@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Read the pages of a document side by side in the command line and the application.
 - Keep an Altium port and a net label of the same name apart, as Altium does. They were
   joined, which could short the part between them.
 - Keep an Altium ground sign or supply bar set straight on a pin apart from the part drawn

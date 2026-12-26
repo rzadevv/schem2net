@@ -8,6 +8,7 @@ report's review queue). LIBRARY is a folder written by `schem2net index-library`
 It imports no Qt.
 """
 
+import gc
 import json
 import os
 import shutil
@@ -21,7 +22,7 @@ from schem2net.library import InputError as LibraryInputError
 
 
 def run(file: Path, folder: Path, library: Path | None = None) -> None:
-    extraction = pipeline.run(file, library_dir=library)
+    extraction = pipeline.run(file, library_dir=library, workers=pipeline.WORKERS)
     design = extraction.design
     (folder / "report.html").write_text(
         report.render(extraction, report.pictures(file, extraction)), encoding="utf-8"
@@ -42,6 +43,7 @@ def _orphaned(parent: int, folder: Path) -> None:
 
 
 def main() -> None:
+    gc.set_threshold(*pipeline.GC_THRESHOLD)
     file, folder = Path(sys.argv[1]), Path(sys.argv[2])
     library = Path(sys.argv[3]) if len(sys.argv) > 3 else None
     threading.Thread(target=_orphaned, args=(os.getppid(), folder), daemon=True).start()

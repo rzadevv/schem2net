@@ -6,8 +6,10 @@ import signal
 import struct
 import threading
 import zlib
+from collections.abc import Callable
 from contextlib import closing, contextmanager
 from dataclasses import replace
+from functools import partial
 from pathlib import Path as FilePath
 from time import monotonic
 
@@ -34,26 +36,47 @@ class InputError(Exception):
     the PDF does not have."""
 
 
-def read(file: str | FilePath, *, page_seconds: float = PAGE_SECONDS) -> Document:
+@contextmanager
+def _opened(file: str | FilePath):
     try:
         pdf = pdfium.PdfDocument(file)
     except pdfium.PdfiumError as e:
         raise InputError(f"{file}: not a PDF that can be read ({e})") from None
-    try:
+    with closing(pdf):
+        yield pdf
+
+
+def page_count(file: str | FilePath) -> int:
+    with _opened(file) as pdf:
+        return len(pdf)
+
+
+def read(
+    file: str | FilePath, *, page_seconds: float = PAGE_SECONDS, each: Callable = map
+) -> Document:
+    """Every page's primitives. `each` is map(), or a pool's, to read pages side by side."""
+    with _opened(file) as pdf:
         if len(pdf) > MAX_PAGES:
             raise InputError(f"{file}: {len(pdf)} pages, more than {MAX_PAGES}")
-        pages = []
-        for i in range(len(pdf)):
-            try:
-                with time_limit(page_seconds), closing(pdf[i]) as page:
-                    pages.append(_read_page(page, i + 1))
-            except TimeoutError as e:
-                pages.append(Page(i + 1, 0, 0, read_error=f"TimeoutError: {e}"))
+        own = pdf if each is map else None
+        pages = list(each(partial(_read_numbered, file, page_seconds, own), range(len(pdf))))
         return Document(pages=pages, metadata=pdf.get_metadata_dict(skip_empty=True))
+
+
+def _read_numbered(
+    file: str | FilePath, page_seconds: float, pdf: pdfium.PdfDocument | None, i: int
+) -> Page:
+    """Page i of the file, opened anew where another process has it open."""
+    if pdf is None:
+        with _opened(file) as pdf:
+            return _read_numbered(file, page_seconds, pdf, i)
+    try:
+        with time_limit(page_seconds), closing(pdf[i]) as page:
+            return _read_page(page, i + 1)
+    except TimeoutError as e:
+        return Page(i + 1, 0, 0, read_error=f"TimeoutError: {e}")
     except pdfium.PdfiumError as e:
         raise InputError(f"{file}: a page that cannot be read ({e})") from None
-    finally:
-        pdf.close()
 
 
 def _read_page(page: pdfium.PdfPage, number: int) -> Page:

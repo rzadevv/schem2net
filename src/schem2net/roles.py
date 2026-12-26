@@ -12,7 +12,7 @@ import bisect
 from collections import Counter
 from dataclasses import replace
 from functools import cache
-from itertools import pairwise
+from itertools import compress, pairwise
 
 import numpy as np
 
@@ -404,7 +404,9 @@ def name_unknown_texts(page: Page, profile: Profile, models=None) -> Page:
     # A string the PDF splits into pieces is one text, with one role.
     groups = _runs([t for t in page.texts if t.visible])
     whole = [joined for joined, _ in groups]
-    scores = texts_model.scores(text_features(whole, paths, path_roles), TEXT_ROLES)
+    asked = [joined.color not in known for joined in whole]
+    scores = texts_model.scores(text_features(whole, paths, path_roles)[asked], TEXT_ROLES)
+    whole, groups = list(compress(whole, asked)), list(compress(groups, asked))
     # A theme gives each kind of text its colour, so the texts of one colour are judged
     # together, though a theme may give net labels of every kind one colour: a text keeps
     # the role it is judged to have alone where that is of its colour's kind, and takes
@@ -415,8 +417,6 @@ def name_unknown_texts(page: Page, profile: Profile, models=None) -> Page:
     index = geometry.GridIndex(cell=2.0, boxes=(p.bbox for p in paths))
     colour = {}
     for (joined, pieces), row in zip(groups, scores, strict=True):
-        if joined.color in known:
-            continue
         family = ROLE_FAMILIES[:, int(np.argmax(pooled[joined.color] @ ROLE_FAMILIES))]
         role = int(np.argmax(row))
         if not family[role]:
@@ -475,8 +475,14 @@ class Forest:
         self.baseline = get("baseline").astype(float)
         self.starts, self.depths = get("starts"), get("depths")
         self.feature, self.threshold = get("feature").astype(int), get("threshold")
-        self.left, self.right = get("left").astype(int), get("right").astype(int)
         self.value = get("value")
+        # Where each node leads, right then left, among the nodes of all trees; a leaf
+        # leads to itself.
+        left, right = get("left").astype(int), get("right").astype(int)
+        nodes = np.arange(len(left))
+        first = self.starts[np.searchsorted(self.starts, nodes, side="right") - 1].astype(int)
+        leads = np.stack((right + first, left + first), axis=1)
+        self.leads = np.where(left[:, None] < 0, nodes[:, None], leads).ravel()
 
     def predict(self, rows: np.ndarray) -> np.ndarray:
         if len(self.classes) == 1:
@@ -497,19 +503,18 @@ class Forest:
 
     def raw(self, rows: np.ndarray) -> np.ndarray:
         scores = np.tile(self.baseline, (len(rows), 1))
+        cells, offsets = rows.ravel(), np.arange(len(rows)) * rows.shape[1]
         per_round = len(self.baseline)
         for t, (start, depth) in enumerate(zip(self.starts, self.depths, strict=True)):
-            scores[:, t % per_round] += self._run(int(start), int(depth), rows)
+            scores[:, t % per_round] += self._run(int(start), int(depth), cells, offsets)
         return scores
 
-    def _run(self, start: int, depth: int, rows: np.ndarray) -> np.ndarray:
-        node = np.full(len(rows), start)
-        every = np.arange(len(rows))
+    def _run(self, start: int, depth: int, cells: np.ndarray, offsets: np.ndarray) -> np.ndarray:
+        """The tree's value for each row, whose features begin at its offset in `cells`."""
+        node = np.full(len(offsets), start)
         for _ in range(depth):
-            leaf = self.left[node] < 0
-            go_left = rows[every, self.feature[node]] <= self.threshold[node]
-            step = np.where(go_left, self.left[node], self.right[node]) + start
-            node = np.where(leaf, node, step)
+            asked = cells.take(offsets + self.feature.take(node))
+            node = self.leads.take(2 * node + (asked <= self.threshold.take(node)))
         return self.value[node]
 
 

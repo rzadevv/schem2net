@@ -1,8 +1,17 @@
 """Run the extraction stages on one PDF."""
 
+import gc
 import hashlib
 import math
+import multiprocessing
+import os
 import statistics
+import sys
+import threading
+from collections.abc import Callable
+from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures.process import BrokenProcessPool
+from contextlib import suppress
 from dataclasses import dataclass, field, replace
 from functools import partial
 from operator import index
@@ -38,6 +47,10 @@ PROFILES = {"kicad", "altium", "eagle", "easyeda", "orcad"}
 BLACK, WHITE = (0, 0, 0), (255, 255, 255)
 PAGE_SECONDS = pdf.PAGE_SECONDS
 NETLIST_SECONDS = pdf.PAGE_SECONDS
+# Pages read at once by the command line and the application; each holds a page in memory.
+WORKERS = min(4, os.cpu_count() or 1)
+# A page is hundreds of thousands of small objects and few cycles: look for those rarely.
+GC_THRESHOLD = (200_000, 10, 10)
 
 
 @dataclass
@@ -94,8 +107,9 @@ def extract(
     region: Region | None = None,
     library_dir: Path | None = None,
     ocr: bool = False,
+    workers: int = 1,
 ) -> Design:
-    return run(file, embedded, region, library_dir, ocr=ocr).design
+    return run(file, embedded, region, library_dir, ocr, workers).design
 
 
 def _sha256(file: Path) -> str:
@@ -180,6 +194,7 @@ def run(
     region: Region | None = None,
     library_dir: Path | None = None,
     ocr: bool = False,
+    workers: int = 1,
 ) -> Extraction:
     """Extract a design. With `embedded`, a netlist carried in the file is used as is, and
     where it only names the pins, those names are.
@@ -187,11 +202,48 @@ def run(
     With a region, only what lies wholly inside it is read, from the drawing. Part
     libraries are read from `library_dir`, a folder made by index-library, if given.
     With `ocr`, system tesseract recovers text on raster and outlined-font pages.
+    With `workers`, the pages of a longer document are read side by side, that many at once.
     """
-    file = Path(file)
-    embedded = embedded and region is None
-    strokes.forget()
-    doc = pdf.read(file, page_seconds=PAGE_SECONDS)
+    read = partial(_run, Path(file), embedded and region is None, region, library_dir, ocr)
+    workers = min(workers, pdf.page_count(file)) if workers > 1 else 1
+    if workers > 1:
+        # Forking is unsafe on macOS, and Windows cannot.
+        context = multiprocessing.get_context("forkserver" if sys.platform == "linux" else "spawn")
+        if sys.platform == "linux":
+            context.set_forkserver_preload([__name__])
+        # No pool where processes cannot be started or one is killed, most likely for its
+        # memory: one page at a time needs less. An error of the file's is raised again.
+        with (
+            suppress(BrokenProcessPool, OSError),
+            ProcessPoolExecutor(
+                workers, context, initializer=_start_worker, initargs=gc.get_threshold()
+            ) as pool,
+        ):
+            return read(pool.map)
+    return read(map)
+
+
+def _start_worker(*gc_threshold: int) -> None:
+    """Collect as the process that started the worker does, and let none outlive it."""
+    gc.set_threshold(*gc_threshold)
+
+    def wait() -> None:
+        multiprocessing.parent_process().join()
+        os._exit(1)
+
+    threading.Thread(target=wait, daemon=True).start()
+
+
+def _run(
+    file: Path,
+    embedded: bool,
+    region: Region | None,
+    library_dir: Path | None,
+    ocr: bool,
+    each: Callable,
+) -> Extraction:
+    """run() with `each`, map() or a pool's, to go over the pages."""
+    doc = pdf.read(file, page_seconds=PAGE_SECONDS, each=each)
     if not embedded:
         for page in doc.pages:
             if pinlabels.read(page)[0]:
@@ -238,9 +290,9 @@ def run(
     elif generator in PROFILES:
         if unsure:
             design.issues.append(Issue(kind="generator_guessed", detail=generator))
-        return _extract(doc, design, generator, printed, region, library_dir, file, ocr=ocr)
+        return _extract(doc, design, generator, printed, region, library_dir, file, ocr, each)
     else:
-        read = _read_as_any(doc, design, region, library_dir, file, ocr=ocr)
+        read = _read_as_any(doc, design, region, library_dir, file, ocr, each)
         if read:
             return read
         # No profile can recover a page ingestion already refused. Keep the cause
@@ -268,6 +320,7 @@ def _read_as_any(
     library_dir: Path | None = None,
     pdf_file: Path | None = None,
     ocr: bool = False,
+    each: Callable = map,
 ) -> Extraction | None:
     """A PDF that says nothing of what drew it, in colours no profile knows, such as one
     printed in black: its ink taken as black, read as each generator whose roles were
@@ -277,9 +330,8 @@ def _read_as_any(
     for generator in sorted(PROFILES):
         if not roles.learned(generator):
             continue
-        trial = _extract(
-            black, design.model_copy(deep=True), generator, True, region, library_dir, pdf_file, ocr
-        )
+        own = design.model_copy(deep=True)
+        trial = _extract(black, own, generator, True, region, library_dir, pdf_file, ocr, each)
         d = trial.design
         joined = _reading_score(d.nets, d.components, d.issues)
         if joined > most:
@@ -341,10 +393,10 @@ def _extract(
     library_dir: Path | None = None,
     pdf_file: Path | None = None,
     ocr: bool = False,
+    each: Callable = map,
 ) -> Extraction:
     """Read every page with the generator's profile."""
     design.source.generator = generator
-    pages = [PageResult(page) for page in doc.pages]
     rules = profile.load(generator)
     if ocr and not ocr_reader.available():
         design.issues.append(
@@ -359,30 +411,13 @@ def _extract(
         rules.one_name_per_net,
         rules.ports_apart,
     )
-    for result in pages:
-        if result.page.read_error:
-            design.issues.append(
-                Issue(
-                    kind="page_failed",
-                    severity="error",
-                    page=result.page.number,
-                    detail=result.page.read_error,
-                )
-            )
-            continue
-        try:
-            if result.page.too_large:
-                raise ValueError(f"more than {pdf.MAX_OBJECTS} drawing objects")
-            with pdf.time_limit(PAGE_SECONDS):
-                _read_page(result, design, rules, printed, region, len(doc.pages), pdf_file, ocr)
-        except buses.LimitError as e:
-            raise pdf.InputError(f"{design.source.file}: page {result.page.number}: {e}") from None
-        except Exception as e:  # one page the reader trips on: the others are still read
-            result.scene, result.symbols = None, []
-            detail = f"{type(e).__name__}: {e}"
-            design.issues.append(
-                Issue(kind="page_failed", severity="error", page=result.page.number, detail=detail)
-            )
+    one = partial(
+        _try_page, design.source.file, rules, printed, region, len(doc.pages), pdf_file, ocr
+    )
+    pages = []
+    for result, issues in each(one, doc.pages):
+        pages.append(result)
+        design.issues += issues
 
     read = [result for result in pages if result.scene is not None]
     try:
@@ -416,9 +451,38 @@ def _extract(
     return Extraction(design, pages, found.wire_nets)
 
 
+def _try_page(
+    name: str,
+    rules: profile.Profile,
+    printed: bool,
+    region: Region | None,
+    pages: int,
+    pdf_file: Path | None,
+    ocr: bool,
+    page: Page,
+) -> tuple[PageResult, list[Issue]]:
+    """One page read, or why it could not be. `name` is the file's, for messages."""
+    result, issues = PageResult(page), []
+    failed = partial(Issue, kind="page_failed", severity="error", page=page.number)
+    if page.read_error:
+        return result, [failed(detail=page.read_error)]
+    strokes.forget()  # a page reads the same whichever were read before it
+    try:
+        if page.too_large:
+            raise ValueError(f"more than {pdf.MAX_OBJECTS} drawing objects")
+        with pdf.time_limit(PAGE_SECONDS):
+            _read_page(result, issues, rules, printed, region, pages, pdf_file, ocr)
+    except buses.LimitError as e:
+        raise pdf.InputError(f"{name}: page {page.number}: {e}") from None
+    except Exception as e:  # one page the reader trips on: the others are still read
+        result.scene, result.symbols = None, []
+        issues.append(failed(detail=f"{type(e).__name__}: {e}"))
+    return result, issues
+
+
 def _read_page(
     result: PageResult,
-    design: Design,
+    issues: list[Issue],
     rules: profile.Profile,
     printed: bool,
     region: Region | None,
@@ -463,7 +527,7 @@ def _read_page(
             result.page = replace(
                 result.page, paths=kept_paths, texts=[*result.page.texts, *recovered]
             )
-            design.issues.append(
+            issues.append(
                 Issue(
                     kind="ocr_page",
                     severity="info",
@@ -482,7 +546,7 @@ def _read_page(
         recovered = ocr_reader.read_page_text(pdf_file, result.page)
         if recovered:
             result.page = replace(result.page, texts=[*result.page.texts, *recovered])
-            design.issues.append(
+            issues.append(
                 Issue(
                     kind="ocr_page",
                     severity="info",
@@ -493,7 +557,7 @@ def _read_page(
             if len(result.page.paths) >= 20:
                 kind = "vector"
     if kind != "vector":
-        design.issues.append(Issue(kind=f"{kind}_page", page=result.page.number))
+        issues.append(Issue(kind=f"{kind}_page", page=result.page.number))
         return
     if roles.colourless(result.page):
         result.page = palette.ungreyed(result.page, rules) or result.page
@@ -501,7 +565,8 @@ def _read_page(
     # designer's own, wires blue say, or have no wires at all: it is read both as it is
     # and as a page in black, roles from shapes, and the reading that joins more is kept.
     if not _in_colour(result.page, rules, "wire") and roles.learned(rules.name):
-        candidates = [result.page, _in_black(result.page)]
+        black = _in_black(result.page)
+        candidates = [result.page] if black == result.page else [result.page, black]
         mapped = palette.recolour_by_channels(result.page, rules)
         if mapped is not None:
             candidates.append(mapped)

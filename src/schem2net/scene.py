@@ -10,6 +10,8 @@ from dataclasses import dataclass, field, replace
 from itertools import dropwhile
 from typing import Literal
 
+import numpy as np
+
 from schem2net import fills, geometry, strokes
 from schem2net.geometry import GridIndex, Segment, UnionFind
 from schem2net.primitives import BBox, Color, Page, Path, Point, Text
@@ -36,6 +38,7 @@ MIN_COLOUR_HITS = 5  # pin ends a colour must reach to be taken as a wire or bod
 BUS_WIDTH_RATIO = 1.8  # a wire-coloured line this much thicker than usual is a bus
 SHEET_TEXT_GAP = 2.0  # mm between a sheet box and its name or file text
 SHEET_PIN_GAP = 1.5  # mm between a sheet pin's flag and its name
+EDGE = 0.05  # mm between a sheet pin's side and the box edge it is on
 FLAG_GAP = 1.0  # mm between a label's flag and its text
 PIN_TEXT_GAP = 0.5  # mm at most between a pin's line and its number
 NO_CONNECT_MAX_SIZE = 3.0  # mm, the length of one stroke of a no-connect cross
@@ -747,9 +750,10 @@ def _find_sheets(
     """
     boxes = [(geometry.bbox_of(o), o) for o in outlines]
     # Profiles without a dedicated sheet_pin outline colour use small closed shapes on the box edge.
-    edge_pins = pin_outlines or [
-        o for b, o in boxes if geometry.longest_side(b) <= 8.0 and (b[2] - b[0]) > 0.3
+    edge_pins = [geometry.bbox_of(o) for o in pin_outlines] or [
+        b for b, _ in boxes if geometry.longest_side(b) <= 8.0 and (b[2] - b[0]) > 0.3
     ]
+    edges = np.asarray(edge_pins, dtype=float).reshape(-1, 4)
 
     def names_above(box: BBox, top: float) -> list[Text]:
         # Large names leave a wider gap when no letter reaches below the line.
@@ -778,7 +782,8 @@ def _find_sheets(
         if not names:
             continue
         sheet = Sheet(names[0].text, box)
-        _take_pins(sheet, [names[0]], scene, edge_pins, bus_texts, paths, not pin_outlines)
+        pins = [edge_pins[k] for k in _by_edges(edges, box)]
+        _take_pins(sheet, [names[0]], scene, pins, bus_texts, paths, not pin_outlines)
         used.add(id(outline))
     # A sheet whose file is not printed is still a box with sheet pins on its edge. Without
     # a name too, which page it stands for is told later, by the names of its pins.
@@ -788,19 +793,19 @@ def _find_sheets(
                 continue
             names = names_above(box, box[1])[:1]
             sheet = Sheet(names[0].text if names else "", box)
-            if _take_pins(sheet, names, scene, pin_outlines, bus_texts, paths, True):
+            pins = [edge_pins[k] for k in _by_edges(edges, box)]
+            if _take_pins(sheet, names, scene, pins, bus_texts, paths, True):
                 used.add(id(outline))
     return used
 
 
 def _take_pins(
-    sheet, taken, scene, pin_outlines, bus_texts, paths, require_pins: bool = False
+    sheet, taken, scene, pin_boxes, bus_texts, paths, require_pins: bool = False
 ) -> bool:
     """Give the sheet the pins on its box's edge, each named by the text level with it
     inside the box, and keep it on the page if it has any or was named."""
     box = sheet.bbox
-    for pin_outline in pin_outlines:
-        pin_box = geometry.bbox_of(pin_outline)
+    for pin_box in pin_boxes:
         at = _on_edge(pin_box, box)
         if at is None:
             continue
@@ -890,7 +895,15 @@ def _level(text: BBox, pin: BBox, at: Point, box: BBox) -> bool:
     return text[0] <= cx <= text[2]
 
 
-def _on_edge(pin: BBox, box: BBox, tol: float = 0.05) -> Point | None:
+def _by_edges(pins: np.ndarray, box: BBox) -> list[int]:
+    """The pins with a side in line with one of the box's: of these alone `_on_edge` can
+    be true."""
+    x0, y0, x1, y1 = box
+    lines = np.asarray([[x0, y0, x0, y0], [x1, y1, x1, y1]])
+    return np.flatnonzero((np.abs(pins[:, None] - lines) < EDGE).any(axis=(1, 2))).tolist()
+
+
+def _on_edge(pin: BBox, box: BBox, tol: float = EDGE) -> Point | None:
     """Where a sheet pin's outline meets the edge of its sheet box, if it does."""
     cx, cy = geometry.center(pin)
     if box[1] <= cy <= box[3]:
