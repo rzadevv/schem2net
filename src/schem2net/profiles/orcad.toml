@@ -33,6 +33,7 @@ unnamed_ground = "GND"  # ground symbols whose name is hidden
 ground_signs = { triangle = "GND_SIGNAL", rake = "GND_EARTH" }
 
 [pins]
+one_drawn = { C = "first", R = "first", L = "first", FB = "first" }  # where numbers are hidden
 max_width = 1.0  # mm; pins have their own colour, and printing may thicken lines
 min_length = 0.5  # mm
 numbers_above = true  # above horizontal pins, left of vertical ones

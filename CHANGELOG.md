@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Number the hidden pins of KiCad parts, and the ends of resistors, capacitors and
+  inductors elsewhere, by the order they are drawn in.
 - Read Altium drawings in colours of the designer's own with all their texts in one ink.
 - Tell the generator from a sheet file named in the title block, such as ADAPTER.SchDoc.
 - Read KiCad test points called after a supply or a signal, such as +5V1, as parts.

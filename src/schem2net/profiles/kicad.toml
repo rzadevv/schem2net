@@ -32,6 +32,7 @@ wires_drawn_together = true  # all wires in one run, whatever their net class co
 [pins]
 max_width = 0.2   # mm; thicker lines are body graphics
 min_length = 0.5  # mm
+in_order = true  # drawn in the order of their numbers, shown or not
 numbers_above = true  # above horizontal pins, left of vertical ones
 library = "kicad"  # numbers of hidden and stacked pins, once KiCad's symbols are indexed
 

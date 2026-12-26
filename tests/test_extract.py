@@ -1539,8 +1539,8 @@ def test_easyeda_ground_with_hidden_name_does_not_take_a_designator():
 
     parts, nets = netlist(b.scene, rules=profile.load("easyeda"))
     assert list(parts) == ["R1"]
-    assert nets["GND"].pins == [("R1", "2")]
-    assert nets["VIN"].pins == [("R1", "1")]
+    assert nets["GND"].pins == [("R1", "1")]
+    assert nets["VIN"].pins == [("R1", "2")]
 
 
 def test_ground_name_over_a_passing_wire_names_the_ground_not_that_wire():
@@ -1563,7 +1563,7 @@ def test_ground_name_over_a_passing_wire_names_the_ground_not_that_wire():
     b.scene.labels.append(Label("GND", "local", (8.5, 24.5, 11.5, 26.2), 0.0))
 
     _, nets = netlist(b.scene, rules=profile.load("easyeda"))
-    assert nets["GND"].pins == [("R1", "2")]
+    assert nets["GND"].pins == [("R1", "1")]
 
 
 def test_a_net_label_joins_the_power_symbol_of_its_name_on_its_page_only():
@@ -4370,7 +4370,7 @@ def test_a_plus_names_the_pads_of_the_part_it_is_by_and_not_of_its_neighbour():
 
     found = symbols.find(b.scene, profile.load("eagle"))
     pads = {s.ref: {p.number: p.at[1] for p in s.pins} for s in found}
-    assert sorted(pads.values(), key=str) == [{"+": 17.46, "-": 27.54}, {"1": 17.46, "2": 27.54}]
+    assert sorted(pads.values(), key=str) == [{"+": 17.46, "-": 27.54}, {"2": 17.46, "1": 27.54}]
 
 
 def test_a_capacitors_pin_goes_on_from_its_stub_to_a_ground_sign_set_on_it():
@@ -4499,7 +4499,7 @@ def test_the_pin_by_a_drawn_plus_is_pin_one():
         shapes = [stroke(k, *line) for k, line in enumerate(lines)]
         pins = [symbols.Pin(k, leads[k]) for k in range(2)]
         part = symbols.Symbol(list(range(own or len(lines))), (9.5, 7.5, 14.5, 10.5), pins, ref=ref)
-        fields._number_pins([part], Scene(page=1, shapes=shapes), KICAD, set())
+        fields._number_pins([part], Scene(page=1, shapes=shapes), profile.load("easyeda"), set())
         return [pin.number for pin in pins]
 
     assert numbers(leads + plus) == ["2", "1"]
@@ -4548,3 +4548,43 @@ def test_an_outline_on_a_drawn_pin_with_a_name_of_its_own_is_a_test_point():
     assert part("+5V1", pins=0) == (None, "+5V1", [])
     same = Label("+5V1", "global", (9, 9, 12, 10), 0)
     assert part("+5V1", others=[same]) == (None, "+5V1", [None])  # it joins something
+
+
+@pytest.mark.parametrize(
+    ("generator", "ref", "numbers"),
+    [
+        ("kicad", "R1", ["2", "1"]),
+        ("orcad", "R1", ["2", "1"]),
+        ("eagle", "R1", ["1", "2"]),  # its library lists a resistor's pin 2 first
+        ("eagle", "C1", ["2", "1"]),
+        ("easyeda", "C1", ["2", "1"]),
+        ("easyeda", "X1", ["1", "2"]),  # no rule: from the left
+    ],
+)
+def test_the_order_pins_are_drawn_in_tells_the_hidden_numbers_of_two(generator, ref, numbers):
+    from schem2net.fields import _number_pins
+
+    left = symbols.Pin(9, ((4.0, 5.0), (2.0, 5.0)))  # drawn last
+    right = symbols.Pin(8, ((8.0, 5.0), (10.0, 5.0)))
+    part = symbols.Symbol([], (4, 4, 8, 6), [left, right], ref=ref)
+    _number_pins([part], Scene(page=1), profile.load(generator), set())
+    assert [p.number for p in (left, right)] == numbers
+
+
+def test_kicad_draws_pins_in_the_order_of_their_numbers():
+    from schem2net.fields import _number_pins
+
+    def numbered(count, *others, name=None):
+        pins = [symbols.Pin(k, ((9.0, 90.0 - k), (7.0, 90.0 - k)), name=name) for k in range(count)]
+        part = symbols.Symbol([], (9, 0, 20, 90), pins, ref="J1")
+        _number_pins([part, *others], Scene(page=1), profile.load("kicad"), set())
+        return [p.number for p in pins]
+
+    assert numbered(4) == ["1", "2", "3", "4"]
+    assert numbered(4, name="SDA") == [None] * 4  # older libraries list named pins otherwise
+    # A part whose numbers are shown tells how the file sorts them.
+    shown = [
+        symbols.Pin(90 + k, ((60, k), (58, k)), number=n) for k, n in enumerate(["1", "10", "2"])
+    ]
+    other = symbols.Symbol([], (60, 0, 70, 9), shown, ref="U1")
+    assert numbered(11, other)[:4] == ["1", "10", "11", "2"]

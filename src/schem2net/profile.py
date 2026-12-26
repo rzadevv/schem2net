@@ -53,6 +53,9 @@ class Profile:
     converted: frozenset[Color] = frozenset()
     pin_numbers_above: bool = False
     pin_numbers_overhang: bool = False  # a number may overhang the tip of a short pin
+    pins_in_order: bool = False  # a part's pins are drawn in the order of their numbers
+    # By a two-pin part's letters, whether its pin 1 is drawn "first" or "last".
+    pin_one_drawn: dict[str, str] = field(default_factory=dict)
     hidden_pin_one_at_bottom: bool = False
     pins_of_one_width: bool = False  # every pin on a page is drawn as thin as the others
     pins_at_body_edge: bool = False
@@ -174,6 +177,8 @@ def parse(name: str, data: dict) -> Profile:
         pin_min_length=pins["min_length"],
         pin_numbers_above=pins.get("numbers_above", False),
         pin_numbers_overhang=pins.get("numbers_overhang", False),
+        pins_in_order=pins.get("in_order", False),
+        pin_one_drawn=pins.get("one_drawn", {}),
         hidden_pin_one_at_bottom=pins.get("hidden_one_at_bottom", False),
         pins_of_one_width=pins.get("one_width", False),
         pins_at_body_edge=bool(pins.get("at_body_edge", False)),

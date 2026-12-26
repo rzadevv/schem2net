@@ -319,6 +319,21 @@ def _plus_of(symbol: Symbol, scene: Scene) -> Point | None:
     return pluses[0] if abs(a - b) >= PLUS_REACH else None
 
 
+def _numbered_as_text(symbol: Symbol) -> bool:
+    """Whether the numbers read on a symbol show its pins drawn in the order of text, 10
+    before 2, as older files have them."""
+    drawn = [p.number for p in sorted(symbol.pins, key=lambda p: p.shape)]
+    if not all(n and n.isdigit() for n in drawn):
+        return False
+    return drawn == sorted(drawn) != sorted(drawn, key=int)
+
+
+def _number_in_order(drawn: list[Pin], by_text: bool = False) -> None:
+    count = [str(k) for k in range(1, len(drawn) + 1)]
+    for number, pin in zip(sorted(count) if by_text else count, drawn, strict=True):
+        pin.number, pin.how = number, "position"
+
+
 def _in_turn(two: Pin, ends: list[Pin]) -> list[Pin]:
     """A jumper's pads 1 and 3, as they turn about its pad 2: with 2 to the right, 3 is
     above and 1 below."""
@@ -1542,7 +1557,13 @@ def _number_pins(symbols: list[Symbol], scene: Scene, profile: Profile, taken: s
             by_ref.setdefault(s.ref, []).append(s)
     for parts in by_ref.values():
         part_pins = [p for s in parts for p in s.pins]
-        if len(part_pins) > 2 or any(p.number for p in part_pins):
+        if any(p.number for p in part_pins):
+            continue
+        drawn = sorted(part_pins, key=lambda p: p.shape)
+        if profile.pins_in_order and len(parts) == 1 and len(drawn) == 2:
+            _number_in_order(drawn)
+            continue
+        if len(part_pins) > 2:
             continue
         plus = _by_plus(parts, pluses, symbols)
         if plus:  # pads named for the + drawn at one of them
@@ -1576,8 +1597,12 @@ def _number_pins(symbols: list[Symbol], scene: Scene, profile: Profile, taken: s
         else:
             down = -1 if profile.hidden_pin_one_at_bottom else 1
             order = sorted(part_pins, key=lambda p: (down * p.at[1], p.at[0]))
-            if len(parts) == 1 and len(order) == 2 and (at := _plus_of(parts[0], scene)):
-                order.sort(key=lambda p: geometry.distance(p.at, at))  # pin 1 is the positive
+            if len(parts) == 1 and len(order) == 2:
+                letters = re.match(r"[A-Z]*", parts[0].ref).group()
+                if at := _plus_of(parts[0], scene):  # pin 1 is the positive
+                    order.sort(key=lambda p: geometry.distance(p.at, at))
+                elif one := profile.pin_one_drawn.get(letters):
+                    order = drawn if one == "first" else drawn[::-1]
         for number, pin in enumerate(order, 1):
             pin.number = str(number)
             pin.how = "polarity" if is_diode else "position"
@@ -1594,10 +1619,14 @@ def _number_pins(symbols: list[Symbol], scene: Scene, profile: Profile, taken: s
     # Last, a transistor with neither numbers nor names shown: its pins by role. A
     # potentiometer or a three-way jumper has two ends facing apart and a wiper or
     # common pad square to them, which is pin 2; its ends count as two-pin parts do.
+    by_text = any(_numbered_as_text(s) for s in symbols)
     down = -1 if profile.hidden_pin_one_at_bottom else 1
     for parts in by_ref.values():
         part_pins = [p for s in parts for p in s.pins]
         if any(p.number for p in part_pins):
+            continue
+        if profile.pins_in_order and len(parts) == 1 and not any(p.name for p in part_pins):
+            _number_in_order(sorted(part_pins, key=lambda p: p.shape), by_text)
             continue
         roles = _transistor_roles(parts, scene)
         how = "role"
