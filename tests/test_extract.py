@@ -4464,3 +4464,37 @@ def test_a_stem_between_two_wires_joins_them_in_easyeda():
     assert pin in build_scene(page, easyeda).wires
     page.paths.pop()  # nothing at its other end: a pin
     assert pin not in build_scene(page, easyeda).wires
+
+
+def test_an_upright_supply_name_by_its_sign_is_no_label_of_the_wire_beside_it():
+    def labels(name, sign):
+        page = Page(1, 100.0, 80.0)
+        page.paths = [Path(0, [[(18.0, 5.0), (18.0, 40.0)]], 0.15, (0, 128, 0), None)]
+        if sign:
+            page.paths.append(
+                Path(1, [[(23.5, 12.0), (23.5, 18.0)]], 0.25, (128, 0, 0), None, seq=1)
+            )
+        page.texts = [Text(2, name, (19.0, 12.0, 22.0, 24.0), 3.0, 90.0, (80, 80, 80), seq=2)]
+        return [label.text for label in build_scene(page, profile.load("eagle")).labels]
+
+    assert labels("+3V3", sign=True) == []
+    assert labels("+3V3", sign=False) == ["+3V3"]
+    assert labels("SPI2_CLK", sign=True) == ["SPI2_CLK"]
+
+
+def test_the_pin_by_a_drawn_plus_is_pin_one():
+    def stroke(k, a, b):
+        return Shape(k, [a, b], 0.15, geometry.bbox_of([a, b]), k, (132, 0, 0))
+
+    leads = [((11.3, 9.0), (9.5, 9.0)), ((12.7, 9.0), (14.5, 9.0))]
+    plus = [((13.5, 7.5), (13.5, 8.0)), ((13.25, 7.75), (13.75, 7.75))]
+
+    def numbers(lines):
+        shapes = [stroke(k, *line) for k, line in enumerate(lines)]
+        pins = [symbols.Pin(k, leads[k]) for k in range(2)]
+        part = symbols.Symbol(list(range(len(lines))), (9.5, 7.5, 14.5, 10.5), pins, ref="C57")
+        fields._number_pins([part], Scene(page=1, shapes=shapes), KICAD, set())
+        return [pin.number for pin in pins]
+
+    assert numbers(leads + plus) == ["2", "1"]
+    assert numbers(leads + plus[:1]) == ["1", "2"]  # a lone stroke is no plus: from the left

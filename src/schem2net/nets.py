@@ -10,12 +10,11 @@ from typing import NamedTuple
 
 from schem2net import buses as busnames
 from schem2net import geometry
-from schem2net.fields import SUPPLY_LIKE
 from schem2net.geometry import GridIndex, Segment, UnionFind
 from schem2net.ir import UNNUMBERED, Component, Evidence, Issue, Net
 from schem2net.ir import Pin as PinOut
 from schem2net.primitives import Point
-from schem2net.refdes import REFDES, TWO_TERMINAL_PREFIXES, is_common_ref, split_ref
+from schem2net.refdes import REFDES, SUPPLY_LIKE, TWO_TERMINAL_PREFIXES, is_common_ref, split_ref
 from schem2net.scene import Label, Scene, name_key
 from schem2net.symbols import Pin, Symbol
 

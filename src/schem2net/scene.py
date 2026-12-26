@@ -16,12 +16,13 @@ from schem2net import fills, geometry, strokes
 from schem2net.geometry import GridIndex, Segment, UnionFind
 from schem2net.primitives import BBox, Color, Page, Path, Point, Text
 from schem2net.profile import Profile
-from schem2net.refdes import PART_VALUE, is_common_ref
+from schem2net.refdes import PART_VALUE, SUPPLY_LIKE, is_common_ref
 
 LABEL_OUTLINE_MAX_HEIGHT = 4.0  # mm, across the text direction
 LABEL_RISE = 0.6  # text heights between a label laid on a wire and the wire
 DESCENT = 0.32  # text heights a tail or an underscore reaches below the baseline
 LABEL_UNDER = 0.9  # share of the label's length the wire runs under
+SIGN_REACH = 1.5  # mm; an upright supply name this near a sign is the sign's
 STUB = 6.0  # mm; a longer line in a symbol's colour is no stub between two wires
 ANCHOR_REACH = 1.5  # mm between a label's anchor and its name, or its wire's end
 HAIRLINE = 0.1  # mm; wider than the "+" that marks an anchor, narrower than any part's line
@@ -403,7 +404,17 @@ def build(page: Page, profile: Profile) -> Scene:
                     # so it hangs from its wire by its letter tops: read it as stored.
                     # Not a level one: values of the parts below a rail hang under it too.
                     turned = (angle + 180) % 360
-                    if profile.labels_hang and round(angle) % 180 == 90:
+                    if (
+                        profile.labels_hang
+                        and round(angle) % 180 == 90
+                        and not (
+                            SUPPLY_LIKE.search(text.text)
+                            and any(
+                                geometry.bbox_gap(scene.shapes[k].bbox, text.bbox) <= SIGN_REACH
+                                for k in drawn.within(geometry.grown(text.bbox, SIGN_REACH))
+                            )
+                        )
+                    ):
                         hung = replace(text, angle=turned)
                         wire = _on_wire(hung, scene.wires, wire_index, meets)
                     if wire:

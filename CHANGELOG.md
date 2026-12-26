@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Number a polarised part whose pin numbers are hidden from the + drawn by its pin 1.
+- Leave an upright supply name to its sign where another net's wire runs beside it.
 - Attach a known net name that reaches past the end of its wire.
 - Join an EasyEDA ground sign whose stem is printed in the wires' colour.
 - Read #, $, @ and square brackets in Eagle's vector font.

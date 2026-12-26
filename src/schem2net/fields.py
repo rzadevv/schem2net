@@ -35,6 +35,7 @@ from schem2net.refdes import (
     PART_VALUE,
     PIN_NAME,
     REFDES,
+    SUPPLY_LIKE,
     TWO_TERMINAL_PREFIXES,
     is_common_ref,
     is_part_value,
@@ -47,6 +48,9 @@ if TYPE_CHECKING:
     from schem2net.symbols import Pin, Runs, Symbol
 
 REF_SEARCH = 10.0  # mm around a symbol body
+PLUS_SIZE = (0.3, 2.0)  # mm; the strokes of a + in a symbol
+PLUS_SLACK = 0.06  # mm between their middles
+PLUS_REACH = 0.6  # mm from a part to its +, which is nearer one pin by as much
 PLUS_GAP = 1.5  # mm between a polarised part and the + printed by its pin
 FAR_REF_SEARCH = 40.0  # mm, for a large part and a designator that are all that is left
 POWER_NAME_GAP = 2.5  # mm between a power symbol and its name
@@ -104,10 +108,6 @@ MEET = 0.15  # mm between lines that meet in a symbol's drawing
 # A tolerance, voltage, power or current rating; "1A" may name a pad, "1.5A" does not.
 RATING = re.compile(r"^\d+([./]\d+)?\s*(%|[mkuμµ]?[VW])$|^\d+[./]\d+\s*[muμµ]?A$")
 SUPPLY = re.compile(r"^[+-]\d+([.,]\d+)?V\d*$|^V(CC|DD|EE|SS)\w*$")  # a supply's usual names
-# Names only a supply has, however long: 3V3, AVDD, +BATT, VIN1. VD1 and VT1 are parts.
-SUPPLY_LIKE = re.compile(
-    r"^[+-]|[+-]$|^\d|GND|V(CC|DD|EE|SS|BAT|BUS|IN|OUT)|\dV\d*$|^V(?![A-Z]{1,2}\d+$)"
-)
 BARE_VOLTAGE = re.compile(r"^[+-]\d+([.,]\d+)?$")  # +5, -12
 BALL_NUMBER = re.compile(r"^[A-Z]{1,2}\d{1,2}$")  # of a pin in a grid array, as D2 or AB14
 PAD_COUNT = re.compile(r"\*\d+$")  # Eagle writes a pin on several pads as "A6*2"
@@ -273,6 +273,35 @@ def _by_plus(parts: list[Symbol], pluses: list[Text], symbols: list[Symbol]) -> 
     x0, y0, x1, y1 = signs.pop()
     centre = ((x0 + x1) / 2, (y0 + y1) / 2)
     return min(parts[0].pins, key=lambda p: geometry.distance(p.at, centre))
+
+
+def _drawn_pluses(scene: Scene) -> list[Point]:
+    """The middles of the + signs drawn as a level and an upright stroke alike."""
+    level, upright = [], {}
+    for shape in scene.shapes:
+        size = geometry.longest_side(shape.bbox)
+        if len(shape.points) == 2 and PLUS_SIZE[0] < size < PLUS_SIZE[1]:
+            (x, y), key = (at := geometry.center(shape.bbox)), round(size, 1)
+            if geometry.is_horizontal(shape.points):
+                level.append((at, key))
+            elif geometry.is_axis_aligned(shape.points):
+                upright.setdefault((round(x), round(y)), []).append((at, key))
+    return [
+        at
+        for at, key in level
+        for dx, dy in itertools.product((-1, 0, 1), repeat=2)
+        for other, size in upright.get((round(at[0]) + dx, round(at[1]) + dy), ())
+        if size == key and geometry.distance(at, other) < PLUS_SLACK
+    ]
+
+
+def _plus_of(symbol: Symbol, pluses: list[Point]) -> Point | None:
+    """Where the one + drawn at a two-pin part is, if clearly by one of its pins."""
+    near = [p for p in pluses if geometry.bbox_gap((*p, *p), symbol.bbox) <= PLUS_REACH]
+    if len(near) != 1:
+        return None
+    a, b = (geometry.distance(pin.at, near[0]) for pin in symbol.pins)
+    return near[0] if abs(a - b) >= PLUS_REACH else None
 
 
 def _in_turn(two: Pin, ends: list[Pin]) -> list[Pin]:
@@ -1492,6 +1521,7 @@ def _number_pins(symbols: list[Symbol], scene: Scene, profile: Profile, taken: s
     # the triangle, other parts from the top or bottom, then the left.
     signs = [*scene.fields, *numbers, *scene.pin_names] if profile.plus_pin_names else []
     pluses = [t for t in signs if t.text == "+"]
+    drawn_pluses = _drawn_pluses(scene)
     by_ref: dict[str, list[Symbol]] = {}
     for s in symbols:
         if s.ref:
@@ -1532,6 +1562,8 @@ def _number_pins(symbols: list[Symbol], scene: Scene, profile: Profile, taken: s
         else:
             down = -1 if profile.hidden_pin_one_at_bottom else 1
             order = sorted(part_pins, key=lambda p: (down * p.at[1], p.at[0]))
+            if len(parts) == 1 and len(order) == 2 and (at := _plus_of(parts[0], drawn_pluses)):
+                order.sort(key=lambda p: geometry.distance(p.at, at))  # pin 1 is the positive
         for number, pin in enumerate(order, 1):
             pin.number = str(number)
             pin.how = "polarity" if is_diode else "position"
