@@ -63,6 +63,7 @@ class Profile:
     pin_name_gap: float = 1.5  # mm between a pin's inner end and its name
     diode_pin_one_is_anode: bool = False
     diode_pin_names: tuple[str, ...] = ()  # cathode and anode pads, where named so
+    diode_ends_vary: bool = False  # libraries number a diode, an LED most of all, either way
     plus_pin_names: tuple[str, ...] = ()  # pads of a part with a + by one, where named so
     pads_turn_from_two: bool = False  # a three-pad jumper that shows its 2: 3 follows in turn
     pin_numbers_have_digits: bool = False  # a text with no digit by a pin is its name
@@ -182,6 +183,7 @@ def parse(name: str, data: dict) -> Profile:
         pin_name_gap=pins.get("name_gap", 1.5),
         diode_pin_one_is_anode=pins.get("diode_one_is_anode", False),
         diode_pin_names=tuple(pins.get("diode_names", ())),
+        diode_ends_vary=pins.get("diode_ends_vary", False),
         plus_pin_names=tuple(pins.get("plus_names", ())),
         pads_turn_from_two=pins.get("turn_from_two", False),
         pin_roles=pins.get("roles", {}),

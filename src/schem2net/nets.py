@@ -93,12 +93,14 @@ class Netlister:
         not_nets: frozenset = frozenset(),
         one_name: bool = False,
         ports_apart: bool = False,
+        diode_ends_vary: bool = False,
     ):
         # Net labels with one name are one net on every page, unless sheets are nested.
         self.labels_span_pages = labels_span_pages
         self.case_blind = case_blind
         self.one_name = one_name  # a net has one name in this tool's drawings
         self.ports_apart = ports_apart  # a port joins ports of its name, not labels or power
+        self.diode_ends_vary = diode_ends_vary  # its libraries call either end of a diode 1
         self.designators = designators  # the designators' own colours, where they have one
         # Names of symbols drawn like power symbols that join nothing by name, as PWR_FLAG:
         # a wire ending on one ends on something, but no net takes its name.
@@ -533,7 +535,7 @@ class Netlister:
         marks: Counter = Counter()  # pins kept unnumbered so far, by part
         for node, page, symbol, pin in self.pins:
             if _doubtful(pin, symbol):
-                guessed[symbol.ref, page].append((symbol, pin))
+                guessed[symbol.ref, page].append((symbol, pin, node))
             comp = components.setdefault(
                 symbol.ref,
                 Component(ref=symbol.ref, value=symbol.value, page=page, bbox=symbol.bbox),
@@ -570,13 +572,19 @@ class Netlister:
         # Numbers the drawing does not show, guessed where libraries disagree.
         for (ref, page), drawn in guessed.items():
             symbol = drawn[0][0]
+            pins = [(ref, pin.number) for _, pin, _ in drawn]
+            # What a diode's end alone connects to is as uncertain as which end it is.
+            for _, pin, node in drawn:
+                met = members[find(node)] - {(ref, pin.number)}
+                if self.diode_ends_vary and pin.how == "polarity" and len(met) == 1:
+                    pins += met
             issues.append(
                 Issue(
                     kind="pin_number_guessed",
                     page=page,
                     detail=ref,
                     at=geometry.center(symbol.bbox),
-                    pins=[(ref, pin.number) for _, pin in drawn],
+                    pins=list(dict.fromkeys(pins)),
                 )
             )
 

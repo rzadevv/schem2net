@@ -201,3 +201,25 @@ def test_a_label_on_a_tip_names_the_pins_stacked_there():
     apart = [(tip, "15"), (((18.0, 5.0), (18.0, 7.5)), "9")]
     args = (GridIndex(), apart, GridIndex(boxes=[bbox_of(s) for s, _ in apart]), ("w", 1))
     assert nets._under_label(label, [], *args) is None  # at either end: which, is unknown
+
+
+@pytest.mark.parametrize("vary", [True, False])
+def test_what_a_guessed_diode_end_alone_connects_to_is_doubted_with_it(vary):
+    from schem2net.nets import Netlister
+    from schem2net.scene import Scene
+    from schem2net.symbols import Pin, Symbol
+
+    def part(ref, x, how):
+        pins = [
+            Pin(0, ((x + 1, 0.0), (x, 0.0)), "1", how),
+            Pin(1, ((x + 4, 0.0), (x + 5, 0.0)), "2", how),
+        ]
+        return Symbol([], (x, -1, x + 5, 1), pins, ref=ref)
+
+    parts = [part("R1", 0.0, "read"), part("LED1", 10.0, "polarity")]
+    netlister = Netlister(diode_ends_vary=vary)
+    netlister.add_page(Scene(page=1, wires=[((5.0, 0.0), (10.0, 0.0))]), parts)
+
+    (issue,) = [i for i in netlister.result().issues if i.kind == "pin_number_guessed"]
+    pads = {("LED1", "1"), ("LED1", "2")}
+    assert {tuple(p) for p in issue.pins} == pads | ({("R1", "2")} if vary else set())

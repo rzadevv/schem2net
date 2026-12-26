@@ -413,6 +413,7 @@ def _extract(
         rules.not_power_nets,
         rules.one_name_per_net,
         rules.ports_apart,
+        rules.diode_ends_vary,
     )
     one = partial(
         _try_page, design.source.file, rules, printed, region, len(doc.pages), pdf_file, ocr

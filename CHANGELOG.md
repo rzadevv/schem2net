@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Name in the warning about a guessed EasyEDA diode end the pin that end alone connects to.
 - Keep the net label of a pin when a part library adds the hidden pins stacked under it.
   With libraries on, a label set straight on such a pin was left unattached.
 - Leave out Eagle's references to other sheets, as in 3V3/5.2B, from boxed net names too.
