@@ -1838,12 +1838,15 @@ class Runs:
             # A piece on a wire without real pins is a power port, never part of a symbol
             # with pins. Its stem may pass for a pin drawn in the body colour.
             ports = {id(p) for p in parts if not self._real_pins(p) and self._wired(p, wires)}
+            signs = {id(p) for p in parts if self._closed_sign(p, wires)}
             stems = {id(p): self._stem(p) for p in parts}
             for i, a in enumerate(parts):
                 for b in parts[i + 1 :]:
                     if (id(a) in ports and id(b) not in ports and b.pins) or (
                         id(b) in ports and id(a) not in ports and a.pins
                     ):
+                        continue
+                    if {id(a), id(b)} <= signs:
                         continue
                     if geometry.bbox_gap(a.bbox, b.bbox) <= PIECE_GAP and not self._beside(
                         a, stems[id(a)], b, stems[id(b)]
@@ -1914,6 +1917,21 @@ class Runs:
         (x, y), (u, v) = geometry.center(sign.bbox), geometry.center(bar.bbox)
         off = abs((u - x) * stem[1] - (v - y) * stem[0])
         return off > SAME_SIZE and abs(dot(stem, geometry.unit(*line))) < 0.01
+
+    def _closed_sign(self, symbol: Symbol, wires: GridIndex) -> bool:
+        """Whether a drawing with no pins is a whole sign, as a ground's triangle is: an
+        outline with a wire that ends on it."""
+        return not symbol.pins and any(
+            shape.closed
+            and longest_side(shape.bbox) < FLAG_SIZE
+            and any(
+                geometry.distance_to_segment(end, side) <= TOUCH
+                for k in wires.within(shape.bbox)
+                for end in self.scene.wires[k]
+                for side in geometry.segments(shape.points)
+            )
+            for shape in (self.scene.shapes[i] for i in symbol.shapes)
+        )
 
     def _stem(self, symbol: Symbol) -> Point | None:
         """Which way the stem of a power or ground sign points, if the drawing is a bar with

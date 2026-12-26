@@ -2533,6 +2533,50 @@ def test_a_resistor_not_fitted_between_a_wire_and_a_ground_sign():
         assert sorted(drawn) == [(10, 10), (10, 27.62)]
 
 
+def test_ground_signs_side_by_side_on_wires_and_pins():
+    """Two triangles a step apart are two signs, each on its own wire, and the net alias
+    under one is not its name. A rake of bars alone connects a pin that ends on its middle."""
+    orcad = profile.load("orcad")
+    blue, red, navy, maroon = (0, 0, 255), (255, 0, 0), (0, 0, 128), (128, 0, 64)
+    paths, texts = [], []
+
+    def line(colour, *points):
+        seq = len(paths) + len(texts)
+        paths.append(Path(len(paths), [list(points)], 0.25, colour, None, seq=seq))
+
+    def text(content, colour, x, y):
+        box = (x, y, x + 0.9 * len(content), y + 1.5)
+        texts.append(Text(len(texts), content, box, 1.5, 0.0, colour, len(paths) + len(texts)))
+
+    for x in (10, 17.62):
+        line(red, (x - 2.54, 30), (x + 2.54, 30), (x, 32.5), (x - 2.54, 30))
+    for k in range(4):
+        line(red, (27.5 + 0.7 * k, 27.62 + 0.76 * k), (32.5 - 0.7 * k, 27.62 + 0.76 * k))
+    text("USB_D", red, 7.8, 33)
+    line(maroon, (5, 35), (15, 35))
+    for k, x in enumerate((10, 17.62, 30)):
+        line(
+            blue,
+            (x - 0.8, 12.54),
+            (x + 0.8, 12.54),
+            (x + 0.8, 25.08),
+            (x - 0.8, 25.08),
+            (x - 0.8, 12.54),
+        )
+        text(f"R{k + 1}", navy, x + 1.2, 15)
+        text("10k", navy, x + 1.2, 18)
+        line(red, (x, 12.54), (x, 10))
+        line(red, (x, 25.08), (x, 27.62))
+        line(maroon, (x, 10), (x, 5 - k))
+        if x < 30:
+            line(maroon, (x, 27.62), (x, 30))
+    scene = build_scene(Page(1, 100, 100, paths=paths, texts=texts), orcad)
+
+    _, nets = netlist(scene, rules=orcad)
+    assert set(nets["GND_SIGNAL"].pins) == {("R1", "2"), ("R2", "2")}
+    assert set(nets["GND"].pins) == {("R3", "2")}
+
+
 def test_the_fill_under_a_no_connect_cross_is_not_drawn():
     """EasyEDA fills each cross, two lines of no area, under its strokes. One without strokes
     marks where a power name is, and stays."""

@@ -438,7 +438,7 @@ def _name_flags_by_labels_after(symbols: list[Symbol], scene: Scene, profile: Pr
     for symbol in filter(_could_be_power, symbols):
         k = bisect.bisect_right(seqs, max(scene.shapes[i].seq for i in symbol.shapes))
         label = after.get(seqs[k]) if k < len(seqs) else None
-        if label is None or id(label) in claimed:
+        if label is None or id(label) in claimed or _is_ground_triangle(symbol, scene, profile):
             continue
         text = Text(0, label.text, label.bbox, 0.0, label.angle, None)
         near = geometry.bbox_gap(symbol.bbox, label.bbox) <= REF_SEARCH
@@ -489,6 +489,8 @@ def _labels_in_line(
     ends = GridIndex(boxes=((*end, *end) for end in tips))
     found = []
     for symbol in filter(takes, symbols):
+        if _is_ground_triangle(symbol, scene, profile):
+            continue
         joined = None
         if not symbol.pins:
             box = grown(symbol.bbox, CORNER_GAP)
@@ -689,6 +691,12 @@ def _bare_triangle_base(symbol: Symbol, scene: Scene) -> Point | None:
     return None
 
 
+def _is_ground_triangle(symbol: Symbol, scene: Scene, profile: Profile) -> bool:
+    """Whether a net label cannot name the symbol: a ground sign, where the generator's
+    library names those itself, and not in the labels' colour."""
+    return "triangle" in profile.ground_signs and _bare_triangle_base(symbol, scene) is not None
+
+
 def _is_tee(symbol: Symbol, scene: Scene) -> bool:
     lines = [scene.shapes[i].points for i in symbol.shapes]
     if len(lines) != 2 or any(len(ln) != 2 for ln in lines):
@@ -865,7 +873,7 @@ def _anchors(
         ):
             top = max(segs, key=lambda ln: geometry.distance(*ln))
             mid = ((top[0][0] + top[1][0]) / 2, (top[0][1] + top[1][1]) / 2)
-            on_mid = [end for end in landed if geometry.distance(end, mid) <= 0.4]
+            on_mid = [ends[k] for k in index.within(box) if geometry.distance(ends[k], mid) <= 0.4]
             return on_mid[:1]
     loose = [p for shape in shapes if not shape.closed for p in (shape.points[0], shape.points[-1])]
     segs = [seg for shape in shapes for seg in geometry.segments(shape.points)]
