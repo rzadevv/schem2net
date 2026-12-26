@@ -218,6 +218,10 @@ def run(
         if not guessed:
             guessed = ingest.unshifted(doc, profiles)
             unsure = guessed is not None
+        if not guessed and ingest.has_sheet_line(doc):  # in black, or colours of its own
+            guessed = "eagle"
+        if not guessed:
+            guessed = ingest.guess_by_colour(doc, profiles, converted=True)
         if guessed:
             generator, printed = guessed, True
     design = Design(

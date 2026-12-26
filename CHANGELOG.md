@@ -9,6 +9,14 @@
 - Number Eagle transistors that show no pad numbers by their usual pads, base or gate 1,
   emitter or source 2, collector or drain 3, and report them as guessed. They were read as
   potentiometers, all three pads wrong.
+- Read EasyEDA parts converted from KiCad and Eagle libraries, whose pin numbers, lines and
+  designators keep colours of their own. Their pins were left without numbers.
+- Take the halves of a capacitor plate drawn as two lines for no pins.
+- Read an Eagle supply arrow set straight on a pin. The pin was lost, with those beside it.
+- Know more Eagle sheets printed on macOS or in black, by their grey names or the line
+  Eagle prints below a sheet.
+- Read black sheets with much joined line work in seconds rather than minutes.
+- Score `net_precision` and `net_jaccard` in the bench, as published systems do.
 - Read long pad numbers over short pins, such as Eagle's P$AD22 and EasyEDA's J2-10, and
   the numbers of parts with a mark drawn on an open pin.
 - Name no chip in a grid array after one of its ball numbers, such as D2.

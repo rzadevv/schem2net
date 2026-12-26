@@ -49,6 +49,8 @@ class Profile:
     colors: dict[str, frozenset[Color]]
     pin_max_width: float
     pin_min_length: float
+    # Of its colours, those of parts converted from other tools: no sign of this one.
+    converted: frozenset[Color] = frozenset()
     pin_numbers_above: bool = False
     pin_numbers_overhang: bool = False  # a number may overhang the tip of a short pin
     hidden_pin_one_at_bottom: bool = False
@@ -119,6 +121,7 @@ COLOUR_ROLES = frozenset(
     {"wire", "bus", "pin", "symbol", "hier_label", "sheet_pin", "note", "local_label"}
     | {"global_label", "pin_number", "field", "designator", "label_anchor"}
 )
+COLOUR_TABLES = ("colors", "converted")
 SECTIONS = ("pins", "order", "power", "sheets", "wires", "labels", "text", "page", "parts")
 
 
@@ -150,15 +153,19 @@ def load(name: str) -> Profile:
 def parse(name: str, data: dict) -> Profile:
     """A profile from its TOML tables. A section, key or colour role it does not know is
     an error rather than a default quietly taken."""
-    unknown = [f"[{k}]" for k in data.keys() - {"colors", *SECTIONS}]
-    unknown += [f"colors.{role}" for role in data.get("colors", {}).keys() - COLOUR_ROLES]
+    unknown = [f"[{k}]" for k in data.keys() - {*COLOUR_TABLES, *SECTIONS}]
+    unknown += [f"colors.{role}" for role in data["colors"].keys() - COLOUR_ROLES]
+    unknown += [f"converted.{r}" for r in data.get("converted", {}).keys() - data["colors"].keys()]
+    own, converted = (
+        {role: frozenset(map(tuple, values)) for role, values in data.get(k, {}).items()}
+        for k in COLOUR_TABLES
+    )
     tables = {k: _Table(data.get(k, {})) for k in SECTIONS}
     pins, order, power, sheets, wires, labels, text, page, parts = tables.values()
     profile = Profile(
         name=name,
-        colors={
-            role: frozenset(tuple(c) for c in values) for role, values in data["colors"].items()
-        },
+        colors={role: own[role] | converted.get(role, frozenset()) for role in own},
+        converted=frozenset().union(*converted.values()) - frozenset().union(*own.values()),
         pin_max_width=pins["max_width"],
         pin_min_length=pins["min_length"],
         pin_numbers_above=pins.get("numbers_above", False),

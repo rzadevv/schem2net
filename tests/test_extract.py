@@ -4163,6 +4163,86 @@ def test_split_cathode_bar_tbar_pins_are_dropped():
     assert sym.pins == [anode, cathode]
 
 
+def test_halves_of_a_plate_on_a_plain_stem_are_no_pins():
+    """A capacitor from KiCad's libraries in EasyEDA: each plate two lines, the lead another."""
+    b = SceneBuilder()
+    for y, stem, tip in ((4.0, 3.2, 0.7), (5.0, 5.8, 8.3)):
+        b.shape((9.0, y), (10.0, y))
+        b.shape((10.0, y), (11.0, y))
+        b.shape((10.0, y), (10.0, stem))
+        b.shape((10.0, stem), (10.0, tip))
+        b.scene.wires.append(((10.0, tip), (10.0, tip - 5 if tip < 4 else tip + 5)))
+    pins = [
+        symbols.Pin(k, ((10, y), (x, y)))
+        for k, (x, y) in enumerate([(9, 4), (11, 4), (9, 5), (11, 5)])
+    ]
+    leads = [symbols.Pin(4, ((10, 3.2), (10, 0.7))), symbols.Pin(5, ((10, 5.8), (10, 8.3)))]
+    sym = symbols.Symbol(list(range(8)), (9, 0.7, 11, 8.3), pins + leads, ref="C1")
+    symbols._drop_tbar_pins([sym], b.scene)
+    assert sym.pins == leads
+
+
+@pytest.mark.parametrize("frame", [False, True])
+def test_a_supply_arrow_straight_on_a_pin_leaves_the_row_whole(frame):
+    """Its base looks like the body the pin starts from, so the pin counts as part of the
+    body, which then reaches past the pins beside it."""
+    b = SceneBuilder()
+    red = (128, 0, 0)
+    for y in (22.0, 27.0, 32.0):
+        b.shape((10, y), (5, y), color=red)
+        b.shape((30, y), (25, y), color=red)
+        b.scene.wires.append(((5, y), (0, y)))
+    for side in (
+        ((10, 20), (10, 35)),
+        ((10, 35), (25, 35)),
+        ((25, 35), (25, 20)),
+        ((25, 20), (10, 20)),
+    ):
+        b.shape(*side, color=red)
+    b.field("IC1", 15, 16)
+    b.field("APA102", 15, 18)
+    b.scene.wires += [((30, 22), (40, 22)), ((30, 27), (40, 27))]
+    b.seq += 60  # the sheet's other parts are drawn between them
+    if frame:  # around the page: near everything by its box, and touching none
+        b.shape((0, -90), (280, -90), (280, 110), (0, 110), (0, -90), color=red)
+        b.seq += 60
+    for line in (((32, 32), (30, 31.2)), ((30, 31.2), (30, 32.8)), ((30, 32.8), (32, 32))):
+        b.shape(*line, color=red)
+    b.field("+5V", 33, 31.5)
+    found = symbols.find(b.scene, profile.load("eagle"))
+    chip = next(s for s in found if s.ref == "IC1")
+    assert sorted(p.at for p in chip.pins) == [(x, y) for x in (5, 30) for y in (22.0, 27.0, 32.0)]
+    supply = next(s for s in found if s.power == "+5V")
+    assert supply.anchors == [(30, 32.0)]
+
+
+def test_a_supply_arrow_across_several_pins_is_on_the_middle_one():
+    b = SceneBuilder()
+    for line in (((32, 24.54), (30, 21)), ((30, 21), (30, 28.08)), ((30, 28.08), (32, 24.54))):
+        b.shape(*line)
+    arrow = symbols.Symbol([0, 1, 2], (30, 21, 32, 28.08), [], power="+5V")
+    for order in ((22, 24.54, 27.08), (27.08, 24.54, 22)):
+        ends = [(30, y) for y in order]
+        index = geometry.GridIndex(boxes=((*end, *end) for end in ends))
+        assert fields._anchors(arrow, b.scene, ends, 0, index) == [(30, 24.54)]
+
+
+def test_the_rules_of_a_title_block_are_no_pins():
+    """One line of the block ends short of the page's frame, as a pin does; others reach it."""
+    lines = [((100, 100), (100, 120)), ((100, 105), (190, 105)), ((100, 110), (190, 110))]
+    frame = [(5, 5), (190, 5), (190, 130), (5, 130), (5, 5)]
+    b = SceneBuilder()
+    for line in (*lines, frame):
+        b.shape(*line)
+    pins = {9: symbols.Pin(9, ((100, 115), (190, 115)))}
+    index = geometry.GridIndex(boxes=(s.bbox for s in b.scene.shapes))
+    assert symbols._beside_pins(b.scene.shapes[1:3], pins, b.scene, index) == {}
+    b.scene.shapes.pop()  # with a sign at their ends, in place of the frame, they would be
+    b.shape((190, 104), (190, 111))
+    index = geometry.GridIndex(boxes=(s.bbox for s in b.scene.shapes))
+    assert len(symbols._beside_pins(b.scene.shapes[1:3], pins, b.scene, index)) == 2
+
+
 def test_lone_single_letter_on_3pin_part_is_cleared():
     b = SceneBuilder()
     p1 = symbols.Pin(0, ((10, 2), (10, 0)))

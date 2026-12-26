@@ -7,10 +7,12 @@ on a resistor pin stays a separate symbol.
 """
 
 import bisect
+import math
 import re
 from collections import Counter
 from collections.abc import Callable, Collection, Iterator
 from dataclasses import dataclass, field, replace
+from functools import cache
 from itertools import pairwise
 
 import numpy as np
@@ -195,13 +197,16 @@ def _drop_inner_pins(symbols: list[Symbol], scene: Scene) -> None:
 
 
 def _drop_tbar_pins(symbols: list[Symbol], scene: Scene) -> None:
-    """Drop unwired opposing collinear pin pairs meeting a perpendicular pin (split T-bars)."""
+    """Drop unwired opposing collinear pin pairs meeting a perpendicular line, a pin or the
+    stem one goes on from: split T-bars, as a capacitor's plate drawn in two halves."""
     wires = GridIndex(boxes=(geometry.bbox_of(seg) for seg in scene.wires))
     for symbol in symbols:
         pins = symbol.pins
         if len(pins) < 3:
             continue
         unwired = {id(p) for p in pins if not _on_wire(p.at, scene.wires, wires)}
+        lines = [scene.shapes[i].points for i in symbol.shapes]
+        stems = [(a, b) for ends in lines if len(ends) == 2 for a, b in (ends, ends[::-1])]
         drop: set[int] = set()
         for i, a in enumerate(pins):
             if id(a) not in unwired:
@@ -216,11 +221,9 @@ def _drop_tbar_pins(symbols: list[Symbol], scene: Scene) -> None:
                 if geometry.dot(ua, ub) >= -0.99:
                     continue
                 if any(
-                    c is not a
-                    and c is not b
-                    and geometry.distance(a.line[0], c.line[0]) <= 0.15
-                    and abs(geometry.dot(ua, geometry.unit(*c.line))) < 0.05
-                    for c in pins
+                    geometry.distance(a.line[0], stem[0]) <= 0.15
+                    and abs(geometry.dot(ua, geometry.unit(*stem))) < 0.05
+                    for stem in stems + [c.line for c in pins]
                 ):
                     drop.add(id(a))
                     drop.add(id(b))
@@ -721,6 +724,7 @@ def _find_pins(
         chains = [[line] for line in lines]
 
     pins = dict(stems or {})
+    unsure = []
     for chain in chains:
         a, b = _chain_ends(chain)
         a_inner = _inner_end(
@@ -772,10 +776,13 @@ def _find_pins(
                 if at_a != at_b and _contacts(a if at_b else b, {chain[0].id}, scene, index)[1]:
                     a_inner = at_b
             if a_inner is None:
+                unsure += chain if len(chain) == 1 else []
                 continue
         pin = Pin(chain[0].id, (a, b) if a_inner else (b, a))
         for shape in chain:
             pins[shape.id] = pin
+    if not profile.flags_on_pins:  # there `_flag_on_tip` has judged them
+        pins |= _beside_pins(unsure, pins, scene, index)
     pins |= _tip_to_tip(pins, scene, index, profile)
     pins |= _set_on_tips(pins, scene, index, profile)
     # Only where drawing order keeps neighbouring symbols apart, so the lines made
@@ -865,6 +872,55 @@ def _may_be_lead(shape: Shape, profile: Profile) -> bool:
         and geometry.distance(*shape.points) >= profile.pin_min_length
         and (not profile.colors.get("pin") or profile.is_("pin", shape.color))
     )
+
+
+def _beside_pins(
+    lines: list[Shape], pins: dict[int, Pin], scene: Scene, index: GridIndex
+) -> dict[int, Pin]:
+    """Those of the lines, with a drawing at both ends, that are pins as their neighbours
+    are: as long, the same way, from the same side of a body. A supply arrow set straight
+    on a pin's tip looks like a body too."""
+    pins_once = list({id(p): p for p in pins.values()}.values())
+    starts = GridIndex(boxes=((*p.line[0], *p.line[0]) for p in pins_once))
+
+    def touched(p: Point, line: Shape, across: Point | None = None) -> list[Shape]:
+        """The shapes a line's end lies on; given its way, only on sides square to it."""
+        return [
+            scene.shapes[j]
+            for j in index.near(p, TOUCH)
+            if j != line.id
+            and any(
+                geometry.distance_to_segment(p, seg) <= TOUCH
+                for seg in geometry.segments(scene.shapes[j].points)
+                if across is None or abs(dot(across, geometry.unit(*seg))) <= TOUCH
+            )
+        ]
+
+    @cache
+    def ways(side: int) -> set[Point]:
+        """How far along and up the known pins go from this side, each way once."""
+        shape = scene.shapes[side]
+        return {
+            (round(p.at[0] - p.line[0][0], 3), round(p.at[1] - p.line[0][1], 3))
+            for p in (pins_once[k] for k in starts.within(grown(shape.bbox, TOUCH)))
+            if any(
+                geometry.distance_to_segment(p.line[0], seg) <= TOUCH
+                for seg in geometry.segments(shape.points)
+            )
+        }
+
+    found = {}
+    for line in lines:
+        for inner, outer in (line.points, line.points[::-1]):
+            signs = touched(outer, line)
+            # A title block's rule ends on the frame: no sign is so large.
+            if not signs or any(longest_side(s.bbox) >= FLAG_SIZE for s in signs):
+                continue
+            way = (outer[0] - inner[0], outer[1] - inner[1])
+            sides = touched(inner, line, way)
+            if any(math.dist(way, known) <= TOUCH for s in sides for known in ways(s.id)):
+                found[line.id] = Pin(line.id, (inner, outer))
+    return found
 
 
 def _set_on_tips(
@@ -1592,12 +1648,17 @@ def _add_edge_pins(symbols: list[Symbol], scene: Scene, pinless: Profile | None 
                     for p in pin.line
                 ):
                     continue
+                if _inside(other, symbol.body):
+                    continue
                 on_outline = any(
-                    geometry.distance_to_segment(end, seg) <= TOUCH + scene.shapes[i].width
-                    for i in symbol.shapes
-                    for seg in geometry.segments(scene.shapes[i].points)
+                    geometry.distance_to_segment(end, seg) <= TOUCH + shape.width
+                    for shape in (scene.shapes[i] for i in symbol.shapes)
+                    if geometry.contains(
+                        geometry.grown(shape.bbox, TOUCH + shape.width), (*end, *end)
+                    )
+                    for seg in geometry.segments(shape.points)
                 )
-                if not on_outline or _inside(other, symbol.body):
+                if not on_outline:
                     continue
                 out = geometry.unit(end, other)
                 length = min(EDGE_PIN_LENGTH, geometry.distance(end, other))

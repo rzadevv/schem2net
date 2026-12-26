@@ -86,7 +86,9 @@ designator likelihoods, then numbers terminals from nearby text, repeated rows
 (including BGA/alphanumeric progressions such as `A1, A2, ..., An`) or limited
 shape/position rules. Standard JEDEC SOT-23 transistor pinouts map role-labelled
 pins (`G`/`S`/`D`, `B`/`E`/`C`) to pad numbers once component values are assigned
-(excluding Altium, which frequently names SOT-23 pads directly by role). Printed numbers take precedence over inferred
+(excluding Altium, which frequently names SOT-23 pads directly by role). In Eagle, any
+other three-pin transistor that shows no numbers gets the usual pads for its roles,
+reported as guessed. Printed numbers take precedence over inferred
 names. Complete `1..N` labels inside connector outlines are read when each aligns
 with a unique pin; existing external pad numbers retain priority.
 Where a generator draws layer by layer, as Eagle does, the layer a text is drawn in tells

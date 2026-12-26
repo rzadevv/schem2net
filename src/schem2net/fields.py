@@ -704,8 +704,9 @@ def _anchors(
 ) -> list[Point]:
     """A power symbol connects at its pin, or else at a loose end of its drawing, or
     at the middle of its base when it is a lone triangle; a port flag, a closed outline,
-    at the corner its wire ends on, or the corner set on a pin's tip. `ends` are the wire
-    ends, the first `wired`, then the pin tips, in `index`."""
+    at the corner its wire ends on, or the corner set on a pin's tip. An arrow of lines may
+    be set on one by the middle of its base. `ends` are the wire ends, the first `wired`,
+    then the pin tips, in `index`."""
     if symbol.pins:
         return [p.at for p in symbol.pins]
     shapes = [scene.shapes[i] for i in symbol.shapes]
@@ -730,6 +731,12 @@ def _anchors(
             on_mid = [end for end in landed if geometry.distance(end, mid) <= 0.4]
             return on_mid[:1]
     loose = [p for shape in shapes if not shape.closed for p in (shape.points[0], shape.points[-1])]
+    segs = [seg for shape in shapes for seg in geometry.segments(shape.points)]
+    tips = [ends[k] for k in index.within(box) if k >= wired]
+    tips = [t for t in tips if any(geometry.distance_to_segment(t, s) <= CORNER_GAP for s in segs)]
+    if tips and all(geometry.distance(t, p) > CORNER_GAP for t in tips for p in loose):
+        middle = geometry.center(symbol.bbox)  # of several, the one it is centred on
+        return [min(tips, key=lambda t: (round(geometry.distance(t, middle), 3), t))]
     base = _bare_triangle_base(symbol, scene)
     if loose or base:
         return loose or [base]

@@ -14,18 +14,28 @@ def test_every_profile_loads(name):
     assert profile.load(name).name == name
 
 
+def test_a_converted_colour_needs_its_role():
+    colors = {"wire": [[0, 135, 0]]}
+    pins = {"max_width": 1.0, "min_length": 0.5}
+    with pytest.raises(ValueError, match="converted.symbol"):
+        profile.parse("x", {"colors": colors, "converted": {"symbol": [[1, 2, 3]]}, "pins": pins})
+    with pytest.raises(KeyError):
+        profile.parse("x", {"pins": pins})
+
+
 @pytest.mark.parametrize(
     ("section", "key", "named"),
     [
         ("pins", "max_widht", "pins.max_widht"),
         ("colors", "wires", "colors.wires"),
+        ("converted", "wires", "converted.wires"),
         ("pinz", "x", "[pinz]"),
     ],
 )
 def test_a_misspelt_key_is_an_error(section, key, named):
     text = resources.files("schem2net").joinpath("profiles", "kicad.toml").read_text()
     data = tomllib.loads(text)
-    data.setdefault(section, {})[key] = [[0, 0, 0]] if section == "colors" else 1.0
+    data.setdefault(section, {})[key] = [[0, 0, 0]] if section in ("colors", "converted") else 1.0
     with pytest.raises(ValueError, match=re.escape(named)):
         profile.parse("kicad", data)
 
