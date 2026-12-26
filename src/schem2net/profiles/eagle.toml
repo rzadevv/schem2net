@@ -47,6 +47,15 @@ diode_names = ["C", "A"]  # diode packages name their pads for the cathode and a
 [parts]
 grouping = "learned"  # groups split where the learned model links none of their shapes
 
+[pins.role_pads]
+# Of the transistors in the development sources, three in four number their pads so.
+B = "1"
+E = "2"
+C = "3"
+G = "1"
+S = "2"
+D = "3"
+
 [pins.roles]
 # Standard JEDEC SOT-23 pinouts for transistors whose numbers are hidden.
 BSS138 = { G = "1", S = "2", D = "3" }

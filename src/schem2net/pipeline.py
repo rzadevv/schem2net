@@ -392,7 +392,8 @@ def _extract(
                 for result in read:
                     by_name = rules.pin_library in library.BY_NAME
                     library.resolve(result.symbols, parts, by_name, result.scene.fields)
-            fields.names_apart([symbol for result in read for symbol in result.symbols])
+            every = [symbol for symbols in drawn for symbol in symbols]
+            fields.names_apart(every, rules.role_pads)
             for result in read:
                 try:
                     netlister.add_page(result.scene, result.symbols)

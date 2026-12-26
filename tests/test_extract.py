@@ -1948,6 +1948,74 @@ def test_easyeda_mosfet_drawn_in_pieces_is_one_part_with_named_pins():
     }
 
 
+def test_eagle_transistor_with_a_filled_base_and_an_arrow_of_lines():
+    """Drawn with no numbers, its base a thin filled rectangle: no potentiometer. Its pads
+    are the usual ones for its roles, a guess."""
+    b = SceneBuilder()
+    b.shape((29.7, 34.5), (27.1, 34.5))
+    b.shape((32.2, 31.9), (32.2, 29.4))
+    b.shape((32.2, 37.0), (32.2, 39.6))
+    bar = [(29.4, 31.9), (30.2, 31.9), (30.2, 37.0), (29.4, 37.0), (29.4, 31.9)]
+    b.shape(*bar)
+    b.scene.shapes[-1].filled = True
+    b.shape((30.2, 32.9), (32.2, 31.9))
+    b.shape((30.0, 35.9), (31.2, 36.5))
+    for line in (((31.44, 36), (32.2, 37)), ((30.94, 37), (32.2, 37)), ((30.94, 37), (31.44, 36))):
+        b.shape(*line)
+    b.field("Q1", 33, 32)
+    b.field("600mA/40V", 33, 36)
+    b.scene.wires += [((27.1, 34.5), (10, 34.5)), ((32.2, 29.4), (32.2, 10))]
+    b.scene.wires.append(((32.2, 39.6), (32.2, 60)))
+    rules = profile.load("eagle")
+    found = symbols.find(b.scene, rules)
+    fields.names_apart(found, rules.role_pads)
+    pins = [p for s in found for p in s.pins]
+    assert sorted((p.number, p.name, p.at) for p in pins) == [
+        ("1", "B", (27.1, 34.5)),
+        ("2", "E", (32.2, 39.6)),
+        ("3", "C", (32.2, 29.4)),
+    ]
+    assert {p.how for p in pins} == {"position"}  # reported as guessed
+
+
+def test_a_potentiometer_with_an_arrow_of_lines_is_no_transistor():
+    b = SceneBuilder()
+    b.shape((29.7, 34.5), (24, 34.5))
+    b.shape((32.2, 31.9), (32.2, 29.4))
+    b.shape((32.2, 37.0), (32.2, 39.6))
+    b.shape((31.2, 31.9), (33.2, 31.9), (33.2, 37.0), (31.2, 37.0), (31.2, 31.9))
+    for line in (((31.2, 34.5), (29.7, 33.9)), ((29.7, 33.9), (29.7, 35.1))):
+        b.shape(*line)
+    b.shape((29.7, 35.1), (31.2, 34.5))
+    b.field("R1", 34, 32)
+    b.scene.wires += [((24, 34.5), (10, 34.5)), ((32.2, 29.4), (32.2, 10))]
+    b.scene.wires.append(((32.2, 39.6), (32.2, 60)))
+    rules = profile.load("eagle")
+    found = symbols.find(b.scene, rules)
+    assert not any(p.how == "role" for s in found for p in s.pins)
+
+
+def test_a_leaded_transistor_gets_no_guessed_pads():
+    """2N7000, in TO-92, has its pads in another order than the usual SOT-23."""
+    pins = [symbols.Pin(k, ((0, 0), (0, 1)), role, "role") for k, role in enumerate("GSD")]
+    part = symbols.Symbol([], (0, 0, 1, 1), pins, ref="Q1", value="2N7000")
+    fields.names_apart([part], profile.load("eagle").role_pads)
+    assert [(p.number, p.name) for p in pins] == [(None, "G"), (None, "S"), (None, "D")]
+
+
+def test_units_of_one_transistor_pair_share_no_guessed_pads():
+    """Each has pads of its own, which the drawing does not show: alike, they would join."""
+    rules = profile.load("eagle")
+    units = [
+        symbols.Symbol(
+            [], (0, 0, 1, 1), [symbols.Pin(k, ((0, 0), (0, 1)), r, "role") for k, r in roles], "Q1"
+        )
+        for roles in (enumerate("GSD"), enumerate("BEC"))
+    ]
+    fields.names_apart(units, rules.role_pads)
+    assert {p.number for s in units for p in s.pins} == {None}
+
+
 def test_pnp_transistor_with_its_arrow_over_the_emitter_slant():
     """The emitter's slant ends under the arrowhead at the bar, not on its outline."""
     red, navy = (135, 0, 0), (0, 0, 128)

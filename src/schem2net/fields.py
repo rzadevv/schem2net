@@ -82,6 +82,10 @@ ROW_FIT = 0.8
 ROW_STEPS = (1, -1, 2, -2)
 ARROW_SIZE = 4.0  # mm; a transistor's arrowhead is smaller than this
 BAR_REACH = 3.0  # mm from a transistor's base or gate pin to its bar
+MAX_HEADS = 8  # triangles of lines in one part; more are hatching, not an arrowhead
+TRANSISTOR = re.compile(r"^(Q|T|TR|VT)\d")  # a transistor's designator
+LEADED = re.compile(r"^2N\d", re.I)  # 2N3904, in TO-92; those in SOT-23 are named otherwise
+BAR_THIN = 4  # a filled rectangle this many times as long as it is wide is a bar
 MEET = 0.15  # mm between lines that meet in a symbol's drawing
 
 # A tolerance, voltage, power or current rating; "1A" may name a pad, "1.5A" does not.
@@ -1375,21 +1379,28 @@ def _apply_pin_roles(symbols: list[Symbol], packages: dict[str, dict[str, str]])
                     pin.number, pin.how = package[pin.number], "package"
 
 
-def names_apart(symbols: list[Symbol]) -> None:
+def names_apart(symbols: list[Symbol], role_pads: dict[str, str] | None = None) -> None:
     """A pin known by the name drawn beside it, or by a transistor's role, shows no pad
     number: the name is kept as its name and its number left unknown, for a netlist
-    that a board is read with must not give it a pad that may not exist. Names that count
+    that a board is read with must not give it a pad that may not exist. A transistor's
+    roles take their usual pads where the generator has some, and are flagged; not where the
+    part has other units, whose pads they would be taken for, or is a leaded transistor by
+    its value, whose order differs. Names that count
     a part's pins from 1, as on a header, are taken for its numbers, and flagged; not
     where the part has other units, whose numbers they may repeat. Takes every page's
     symbols at once."""
     drawn = Counter(symbol.ref for symbol in symbols)
+    pins_of = Counter(symbol.ref for symbol in symbols for _ in symbol.pins)
     for symbol in symbols:
+        usual = pins_of[symbol.ref] == 3 and not LEADED.match(symbol.value or "")
         named = [pin.number for pin in symbol.pins if pin.how == "name"]
         count = [str(k) for k in range(1, len(symbol.pins) + 1)]
         counted = drawn[symbol.ref] == 1 and len(named) > 1 and sorted(named) == sorted(count)
         for pin in symbol.pins:
             if counted:
                 pin.name = pin.number
+            elif pin.how == "role" and role_pads and usual:
+                pin.name, pin.number, pin.how = pin.number, role_pads[pin.number], "position"
             elif pin.how in NAMED:
                 pin.name, pin.number, pin.how = pin.number, None, None
 
@@ -1412,7 +1423,9 @@ def _transistor_roles(parts: list[Symbol], scene: Scene) -> list[tuple[Pin, str]
     """Names for the pins of a transistor drawn without numbers. The base or gate is
     the pin square to the other two, leading to a bar; the emitter or
     source is the one nearer the arrowhead along the drawing, and a body diode, which
-    joins both, is not taken for it. A bipolar transistor leaves its bar on slants."""
+    joins both, is not taken for it. A bipolar transistor leaves its bar on slants. In a part
+    named as a transistor the bar may be a filled rectangle and the arrowhead three lines,
+    as Eagle draws them; elsewhere those are a potentiometer's, a jumper's or a diode's."""
     pins = [p for s in parts for p in s.pins]
     if len(pins) != 3:
         return []
@@ -1420,12 +1433,16 @@ def _transistor_roles(parts: list[Symbol], scene: Scene) -> list[tuple[Pin, str]
     body = [scene.shapes[i] for s in parts for i in s.shapes if i not in own]
     lines = [s for s in body if len(s.points) == 2 and not s.closed]
     pads = [s for s in body if s.filled and s.closed]
+    named = any(TRANSISTOR.match(s.ref or "") for s in parts)
+    heads = _line_triangles(lines) if named else []
+    if len(heads) <= MAX_HEADS:
+        body += heads
     for k, control in enumerate(pins):
         a, b = (p for j, p in enumerate(pins) if j != k)
         u, v, w = (geometry.unit(*p.line) for p in (control, a, b))
         if abs(dot(v, w)) < 0.99 or abs(dot(u, v)) > 0.1:
             continue
-        bars = _bars_ahead(control, lines, pads)
+        bars = _bars_ahead(control, lines, pads, filled=named)
         if not bars:
             continue
         arrows = [s for s in body if s.closed and len(_corners(s)) in (3, 4)]
@@ -1433,7 +1450,7 @@ def _transistor_roles(parts: list[Symbol], scene: Scene) -> list[tuple[Pin, str]
         best = None
         for arrow in arrows:
             da, db = _path_lengths(body, arrow, (a.line[0], b.line[0]))
-            if da != db and (best is None or abs(da - db) > best[0]):
+            if abs(da - db) > MEET and (best is None or abs(da - db) > best[0]):
                 best = (abs(da - db), a if da < db else b)
         if best is None:
             return []
@@ -1451,9 +1468,11 @@ def _transistor_roles(parts: list[Symbol], scene: Scene) -> list[tuple[Pin, str]
     return []
 
 
-def _bars_ahead(pin: Pin, lines: list[Shape], pads: list[Shape]) -> list[tuple[Point, ...]]:
+def _bars_ahead(
+    pin: Pin, lines: list[Shape], pads: list[Shape], filled: bool = False
+) -> list[tuple[Point, ...]]:
     """Bars the pin meets when carried inwards, square to its lead, at their middle
-    or end, as a transistor's base or gate does."""
+    or end, as a transistor's base or gate does; with `filled`, thin rectangles too."""
     (x, y), (dx, dy) = pin.line[0], geometry.unit(pin.line[1], pin.line[0])
     ahead = [(x + dx * t / 10, y + dy * t / 10) for t in range(int(BAR_REACH * 10) + 1)]
     bars = [
@@ -1466,7 +1485,39 @@ def _bars_ahead(pin: Pin, lines: list[Shape], pads: list[Shape]) -> list[tuple[P
     bars = [b for b in bars if not all(_on_any(p, edges) for p in b)]
     # Nor is the bridge of a solder jumper, which runs from one pad into another.
     bars = [b for b in bars if not _bridges(b, pads)]
+    if filled:
+        bars += [edge for s in pads for edge in _bar_edges(s, geometry.unit(*pin.line))]
     return [bar for bar in bars if any(geometry.distance_to_segment(q, bar) <= 0.1 for q in ahead)]
+
+
+def _bar_edges(pad: Shape, lead: Point) -> list[Segment]:
+    """The long edges of a filled rectangle thin along a lead and long across it, as Eagle
+    draws a transistor's base."""
+    x0, y0, x1, y1 = pad.bbox
+    if len(_corners(pad)) != 4 or longest_side(pad.bbox) < BAR_THIN * min(x1 - x0, y1 - y0):
+        return []
+    if y1 - y0 > x1 - x0:
+        edges = [((x0, y0), (x0, y1)), ((x1, y0), (x1, y1))]
+    else:
+        edges = [((x0, y0), (x1, y0)), ((x0, y1), (x1, y1))]
+    return edges if abs(dot(geometry.unit(*edges[0]), lead)) < 0.1 else []
+
+
+def _line_triangles(lines: list[Shape]) -> list[Shape]:
+    """Small triangles of three lines that meet end to end, each as one closed shape."""
+    joined: dict[Point, set[Point]] = {}
+    for s in lines:
+        if longest_side(s.bbox) < ARROW_SIZE:
+            p, q = (tuple(round(v, 2) for v in end) for end in s.points)
+            joined.setdefault(p, set()).add(q)
+            joined.setdefault(q, set()).add(p)
+    return [
+        replace(lines[0], points=[p, q, r, p], bbox=geometry.bbox_of((p, q, r)))
+        for p in joined
+        for q in joined[p]
+        for r in joined[p] & joined[q]
+        if p < q < r
+    ]
 
 
 def _in_any(p: Point, pads: list[Shape]) -> bool:

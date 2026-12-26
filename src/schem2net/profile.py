@@ -67,6 +67,8 @@ class Profile:
     # A transistor's pads by role, for each package a part's value may name, as
     # SOT23 = { G = "1", S = "2", D = "3" }; none known yet.
     pin_roles: dict[str, dict[str, str]] = field(default_factory=dict)
+    # The usual pads by role, for a transistor whose value names none of those packages.
+    role_pads: dict[str, str] = field(default_factory=dict)
     pin_library: str | None = None  # symbol library that numbers the pins left unnumbered
     fields_follow_symbol: bool = False
     pins_after_fields: bool = False  # each symbol's pins are drawn after its texts
@@ -172,6 +174,7 @@ def parse(name: str, data: dict) -> Profile:
         diode_pin_one_is_anode=pins.get("diode_one_is_anode", False),
         diode_pin_names=tuple(pins.get("diode_names", ())),
         pin_roles=pins.get("roles", {}),
+        role_pads=pins.get("role_pads", {}),
         pin_numbers_have_digits=pins.get("numbers_have_digits", False),
         dotted_units=parts.get("dotted_units", False),
         learned_grouping=parts.get("grouping") == "learned",
