@@ -112,6 +112,10 @@ This project wrote the scorer and the adapters for the other programs. Commercia
 tools were not measured. All figures are from the drawing alone, with no part library and
 without the netlist some Altium PDFs carry.
 
+Research papers report figures too, but on other drawings, mostly images, and by other
+measures, so they cannot be put in this table:
+[what they measure](docs/benchmark.md#beside-published-figures).
+
 ## How it works
 
 ```mermaid

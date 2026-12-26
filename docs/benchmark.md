@@ -444,7 +444,9 @@ single pin in the ground truth are not scored.
 |---|---|
 | `pin_accuracy` | Share of pins placed in the matched net. Primary metric. |
 | `signal_pin_accuracy` | The same, excluding power and ground nets. |
-| `net_exact` | Share of true nets reproduced exactly. |
+| `net_exact` | Share of true nets reproduced exactly: the recall of whole nets. |
+| `net_precision` | Share of the nets given, of two pins or more, that are exactly a true one. |
+| `net_jaccard` | Nets exactly right over all nets, true or given: T / (A + B − T). |
 | `connection_precision`, `connection_recall`, `connection_f1` | Over pairs of pins that share a net, excluding power nets. |
 | `component_precision`, `component_recall` | By reference designator. |
 | `value_accuracy` | Component values, ignoring case and spaces. |
@@ -461,8 +463,13 @@ single pin in the ground truth are not scored.
 
 Corpus totals are summed over pins, not averaged over designs. Connection F1
 counts pairs of pins, so one large net merged by mistake can set a corpus's figure
-alone; `macro_pin_accuracy` and `macro_connection_f1` give the mean over designs
-beside the pooled figures.
+alone; `macro_pin_accuracy`, `macro_connection_f1` and `macro_net_jaccard` give the mean
+over designs beside the pooled figures.
+
+`macro_net_jaccard` follows the netlist Jaccard of SCHetch (arXiv 2612.19037), which
+scores board schematics rebuilt from images, with one difference: SCHetch also counts
+each unconnected pin as a net, and nets of one pin are left out here. Figures on other
+drawings, or from images, are not comparable with these even so.
 
 Wiring mistakes (`wiring_mistakes`) count each join or cut a reviewer would make, apart
 from pins whose only fault is their number (a pin on the net where another pin of its
@@ -520,6 +527,27 @@ capacitors all turned comes right.
 
 Power nets are recognised by name: names starting with `+` or `-`, voltages
 such as `3V3`, `VCC`, `VDD`, `VSS`, `VBUS` and anything containing `GND`.
+
+## Beside published figures
+
+No published figure we found (search of 26 December 2026) can be set beside a pin accuracy
+here. The published systems read images, most of them of other drawings, and each scores
+something else:
+
+| System | Reads | Reports |
+|---|---|---|
+| [SCHetch](https://arxiv.org/abs/2612.19037) | images of board schematics | mean netlist Jaccard 51.9%, best model |
+| [OmniSch](https://arxiv.org/abs/2604.00270) | images of board schematics | net F1 27.4%, best model |
+| [PCBnet](https://arxiv.org/abs/2608.27923) | images of board schematics | 84.5% of pin-to-pin connections found |
+| [Image2Net](https://arxiv.org/abs/2508.13157) | images of analog circuits | 80.8% of circuits wholly right |
+| [net-tracer](https://github.com/duntik/net-tracer) | vector PDFs | pin-pair F1 0.47, over the pins it found |
+
+SCHetch's full data was not released and OmniSch's public sample holds no PDF, so neither
+could be run. Two things make a comparison fair: the same drawings, and the same scorer. The
+other open programs that read vector PDFs were run that way, in the
+[evaluation of 25 December 2026](independent-evaluation-2026-12-25.md). `net_jaccard` and
+`net_precision` were added so that the next sealed reading, of corpus M, can report the
+measures others use beside pin accuracy.
 
 ## Historical schematic export
 
