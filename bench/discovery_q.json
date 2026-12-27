@@ -1,0 +1,44 @@
+{
+ "corpus": "Q (watched: scored for each change, only totals read)",
+ "protocol": "docs/evaluation-protocol.md",
+ "registered": "2026-12-27, committed before the first search below was run",
+ "why": "Eagle is read worst on designs nobody looked at: 2,580 of 4,886 pins on 28 designs, too few to show whether a change carries over. Three changes that help only studied designs wait for new ones.",
+ "searches": {
+  "api": "GitHub REST code search, GET /search/code?q=QUERY&per_page=100&page=1..10, default sort; raw responses kept locally",
+  "queries": {
+   "eagle": "\"eagle.dtd\" extension:sch size:RANGE"
+  },
+  "ranges": {
+   "eagle": [
+    "<40000",
+    "40000..70000",
+    "70000..90000",
+    "90000..110000",
+    "110000..140000",
+    "140000..180000",
+    "180000..250000",
+    ">250000"
+   ]
+  },
+  "order": "repositories in order of their first result, the eight ranges taken in turn, one from each",
+  "looked_at_most": {
+   "eagle": 2500
+  }
+ },
+ "rules": [
+  "Exclusions, circuits, commits and licences as in bench/discovery_h.json, the manifests of A to P, W and X included; forks are left out, and so is every repository looked at for an earlier corpus.",
+  "Pairing by the rule used for corpora J and K, with no look at any PDF.",
+  "At most two circuits of one owner. An owner is a group.",
+  "verify-corpus decides which pairs are kept, before any reading.",
+  "No design of Q is opened, named or listed with its own figures. Only totals are read, for each version scored.",
+  "Prints of the board in place of the schematic are kept: they read as nothing before and after a change."
+ ],
+ "judged_first": {
+  "changes": [
+   "names read on wires they stand a step away from",
+   "cross-reference labels joined to the wire they stand at",
+   "colours a step off the program's own set back where the wires' are exact"
+  ],
+  "rule": "Each is scored alone against the version without it. It is taken in if more pins are right in total and no more are wrong without a warning; if nothing changes, it stays out."
+ }
+}
