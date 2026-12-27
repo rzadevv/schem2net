@@ -47,40 +47,44 @@ part libraries that fill in pin numbers the sheet does not print.
 ## Accuracy
 
 It depends mostly on the program that drew the sheet. This is the
-[last independent test](docs/independent-evaluation-2026-12-25.md): 47 schematics from
+[last independent test](docs/independent-evaluation-2026-12-27.md): 93 schematics from
 repositories that were never used in development, read once with the code frozen.
 
 | Drawn with | Schematics | Pins right | Nets exactly right |
 |---|---:|---:|---:|
-| KiCad | 16 | 92.8% | 88.0% |
-| Altium | 12 | 80.6% | 61.6% |
-| Eagle | 15 | 67.0% | 44.3% |
-| EasyEDA | 4 | 27.6% | 13.1% |
-| **All** | **47** | **77.3%** | **61.2%** |
+| KiCad | 35 | 88.7% | 84.7% |
+| EasyEDA | 30 | 85.5% | 70.7% |
+| Altium | 19 | 80.8% | 54.3% |
+| Eagle | 9 | 67.7% | 49.5% |
+| **All** | **93** | **85.7%** | **74.0%** |
 
 A pin counts as right when its part, its number and its net are all right. Of the rest, most
-are missing from the netlist. About 1 pin in 100 is on the wrong net with no warning.
+are missing from the netlist. About 1 pin in 150 is wrong with no warning.
 
-The test set also held 7 PDFs that turned out to be board drawings. Counting those as
-failures, as the test plan required, the total is 68.5% (95% interval 55% to 79%). There was
-no OrCAD schematic in the set. The code has changed since this test, and the new version has
-not had one of its own.
+The test set also held 9 PDFs that turned out to be board drawings. Counting those as
+failures, as the test plan required, the total is 83.4% (95% interval 78% to 88%). There was
+no OrCAD schematic in the set, and nine Eagle sheets are too few to judge Eagle by.
+
+The version tested two days earlier read the same files too: 83.2% of the pins right against
+85.7%, with 152 wrong pins that had no warning against 171. The test plan asked for proof that
+such pins had not become more common before claiming better accuracy, and there was none.
 
 ### Compared with other programs
 
 The same PDFs, read by the other open source programs we could run and scored the same way:
 
-| Program | Pins right, 47 schematics | All 54 PDFs |
+| Program | Pins right, 93 schematics | All 102 PDFs |
 |---|---:|---:|
-| schem2net `793e628` | 77.3% | 68.5% |
-| [SchematicNetlist](https://github.com/sphrd/SchematicNetlist) `1608393` | 47.5% | 42.2% |
-| [net-tracer](https://github.com/duntik/net-tracer) `60aa9f8` | 6.2% | 5.5% |
-| [schematic-pdf-to-json](https://github.com/ght123247/schematic-pdf-to-json) `369ac27` | 4.0% | 3.6% |
+| schem2net `cc06453` | 85.7% | 83.4% |
+| [SchematicNetlist](https://github.com/sphrd/SchematicNetlist) `1608393` | 46.2% | 45.0% |
+| [net-tracer](https://github.com/duntik/net-tracer) `60aa9f8` | 13.6% | 13.3% |
+| [schematic-pdf-to-json](https://github.com/ght123247/schematic-pdf-to-json) `369ac27` | 0.5% | 0.5% |
 
 SchematicNetlist is the one to try if schem2net fails on your file. On the Altium sheets it
-got 75.2% to our 80.6%, and on the four EasyEDA sheets it was slightly ahead, 29.3% to 27.6%.
-On KiCad it got 43.3% and on Eagle 5.7%. It also reads the netlist hidden in some Altium PDFs,
-which schem2net was made to ignore in this test.
+got 72.8% to our 80.8%, on EasyEDA 43.0%, on KiCad 37.8% and on Eagle 15.1%. It ran out of its
+180 seconds on six files, which count as failures here; without them it got 48.7% to our 88.1%.
+It also reads the netlist hidden in some Altium PDFs, which schem2net was made to ignore in
+this test. On the 13 files that have one, SchematicNetlist was ahead, 82.6% to 80.5%.
 
 We wrote the scorer and the adapters for the other programs, so this is not a neutral
 comparison. No commercial or hosted tool was tested.

@@ -2,7 +2,13 @@
 
 ## Evidence and current status
 
-The latest [frozen independent evaluation](independent-evaluation-2026-12-25.md) read 54
+The latest [frozen independent evaluation](independent-evaluation-2026-12-27.md) read 102
+designs in 97 source groups across four generators, OrCAD not among them. Drawing-only pin
+accuracy was 83.44% for candidate `cc06453` and 81.04% for `793e628`. Silent errors were
+0.65% and 0.58% of pins, a change that could not be shown to be small enough, so the
+protocol's first condition was not met and no gain is claimed.
+
+The [December 25 evaluation](independent-evaluation-2026-12-25.md) read 54
 designs in 52 source groups across four generators, OrCAD not among them. Drawing-only pin
 accuracy was 68.54% for candidate `793e628` and 65.73% for `f70be25`, but silent errors rose
 from 0.79% to 0.97% of pins, so the protocol's first condition failed and no gain is claimed.
@@ -546,9 +552,10 @@ something else:
 SCHetch's full data was not released and OmniSch's public sample holds no PDF, so neither
 could be run. Two things make a comparison fair: the same drawings, and the same scorer. The
 other open programs that read vector PDFs were run that way, in the
-[evaluation of 25 December 2026](independent-evaluation-2026-12-25.md). `net_jaccard` and
-`net_precision` were added so that the next sealed reading, of corpus M, can report the
-measures others use beside pin accuracy.
+evaluations of [25](independent-evaluation-2026-12-25.md) and
+[27 December 2026](independent-evaluation-2026-12-27.md). The second also gives `net_jaccard`,
+how much of each net is alike, which others report: a mean over designs of 54.2% for
+schem2net and 12.3% for SchematicNetlist.
 
 ## Historical schematic export
 
