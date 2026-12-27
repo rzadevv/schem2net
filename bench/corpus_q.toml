@@ -1,0 +1,413 @@
+# Corpus Q: Eagle designs in the wild, December 2026, watched: each version is scored on it
+# and only totals and measured properties are read; no design of it is opened or named.
+# Paired by rule from the search registered in bench/discovery_q.json. Only references are
+# stored.
+
+tier = "development"
+test_share = 1.0
+holdout_share = 0.0
+
+[[project]]
+name = "volvo240-digitaldash"  # eagle
+repo = "https://github.com/whitfijs-jw/Volvo240-DigitalDash"
+commit = "793452919127065536bcb7a08f98838fa963d75e"
+eagle = "QtDash/Hardware/TachAdapter/Board Revisions/Rev A/tach_adapter.sch"
+pdf = "QtDash/Hardware/TachAdapter/Kicad/TachAdapter/TachAdapter.pdf"
+license = "MIT"
+group = "whitfijs-jw"
+
+[[project]]
+name = "tinynes"  # eagle
+repo = "https://github.com/loglow/TinyNES"
+commit = "b2aac581b43872e1ddf00406c83b20b6d23cf14f"
+eagle = "RGBS to YPbPr/RGBS_to_YPbPr.sch"
+pdf = "RGBS to YPbPr/RGBS_to_YPbPr_Schematic.pdf"
+license = "CC-BY-SA-4.0"
+group = "loglow"
+
+[[project]]
+name = "aprs-esp"  # eagle
+repo = "https://github.com/erstec/APRS-ESP"
+commit = "9df090700d62034e20a9adebd025999b5d109f43"
+eagle = "hardware/APRS-ESP32_SA8x8_Rev_D.sch"
+pdf = "hardware/APRS-ESP32_SA8x8_Rev_D_Schematics.pdf"
+license = "GPL-3.0"
+group = "erstec"
+
+[[project]]
+name = "nikon-gp1-diy"  # eagle
+repo = "https://github.com/marmat/nikon-gp1-diy"
+commit = "ac559097b47be840591ef48554256890a3d2d7f9"
+eagle = "eagle/nikon-gps.sch"
+pdf = "eagle/nikon-gps-sch.pdf"
+license = "none"
+group = "marmat"
+
+[[project]]
+name = "ble-sensor-pack"  # eagle
+repo = "https://github.com/intensePancake/BLE_sensor_pack"
+commit = "fe7decefc1813d4609062abce3140da48fd3a3f4"
+eagle = "doc/ref/BMP180_breakout/BMP180 breakout.sch"
+pdf = "doc/ref/BMP180_breakout/BMP180 breakout.pdf"
+license = "GPL-3.0"
+group = "intensepancake"
+
+[[project]]
+name = "psws-documentation-grape1"  # eagle
+repo = "https://github.com/HamSCI/PSWS_Documentation_Grape1"
+commit = "bd320892007b3df27c922e6292c4984cd45e7a76"
+eagle = "Grape_Gen1_PSWS/WWV_Radio_V1_11/WWV_Radio_V1_11.sch"
+pdf = "Grape_Gen1_PSWS/WWV_Radio_V1_11/WWV_Radio_V1_11_Sch.pdf"
+license = "none"
+group = "hamsci"
+
+[[project]]
+name = "brainfucktor"  # eagle
+repo = "https://github.com/jaromir-sukuba/Brainfucktor"
+commit = "d532d6c27f7cf3c6304e5605a8be7b74c7bb56f7"
+eagle = "hw/3.sch"
+pdf = "hw/3.pdf"
+license = "none"
+group = "jaromir-sukuba"
+
+[[project]]
+name = "data-center-monitoring"  # eagle
+repo = "https://github.com/PrincetonUniversity/data-center-monitoring"
+commit = "01a7e20441ffd183700e8aaa963c148ae6865342"
+eagle = "dcsense-board/3.1-ryanoshea-final-miniaturized-version/V3.sch"
+pdf = "dcsense-board/3.1-ryanoshea-final-miniaturized-version/V3_sch.pdf"
+license = "none"
+group = "princetonuniversity"
+
+[[project]]
+name = "tidal-pulse-video"  # eagle
+repo = "https://github.com/ikag/tidal-pulse-video"
+commit = "fa54b49a7e15188c358f8f7c792e15921a8446fc"
+eagle = "sch/shield.sch"
+pdf = "sch/shield.pdf"
+license = "none"
+group = "ikag"
+
+[[project]]
+name = "haptichardware"  # eagle
+repo = "https://github.com/JanThar/HapticHardware"
+commit = "7fedadbec92c2a7844d4c1108adf76c4a0b324ff"
+eagle = "PCB (I2C)/16*Vibrationdriver.sch"
+pdf = "PCB (I2C)/16*Vibrationdriver.pdf"
+license = "MIT"
+group = "janthar"
+
+[[project]]
+name = "cigar-mic-dc24"  # eagle
+repo = "https://github.com/ideo/Cigar_Mic_DC24"
+commit = "f6de64314ebc1008aa8ba28e61a47a2be8ac9ff4"
+eagle = "Hardware/cigar_mic.sch"
+pdf = "Hardware/cigar_mic_schematic.pdf"
+license = "MIT"
+group = "ideo"
+
+[[project]]
+name = "duckypad-expansion-modules"  # eagle
+repo = "https://github.com/duckyPad/duckyPad-Expansion-Modules"
+commit = "418ff5c2ea6b68ac9246eecf3c0e61c75bcd282a"
+eagle = "resources/6ch_old/expansion.sch"
+pdf = "resources/6ch_old/expansion.pdf"
+license = "MIT"
+group = "duckypad"
+
+[[project]]
+name = "weatherchimes"  # eagle
+repo = "https://github.com/OPEnSLab-OSU/WeatherChimes"
+commit = "481314cc016890c34a85021b50c6a6d26bce1510"
+eagle = "PCB/Chime/Chime PCB.sch"
+pdf = "PCB/Chime/Chime schematic.pdf"
+license = "none"
+group = "openslab-osu"
+
+[[project]]
+name = "ct-bot-hw"  # eagle
+repo = "https://github.com/tsandmann/ct-bot-hw"
+commit = "dfcaff31f5469a4fa89315de604a1925a00d2333"
+eagle = "v2/adapter_boards/motor_driver_adapter.sch"
+pdf = "v2/adapter_boards/motor_driver_adapter.pdf"
+license = "CC-BY-SA-4.0"
+group = "tsandmann"
+
+[[project]]
+name = "hackair-psoc"  # eagle
+repo = "https://github.com/hackair-project/hackAIR-PSoC"
+commit = "e5d9bfa3b42cf1e3d85e1942ec102ccf833eec2a"
+eagle = "SEN0177 - Laser Dust Sensor/Schematic & PCB/SEN0177.sch"
+pdf = "SEN0177 - Laser Dust Sensor/Schematic & PCB/SEN0177 Printout.pdf"
+license = "LGPL-3.0"
+group = "hackair-project"
+
+[[project]]
+name = "sousvide"  # eagle
+repo = "https://github.com/haldean/sousvide"
+commit = "106a539bf28b950348956a512c110495201cb7f7"
+eagle = "pcb/sousvide.sch"
+pdf = "pcb/sousvide.pdf"
+license = "none"
+group = "haldean"
+
+[[project]]
+name = "tdu-pop"  # eagle
+repo = "https://github.com/pixeloxx/TDU_Pop"
+commit = "0a9dbce6b4eed50612fa1c5c32017ca599965f59"
+eagle = "Electronics/PopEagle/tactilePop.sch"
+pdf = "Electronics/PopEagle/tactilePop.pdf"
+license = "none"
+group = "pixeloxx"
+
+[[project]]
+name = "reference-design-rd1622"  # eagle
+repo = "https://github.com/PelionIoT/reference-design-RD1622"
+commit = "971109d33b3cc9fc1d3974ef9e6aa24911d48e03"
+eagle = "DAPLink/DAPlink-LPC11U35-v1.1.0.sch"
+pdf = "DAPLink/DAPlink-LPC11U35-v1.1.0-SCH.pdf"
+license = "Apache-2.0"
+group = "pelioniot"
+
+[[project]]
+name = "mikroprintr-3d"  # eagle
+repo = "https://github.com/Lmart89/MikroPrintr-3D"
+commit = "e67cf41c090b6eb8f225e5c0931178e5ae6221f7"
+eagle = "DIAGRAMAS/ADD-ONS/MK8266 WIFI MODULE/MK8266-O1WF-REV1A.sch"
+pdf = "DIAGRAMAS/ADD-ONS/MK8266 WIFI MODULE/MK8266-O1WF-REV1A.pdf"
+license = "AGPL-3.0"
+group = "lmart89"
+
+[[project]]
+name = "pcb-projects"  # eagle
+repo = "https://github.com/ganeshprasadbk/PCB_Projects"
+commit = "767445b800005d2de5e552efdd879d08ea39782c"
+eagle = "Clap_Operated_System/Clap operated system.sch"
+pdf = "Clap_Operated_System/Clap operated system Schematic.pdf"
+license = "GPL-3.0"
+group = "ganeshprasadbk"
+
+[[project]]
+name = "switchotron"  # eagle
+repo = "https://github.com/LafeLabs/switchotron"
+commit = "c59d1ae6fd25a1313d941d7f70c7539e4c12fe21"
+eagle = "switchotron-3buttons-3lights/switchotron-3buttons-3lights-v1.sch"
+pdf = "switchotron-3buttons-3lights/schematic-export.pdf"
+license = "CC0-1.0"
+group = "lafelabs"
+
+[[project]]
+name = "braille-reader"  # eagle
+repo = "https://github.com/abhinav333/BRAILLE_READER"
+commit = "1712d1d4a86defb79cb8581d3da4d927f821dc02"
+eagle = "schematics/driver.sch"
+pdf = "schematics/driver2.pdf"
+license = "none"
+group = "abhinav333"
+
+[[project]]
+name = "otus"  # eagle
+repo = "https://github.com/Parconier/OTUS"
+commit = "96c77a9a1ad78bb752209454c7cf52b3e04e54bc"
+eagle = "Hardware/Sensors/LED_Matrix_3x3/LEDMatrix_V1.0.sch"
+pdf = "Hardware/Sensors/LED_Matrix_3x3/LEDMatrix_V1.0.pdf"
+license = "none"
+group = "parconier"
+
+[[project]]
+name = "kj-3"  # eagle
+repo = "https://github.com/YarekTyshchenko/KJ-3"
+commit = "3de01e7ba6e4150b932ed04963cf31f3a7d9b60b"
+eagle = "Hardware/Eagle/Power_board.sch"
+pdf = "Hardware/Eagle/print_v2.pdf"
+license = "none"
+group = "yarektyshchenko"
+
+[[project]]
+name = "sumobots"  # eagle
+repo = "https://github.com/IEEEsb/Sumobots"
+commit = "62da39449b3aab88930c86894743d61c36ab2a8d"
+eagle = "Hardware/Esquemas y PCB/placappal.sch"
+pdf = "Hardware/Esquemas y PCB/placappal.pdf"
+license = "none"
+group = "ieeesb"
+
+[[project]]
+name = "masterclock"  # eagle
+repo = "https://github.com/melka/masterclock"
+commit = "3760270f1c80cdcd367f1745fcb5f811536da00c"
+eagle = "eagle/masterclock.sch"
+pdf = "eagle/masterclock.pdf"
+license = "GPL-3.0"
+group = "melka"
+
+[[project]]
+name = "z80project"  # eagle
+repo = "https://github.com/MatthewWCook/Z80Project"
+commit = "47bd73b75149357dc27740aa465e27191b34260a"
+eagle = "Z80 Low-Freqency Clock Generator/Schematic/Eagle/LFSWG.sch"
+pdf = "Z80 Low-Freqency Clock Generator/Schematic/PDF/LFSWG.pdf"
+license = "MIT"
+group = "matthewwcook"
+
+[[project]]
+name = "ethercat-testboard"  # eagle
+repo = "https://github.com/nonNoise/EtherCAT_TestBoard"
+commit = "afff7ec8f50a978c4c31446c03abdd2276c78a33"
+eagle = "eagle/LAN9252_EtherCAT_BaseBord/v01.sch"
+pdf = "eagle/LAN9252_EtherCAT_BaseBord/PDF/Schematic_v01.pdf"
+license = "MIT"
+group = "nonnoise"
+
+[[project]]
+name = "lp-servo12"  # eagle
+repo = "https://github.com/kroesche/lp-servo12"
+commit = "8ce1f37744c38f6ead754cb2dc27210f2bfab916"
+eagle = "lp-servo12.sch"
+pdf = "lp-servo12.pdf"
+license = "CC-BY-3.0"
+group = "kroesche"
+
+[[project]]
+name = "automatic-curtain"  # eagle
+repo = "https://github.com/LaurenJA/automatic-curtain"
+commit = "5b0b8a4687234ec715b4d1454de534f02ce8b00c"
+eagle = "hardware/light/light.sch"
+pdf = "hardware/light/light_bot_black.pdf"
+license = "MIT"
+group = "laurenja"
+
+[[project]]
+name = "olfacontrol-electronics"  # eagle
+repo = "https://github.com/tooles01/OlfaControl_Electronics"
+commit = "8ff3a6e19d7d75488a8e497ae741880245239a3a"
+eagle = "8-line Mixing Chamber/Electronics/ECAD/Clippard 8-MC_v01.sch"
+pdf = "8-line Mixing Chamber/Electronics/ECAD/Clippard 8-MC_v01_sch.pdf"
+license = "none"
+group = "tooles01"
+
+[[project]]
+name = "homemadehardware-com"  # eagle
+repo = "https://github.com/andySigler/homemadehardware.com"
+commit = "62ffb7982ea99bbc861ab0cf10d8c43677036c3c"
+eagle = "archives/spring_2018/boards/neopixel_arrows/neopixel_arrows.sch"
+pdf = "archives/spring_2018/boards/neopixel_arrows/neopixel_arrows.pdf"
+license = "none"
+group = "andysigler"
+
+[[project]]
+name = "eagle"  # eagle
+repo = "https://github.com/mikeferguson/eagle"
+commit = "bf9ee55c4078642e542775ebc9c5dcdf134e88b6"
+eagle = "etherbotix/etherbotix_revA.sch"
+pdf = "etherbotix/etherbotix_revA.pdf"
+license = "none"
+group = "mikeferguson"
+
+[[project]]
+name = "seagul-sommar-edition"  # eagle
+repo = "https://github.com/astromzZ/SeaGUL-Sommar-edition"
+commit = "943855eafa44f4be387587eeb0f5324c55c8aa58"
+eagle = "Manual/Electronic files/Dropweight PCB/dropweight_test_v6.sch"
+pdf = "Manual/Electronic files/Dropweight PCB/dropweight_test v6.pdf"
+license = "none"
+group = "astromzz"
+
+[[project]]
+name = "piphys"  # eagle
+repo = "https://github.com/braingeneers/piphys"
+commit = "9f407f2cc047caef977d28936bc3306f289087f0"
+eagle = "Hardware/Axion_Adapter_Pogo_Rev1/AxionAdapterPogo.sch"
+pdf = "Hardware/Axion_Adapter_Pogo_Rev1/Ordering/AxionAdapter_PogoPin_Rev1_v0/CAMOutputs/AxionAdapterPogo_Schematic.pdf"
+license = "MIT"
+group = "braingeneers"
+
+[[project]]
+name = "fubarino-github-com"  # eagle
+repo = "https://github.com/fubarino/fubarino.github.com"
+commit = "70ab5e75c4a346a0769f5bd782d2da377f0e5218"
+eagle = "accessories/FubarStep/FuabarStep_v10/FubarStep_v10.sch"
+pdf = "accessories/FubarStep/FuabarStep_v10/FubarStep_v10_sch.pdf"
+license = "none"
+group = "fubarino"
+
+[[project]]
+name = "wokrspace"  # eagle
+repo = "https://github.com/jamilfebrian/wokrspace"
+commit = "140236d60982ce14c60434c61df98e74cd9eeb1d"
+eagle = "Project/Project 42 - LARAVEL APP SISTEM MONITORING DAN PENGENDALIAN SUHU/Skema rangkaian/untitled.sch"
+pdf = "Project/Project 42 - LARAVEL APP SISTEM MONITORING DAN PENGENDALIAN SUHU/Skema rangkaian/untitled.pdf"
+license = "none"
+group = "jamilfebrian"
+
+[[project]]
+name = "robotsm19-linefollower"  # eagle
+repo = "https://github.com/CASE-Association/robotsm19-linefollower"
+commit = "bc3af8d05a3d4bc3e2625b0db7a7568b47d67e7e"
+eagle = "hardware/eagle/Linefollower_ArduinoNano.sch"
+pdf = "hardware/eagle/Linefollower_ArduinoNano.pdf"
+license = "none"
+group = "case-association"
+
+[[project]]
+name = "airborneprojects-rpm"  # eagle
+repo = "https://github.com/ptsneves/AirborneProjects-RPM"
+commit = "b8d66701621a76ff1d4670fd41d3837480790688"
+eagle = "src/RPMCounter/Eagle/counter.sch"
+pdf = "src/RPMCounter/Eagle/counter.pdf"
+license = "GPL-3.0"
+group = "ptsneves"
+
+[[project]]
+name = "honeypi-pcb"  # eagle
+repo = "https://github.com/Honey-Pi/honeypi-pcb"
+commit = "b348c937f7ad7eef52be1403a244cc4d44ee24ab"
+eagle = "PCB_V0.1/Grove Base HAT For Raspberry Pi Zero.sch"
+pdf = "PCB_V0.1/Adapter_LK_Honey_Pi.pdf"
+license = "CC-BY-NC-SA-3.0"
+group = "honey-pi"
+
+[[project]]
+name = "randomtest"  # eagle
+repo = "https://github.com/Arsh25/randomTest"
+commit = "a0ebb1709530eb18d6b71e5268d5fd3aa8b7b223"
+eagle = "robotmoose/Eagle/Encoders/mag_encoder_Rev2.sch"
+pdf = "robotmoose/Eagle/Encoders/mag_encoder_Rev2.pdf"
+license = "none"
+group = "arsh25"
+
+[[project]]
+name = "nooneleftbehind"  # eagle
+repo = "https://github.com/tanyav2/NoOneLeftBehind"
+commit = "fd291f8cef3158010b7d5644610605f34204ef92"
+eagle = "eagle/ECE110_final/cgu_sch.sch"
+pdf = "doc/Engineering Charts/cgu_sch.pdf"
+license = "none"
+group = "tanyav2"
+
+[[project]]
+name = "led-strip-rgb"  # eagle
+repo = "https://github.com/eunbiline98/Led-Strip-RGB"
+commit = "132c58bebed2312da1d82d3bf01722bd58b0540e"
+eagle = "driver pwm/rgb_driver.sch"
+pdf = "driver pwm/rgb_driver.pdf"
+license = "none"
+group = "eunbiline98"
+
+[[project]]
+name = "temperature-control-and-monitoring-syste"  # eagle
+repo = "https://github.com/Chathurangap688/Temperature-control-and-monitoring-System-Using-Parallel-port"
+commit = "8b38fdb2014b8e6676efa59b4d3a19fdcced619d"
+eagle = "final/hardwear/serial_max232.sch"
+pdf = "final/hardwear/serial_max232.pdf"
+license = "none"
+group = "chathurangap688"
+
+[[project]]
+name = "nn22-technical-documents"  # eagle
+repo = "https://github.com/BUNPC/NN22-Technical-Documents"
+commit = "4c484d3833f2c85f62bd206b21ea7705b319a31f"
+eagle = "Hardware Main/Electronics/Detector Electronics/DET_Backplane/DetBackplane_SixLayer/DetBackplane01.sch"
+pdf = "Hardware Main/Electronics/Detector Electronics/DET_Backplane/DetBackplane_SixLayer/DetBackplane01.pdf"
+license = "none"
+group = "bunpc"

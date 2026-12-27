@@ -173,6 +173,23 @@ def test_a_macos_print_in_colours_of_no_generator_is_not_taken_for_one(tmp_path,
     assert "generator_guessed" in {i.kind for i in design.issues}
 
 
+@pytest.mark.parametrize("title", ["", "board.sch"])
+@pytest.mark.parametrize("green,set_back", [((0, 129, 0), True), (GREEN, False)])
+def test_an_eagle_sheet_known_by_its_wires_or_title_has_its_other_inks_set_back(
+    tmp_path, monkeypatch, title, green, set_back
+):
+    page = Page(1, 210, 297)
+    inks = [green] * 12 + [(130, 0, 0)] * 20 + [(100, 0, 0)] * 3
+    page.paths = [Path(k, [[(k, 0), (k, 5)]], 0.2, c, None, seq=k) for k, c in enumerate(inks)]
+    file = tmp_path / "drawing.pdf"
+    file.write_bytes(b"")
+    doc = Document([page], {"Producer": "Mac OS X 10.11.6 Quartz PDFContext", "Title": title})
+    monkeypatch.setattr(pdf, "read", lambda *_, **__: doc)
+    result = pipeline.run(file, embedded=False)
+    assert result.design.source.generator == "eagle"
+    assert ((100, 0, 0) not in {p.stroke for p in doc.pages[0].paths}) == set_back
+
+
 def test_an_area_hatched_with_hairlines_is_one_filled_outline():
     hatched = [_line((10, 5 + 0.02 * k), (14, 5 + 0.02 * k), k, RED, 0.0) for k in range(50)]
     wires = [_line((0, 30 + 2.54 * k), (9, 30 + 2.54 * k), 90 + k) for k in range(20)]

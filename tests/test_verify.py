@@ -14,7 +14,7 @@ from schem2net.bench import verify as verifying
 from schem2net.bench.corpus import Corpus, Project
 from schem2net.bench.verify import _words, check_sealed, verify
 from schem2net.ir import Component, Design, Net, Pin, Source
-from tests.conftest import PdfBuilder
+from tests.conftest import PdfBuilder, _set_creator
 
 
 def pdf(path, words, drawn=True):
@@ -166,6 +166,17 @@ def test_a_pdf_older_than_its_source_is_quarantined(bench):
     fresh = built_from(bench, repo, fresh, ["R7", "R8"], [], when="2026-03-01T00:00:00")
     found = records(bench, [fresh], tier="independent", holdout_share=1.0)["fresh"]
     assert found["decision"] == "verified" and found["evidence"] == "revision only"
+
+    # Made by another program, nothing but the folder ties it to the source.
+    pdf_file = bench / "build" / "p" / "fresh" / "schematic.pdf"
+    _set_creator(pdf_file, "KiCad 8.0")
+    shutil.copy(pdf_file, repo / "board.pdf")
+    git(repo, "commit", "-qam", "other", when="2026-04-01T00:00:00")
+    other = replace(fresh, commit=git(repo, "rev-parse", "HEAD"))
+    recorded(repo, other, pdf_file.parent)
+    found = records(bench, [other])["fresh"]
+    assert found["decision"] == "quarantine"
+    assert "by kicad, not its source" in found["reasons"][0]
 
 
 def test_a_build_is_of_the_manifests_files_at_its_commit(bench):

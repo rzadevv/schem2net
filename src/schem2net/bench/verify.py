@@ -16,9 +16,10 @@ from pathlib import Path
 
 import pypdfium2 as pdfium
 
-from schem2net import kicad, sexpr
+from schem2net import ingest, kicad, sexpr
 from schem2net.bench import corpus as corpora
 from schem2net.bench.score import score
+from schem2net.primitives import Document
 from schem2net.refdes import split_ref
 
 TIERS = ("exploratory", "development", "independent")
@@ -241,6 +242,9 @@ def _check(corpus, project, seen, others, fork_of) -> dict:
     record["evidence"] = _evidence(project, out, truth, tokens, clone, record, blocking, notes)
     if record["evidence"] == "revision only" and not (clone and project.pdf):
         blocking.append("evidence: no readable text, and no commit ties the PDF to its source")
+    made = ingest.signed_by(Document([], meta))
+    if record["evidence"] == "revision only" and made not in (None, record["generator"]):
+        blocking.append(f"mismatch: the PDF has no readable text and is by {made}, not its source")
     record["decision"] = "quarantine" if blocking else "verified"
     return record
 

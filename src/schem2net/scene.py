@@ -18,6 +18,7 @@ from schem2net.primitives import BBox, Color, Page, Path, Point, Text
 from schem2net.profile import Profile
 from schem2net.refdes import PART_VALUE, SUPPLY_LIKE, is_common_ref
 
+LABEL_REACH = 0.2  # share of its length a cross-reference may end away from its wire
 LABEL_OUTLINE_MAX_HEIGHT = 4.0  # mm, across the text direction
 LABEL_RISE = 0.6  # text heights between a label laid on a wire and the wire
 DESCENT = 0.32  # text heights a tail or an underscore reaches below the baseline
@@ -384,10 +385,12 @@ def build(page: Page, profile: Profile) -> Scene:
         ]
         boxed = list(_outlined(scene.fields, on_wires))
         for text, outline in boxed:
+            used.add(id(outline))
+            if _is_arrow(outline):
+                outline = [*outline, *_wire_end_at(outline, scene, wire_index)]
             scene.labels.append(
                 Label(text.text, "global", text.bbox, text.angle, outline, text.seq)
             )
-            used.add(id(outline))
         taken = {id(text) for text, _ in boxed}
         if profile.labels_on_wires:
             # The others name the wire they sit on, as a label laid along it.
@@ -1327,6 +1330,30 @@ def _is_arrow(outline: list[Point]) -> bool:
     return abs(end - tips[0][0]) < 0.05 and all(
         abs(p[0] - end) > 0.05 for p in points if p is not tips[0]
     )
+
+
+def _wire_end_at(arrow: list[Point], scene: Scene, index: GridIndex) -> list[Point]:
+    """The end of the wire a cross-reference stands at, by its point or its flat side.
+    Eagle places it for letters of one width and draws it around those of another, so it
+    may end short of the wire or lie over its end."""
+    box = geometry.bbox_of(arrow)
+    along = 0 if box[2] - box[0] > box[3] - box[1] else 1
+    middle = geometry.center(box)[1 - along]
+    reach = (box[along + 2] - box[along]) * LABEL_REACH
+    sides = [(e, middle) if along == 0 else (middle, e) for e in (box[along], box[along + 2])]
+    pins = [s.points for s in scene.shapes if len(s.points) == 2]
+    if any(geometry.distance(p, side) <= 0.05 for pin in pins for p in pin for side in sides):
+        return []  # set straight on a pin: the wire beyond is another's
+    near = [scene.wires[k] for k in index.within(geometry.grown(box, reach))]
+    touched = [p for p in sides if any(geometry.distance_to_segment(p, w) <= 0.05 for w in near)]
+    ends = touched or {
+        end
+        for wire in near
+        for end in wire
+        if abs(end[1 - along] - middle) <= 0.1
+        and min(abs(end[along] - side[along]) for side in sides) <= reach
+    }
+    return list(ends) if len(ends) == 1 else []
 
 
 def _outlined(texts: list[Text], outlines: list[list[Point]]):

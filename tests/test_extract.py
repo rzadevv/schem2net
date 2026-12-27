@@ -4797,6 +4797,36 @@ def test_a_cross_reference_box_is_a_label_without_a_wire():
     assert not _is_arrow([(8, 1), (10, 0), (0, 0), (0, 2), (10, 2), (8, 1)])  # notched
 
 
+@pytest.mark.parametrize(
+    "wires,pin,joined",
+    [
+        ([((112, 50), (130, 50))], None, True),  # a step past its flat side
+        ([((109, 50), (130, 50))], None, True),  # begun under it
+        ([((99, 50), (91, 50))], None, True),  # at its point
+        ([((114, 50), (130, 50))], None, False),
+        ([((112, 49), (130, 49))], None, False),  # beside its middle
+        ([((112, 50), (130, 50)), ((99, 50), (91, 50))], None, False),  # either could be its
+        ([((112, 50), (130, 50))], ((95, 50), (100, 50)), False),  # set straight on a pin
+        ([((100, 40), (100, 60)), ((112, 50), (130, 50))], None, True),  # on another's middle
+    ],
+)
+def test_a_cross_reference_reaches_the_wire_it_stands_at(wires, pin, joined):
+    """Eagle places it for letters of another width than those it is drawn in."""
+    green, red, grey = (0, 128, 0), (128, 0, 0), (128, 128, 128)
+    arrow = [(100, 50), (101.3, 49), (110, 49), (110, 51), (101.3, 51), (100, 50)]
+    page = Page(1, 210, 297)
+    page.paths = [
+        Path(1, [arrow], 0.15, grey, None, seq=1),
+        *(Path(k, [list(w)], 0.15, green, None, seq=k) for k, w in enumerate(wires, 2)),
+        *([Path(9, [list(pin)], 0.15, red, None, seq=9)] if pin else []),
+    ]
+    page.texts = [Text(0, "SDA/2.3B", (102, 49.4, 109, 50.6), 1.5, 0, grey, seq=10)]
+    found = build_scene(page, profile.load("eagle"))
+    (label,) = found.labels
+    met = [any(geometry.distance_to_segment(p, w) < 0.05 for p in label.outline) for w in wires]
+    assert met == [joined, *[False] * (len(wires) - 1)]
+
+
 def test_a_drawing_joined_from_pins_alone_does_not_fail(monkeypatch):
     lines = [((0, 0), (2, 0)), ((2, 0), (4, 0))]
     scene = Scene(

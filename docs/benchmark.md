@@ -371,8 +371,9 @@ hashes to `bench/verified_<corpus>.json`:
 - How the PDF is known to show the truth: exported from the source with it, carrying
   the schematic's own netlist (Altium; read drawing-only), agreeing in printed text,
   or, where its text cannot be read (outlined, or drawn as strokes), its revision
-  alone: committed with or after the source's last change. A PDF that is hard to read
-  is not turned away for it; evaluations report results by this evidence.
+  alone: committed with or after the source's last change, and not signed by another
+  program than the source's. A PDF that is hard to read is not turned away for it;
+  evaluations report results by this evidence.
 - That nothing shows a mismatch. A published PDF may leave out no more than 5% of the
   truth's designators and 20% of its chosen net names (bus members count when their
   bus is printed), print no more than three, or 5%, designators the truth lacks, not

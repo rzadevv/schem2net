@@ -296,10 +296,13 @@ def _run(
         )
     )
     carried = bookmarks.read(file, design.source) if embedded else None
-    if generator == "kicad" and ingest.from_quartz(doc):
+    if generator in ("kicad", "eagle") and ingest.from_quartz(doc):
         rules = profile.load(generator)
-        if not any(_in_colour(page, rules, "wire") for page in doc.pages):
+        shifted = not any(_in_colour(page, rules, "wire") for page in doc.pages)
+        if shifted and generator == "kicad":
             ingest.unshift_apart(doc, rules)
+        elif shifted:
+            doc.pages = [ingest.snap_colours(p, rules, ingest.QUARTZ_SHIFT) for p in doc.pages]
     if embedded and generator == "kicad":
         for i, marks in bookmarks.marks(file, [p.to_mm for p in doc.pages]).items():
             doc.pages[i].marks = marks

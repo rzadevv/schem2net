@@ -22,6 +22,9 @@
   straight on a pin.
 - Read Eagle's analog ground, two bars across a stem, and supply signs whose name is
   turned or set to one side.
+- Join Eagle's cross-reference labels to the wire they stand at by either end, also where
+  they are drawn a little short of it.
+- Set back every colour macOS shifted in an Eagle sheet, also where the wires barely moved.
 - Split Eagle parts set side by side, such as a row of pull-ups, by their names, and read a
   net name that overhangs its wire or stands a step past it where another sheet shows it too.
 - Know an Eagle sheet printed in black on macOS by the font its letters are drawn in, and
