@@ -12,6 +12,8 @@
   no value shown or a symbol of the designer's own.
 - Read parts drawn in a colour of their own, as those not fitted, OrCAD pins with a circle or
   set straight on a ground sign, and EasyEDA pins beside a no-connect cross.
+- Read OrCAD sheets in colours of the designer's own, single wires included, by the order
+  things are drawn in.
 - Read EasyEDA net labels set at the end of a wire on a sheet drawn large, and those set
   straight on a pin.
 - Read Eagle's analog ground, two bars across a stem, and supply signs whose name is

@@ -280,6 +280,11 @@ def _run(
             guessed = "eagle" if any(map(_in_eagles_font, doc.pages)) else None
         if not guessed:
             guessed = ingest.guess_by_colour(doc, profiles, converted=True)
+        if not guessed:  # nor its colours, in a theme of the designer's own: what follows what
+            for name, rules in profiles.items():
+                pages = palette.recolour_by_order(doc.pages, rules) if rules.inks_by_order else None
+                if pages:
+                    guessed, doc.pages, unsure = name, pages, True
         if guessed:
             generator, printed = guessed, True
     design = Design(

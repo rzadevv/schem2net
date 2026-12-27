@@ -176,3 +176,69 @@ def test_one_large_connector_does_not_weigh_the_names_left_over():
     parts = [part("J1", 200), part("R1", 2), part("R2", 2)]
     lost = [Issue(kind="designator_without_part")] * 3
     assert _reading_score([], parts, lost) == -6
+
+
+@pytest.mark.parametrize("name", ["NET", "D", "PA"])  # those of parts and pins alike
+def test_a_theme_of_the_designers_own_is_told_by_drawing_order(name):
+    """Capture draws the wires, each with its name, then each part: body, texts, pins. Here
+    the signs for power are drawn in the ink of most wires, and one wire has its own."""
+    black, green, brown, grey = (0, 0, 0), (0, 90, 0), (200, 120, 0), (120, 120, 120)
+    items = []
+
+    def line(ink, *points):
+        items.append(Path(len(items), [list(points)], 0.2, ink, None, seq=len(items)))
+
+    def text(word, x, y):
+        box = (x, y - 1, x + len(word), y)
+        items.append(Text(len(items), word, box, 1.2, 0, black, len(items)))
+
+    for k, ink in enumerate((black, green, black, black)):  # from the first pin of each part
+        line(ink, (10, 10 + 20 * k), (30, 10 + 20 * k))
+        text(f"{name}{k}", 15, 10 + 20 * k)
+    for k in range(9 if name == "PA" else 0):
+        line(green, (40, 3 * k), (50, 3 * k))
+        text(f"PA{k}", 42, 3 * k)
+    wired = [item for item in items if isinstance(item, Path)]
+    for k in range(5):
+        y = 10 + 20 * k
+        line(brown, (4, y - 2), (4, y + 2))
+        text(f"U{k + 1}", 2, y - 3)
+        text("LM358", 6, y + 3)
+        text("OUT", 5, y - 1)
+        text("7", 8, y - 1)
+        line(grey, (7, y), (10, y))
+        text("8", 2, y + 4)
+        line(grey, (4, y + 2), (4, y + 5))
+        line(black, (4, y + 5), (4, y + 6))  # a ground sign on the second pin
+        line(black, (3, y + 6), (5, y + 6))
+        text("GND", 3, y + 8)
+
+    def page(items):
+        return Page(
+            1,
+            60,
+            110,
+            paths=[i for i in items if isinstance(i, Path)],
+            texts=[i for i in items if isinstance(i, Text)],
+        )
+
+    rules = profile.load("orcad")
+    [back] = palette.recolour_by_order([page(items)], rules)
+    wires, parts = back.paths[: len(wired)], back.paths[len(wired) :]
+    assert all(rules.is_("wire", p.stroke) for p in wires)
+    assert [p.stroke for p in parts] == [(0, 0, 255), *[(255, 0, 0)] * 4] * 5
+    ink = {t.text: t.color for t in back.texts}
+    assert ink[f"{name}2"] == ink["GND"] == (255, 0, 0)
+    assert ink["U1"] == ink["LM358"] == (0, 0, 128)
+    assert ink["OUT"] == (0, 64, 128)
+    assert ink["7"] == ink["8"] == (0, 0, 0)
+
+    # Without a wire it is no such sheet, whatever else fits.
+    parts = page([i for i in items if i not in wired and i.seq > wired[-1].seq + 1])
+    assert palette.recolour_by_order([parts], rules) is None
+
+    # Programs that draw all the names together, after the lines, are not read so.
+    apart = [i for i in items if isinstance(i, Path)] + [i for i in items if isinstance(i, Text)]
+    for seq, item in enumerate(apart):
+        item.seq = seq
+    assert palette.recolour_by_order([page(apart)], rules) is None

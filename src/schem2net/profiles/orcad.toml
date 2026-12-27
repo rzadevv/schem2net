@@ -23,6 +23,7 @@ lines_in_pieces = true  # every outline is printed one line at a time
 fields_follow_symbol = true  # each part is drawn whole: its body, its texts, then its pins
 designator_first = true  # the designator, then the value and other properties
 pins_after_fields = true  # so a part's texts come between its body and its pins
+inks_by_order = true  # so in colours of the designer's own, each is known by what it follows
 labels_follow_flags = true  # an off-page arrow's name is drawn right after it
 
 [power]

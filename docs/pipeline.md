@@ -47,11 +47,13 @@ OrCAD. Profiles describe colours, order, label scope, scaling and pin placement;
 unknown keys fail validation. Where designers recolour nets and bodies (Altium, EasyEDA),
 the page's own colours are learned from the lines that meet pins. Export/print styles
 may lose colour or generator metadata. A greyscale print still tells the generator's
-colours apart, each by the grey it prints as, and they are worked out from that; for one
-in black alone `roles` infers those roles from each line's and
-text's shape, contacts and drawing order, with learned models. Unknown
-profiles are tried as alternatives and the selected guess is reported. This is a
-heuristic choice, not an accuracy certificate.
+colours apart, each by the grey it prints as, and they are worked out from that. An OrCAD
+sheet in colours of the designer's own is told by its drawing order: each part is drawn
+whole, so the ink before a designator is an outline's and the one after a pin number the
+pins', and the long lines that meet pins are wires. For a sheet in black alone `roles`
+infers those roles from each line's and text's shape, contacts and drawing order, with
+learned models. Unknown profiles are tried as alternatives and the selected guess is
+reported. This is a heuristic choice, not an accuracy certificate.
 
 ## Text and identity recovery
 

@@ -8,14 +8,16 @@ them to the profile's canonical colours using purely colour- and draw-order-inva
 geometric, topological, and text-pattern features.
 """
 
+import itertools
 import statistics
-from collections import Counter
+from collections import Counter, defaultdict
+from collections.abc import Iterable
 from dataclasses import replace
 
 from schem2net import geometry, ingest
 from schem2net.primitives import Color, Page, Path, Text
 from schem2net.profile import Profile
-from schem2net.refdes import UNPOP_VALUE, is_common_ref, is_part_value
+from schem2net.refdes import UNPOP_VALUE, is_common_ref, is_part_value, split_ref
 
 WHITE: Color = (255, 255, 255)
 INK_RADIUS = 12  # Chebyshev distance merging nearly identical RGB inks into one channel
@@ -27,6 +29,8 @@ ONE_INK = 0.8  # share of the texts in one ink that shows the ink tells no kinds
 UNPOPULATED = {"DNP", "DNF", "DNI", "NM", "NC"}  # written for a part's value
 STANDS = (-0.3, 1.0)  # mm from a text's foot to the wire or pin it stands on
 LABEL_WIRE_GAP = 2.0  # mm from a text box to the nearest wire segment
+MIN_NUMBERED = 0.15  # least share of the pins' lines drawn right after a number
+MIN_ORDERED = 3  # designators after an outline, and pins after their number, to go by
 LUMA = (0.30, 0.59, 0.11)  # weights of red, green and blue in the grey a colour prints as
 
 
@@ -338,3 +342,166 @@ def recolour_by_channels(page: Page, rules: Profile) -> Page | None:
             }
     new_texts = [replace(t, color=text_colours.get(id(t), t.color)) for t in page.texts]
     return replace(page, paths=new_paths, texts=new_texts)
+
+
+def recolour_by_order(pages: list[Page], rules: Profile) -> list[Page] | None:
+    """OrCAD pages in colours of the designer's own, in Capture's defaults again. Capture
+    draws the parts one after another, each whole: its outline, its designator, value and
+    other texts, then for each pin its name, its number and its line. So the ink before a
+    designator is an outline's, and the one after a number is the pins'. Wires, each with
+    its junctions and its name after it, come together before or after the parts, and may
+    have colours one by one, or that of the signs for power and ground. None unless
+    enough of the pages says so."""
+    drawn = [sorted([*p.paths, *p.texts], key=lambda item: item.seq) for p in pages]
+    runs = [run for items in drawn for run in _text_runs(items)]
+    told = [run for run in runs if len(run[1]) > 1]  # a name like D7 on its own is a wire's
+    behind = Counter(_ink(a) for _, texts, a in told if _is_line(a) and _is_number(texts[-1]))
+    pin, pins = behind.most_common(1)[0] if behind else (None, 0)
+    before = Counter(_ink(b) for b, texts, _ in told if is_common_ref(texts[0].text.strip()))
+    outlines = {c for c, n in before.items() if n >= MIN_ORDERED and c != pin}
+    lines = [p for page in pages for p in page.paths if _is_line(p) and _ink(p) == pin]
+    refs = sum(is_common_ref(t.text.strip()) for page in pages for t in page.texts)
+    led = sum(before[c] for c in outlines)
+    if led <= refs / 2 or pins < max(MIN_ORDERED, MIN_NUMBERED * len(lines)):
+        return None
+    pin_length = statistics.median(geometry.distance(*p.subpaths[0]) for p in lines)
+
+    maroon, red = min(rules.colors["wire"]), min(rules.colors["local_label"])
+    blue, navy = min(rules.colors["symbol"]), min(rules.colors["designator"])
+    number, name = sorted(rules.colors["pin_number"])
+    inks: dict[int, Color] = {}  # by path
+    for page, items in zip(pages, drawn, strict=True):
+        of_parts = {id(p) for p in page.paths if _ink(p) in outlines or _ink(p) == pin}
+        wires = _wires(items, of_parts, pin_length)
+        met = _ends(p for p in page.paths if id(p) in wires or _ink(p) == pin)
+        signs = {_ink(p) for p in page.paths if _is_line(p) and _ends([p]) & met}
+        for path in page.paths:
+            if id(path) in of_parts:
+                inks[id(path)] = red if _ink(path) == pin else blue
+            elif id(path) in wires:
+                inks[id(path)] = maroon
+            elif _ink(path) in signs and _ink(path) != WHITE:
+                inks[id(path)] = red
+
+    if maroon not in inks.values():
+        return None
+
+    words = {}
+    for path, texts, after in runs:
+        colours = [number] * len(texts)
+        role = inks.get(id(path))
+        if role == maroon or role == red and _ink(path) != pin:
+            colours[0] = red
+        elif role:
+            named = role == blue and split_ref(texts[0].text.strip())
+            if _is_line(after) and _ink(after) == pin and len(texts) > (2 if named else 1):
+                colours[-2] = name
+            if named:
+                colours[:2] = [navy] * min(2, len(texts))
+        words |= {id(t): c for t, c in zip(texts, colours, strict=True)}
+    return [
+        replace(
+            page,
+            paths=[
+                replace(
+                    p,
+                    stroke=inks.get(id(p), p.stroke) if p.stroke else None,
+                    fill=inks.get(id(p), p.fill) if p.fill else None,
+                )
+                for p in page.paths
+            ],
+            texts=[replace(t, color=words.get(id(t), t.color)) for t in page.texts],
+        )
+        for page in pages
+    ]
+
+
+def _wires(drawn: list[Path | Text], of_parts: set[int], pin_length: float) -> set[int]:
+    """The wires of a page and their junctions, by id: lines of one ink that are mostly
+    longer than a pin, on the whole page or among those drawn with no part in between,
+    where any meets a pin."""
+    pins = _ends(p for p in drawn if id(p) in of_parts and _is_line(p))
+
+    def are_wires(lines: list[Path]) -> bool:
+        length = statistics.median(
+            geometry.distance(p.subpaths[0][0], p.subpaths[0][-1]) for p in lines
+        )
+        return length > pin_length and bool(_ends(lines) & pins)
+
+    def by_ink(items: Iterable[Path | Text]) -> dict[Color | None, list[Path]]:
+        lines = defaultdict(list)
+        for item in items:
+            if _is_open(item) and id(item) not in of_parts:
+                lines[_ink(item)].append(item)
+        return lines
+
+    always = {ink for ink, lines in by_ink(drawn).items() if are_wires(lines)}
+    wires = set()
+    for of_part, stretch in itertools.groupby(drawn, lambda item: id(item) in of_parts):
+        for ink, lines in () if of_part else by_ink(stretch).items():
+            if ink in always or are_wires(lines):
+                wires |= {id(p) for p in lines}
+    ends = _ends(p for p in drawn if id(p) in wires)
+    dots = [  # drawn after a wire, or after the part whose pin meets one
+        p
+        for p in drawn
+        if isinstance(p, Path)
+        and not _is_open(p)
+        and geometry.longest_side(p.bbox) < pin_length / 2
+    ]
+    inks = set()
+    for dot in dots:
+        x0, y0, x1, y1 = (round(v * 10) for v in dot.bbox)
+        if not ends.isdisjoint(itertools.product(range(x0, x1 + 1), range(y0, y1 + 1))):
+            inks.add(_ink(dot))
+    wires |= {id(p) for p in dots if _ink(p) in inks and id(p) not in of_parts}
+    return wires
+
+
+def _ends(lines: Iterable[Path]) -> set[tuple[int, int]]:
+    """Where lines end, in tenths of a millimetre, with the places beside those."""
+    return {
+        (round(x * 10) + dx, round(y * 10) + dy)
+        for line in lines
+        if _is_open(line)
+        for x, y in (line.subpaths[0][0], line.subpaths[0][-1])
+        for dx in (-1, 0, 1)
+        for dy in (-1, 0, 1)
+    }
+
+
+def _text_runs(drawn: list[Path | Text]) -> list[tuple]:
+    """Texts drawn one after another, each run with the paths drawn before and after it."""
+    runs, start = [], None
+    for k, item in enumerate([*drawn, None]):
+        if isinstance(item, Text):
+            start = k if start is None else start
+        elif start is not None:
+            if start:
+                runs.append((drawn[start - 1], drawn[start:k], item))
+            start = None
+    return runs
+
+
+def _ink(path: Path) -> Color | None:
+    return path.stroke or path.fill
+
+
+def _is_line(path: Path | Text) -> bool:
+    return isinstance(path, Path) and not path.fill and [len(sub) for sub in path.subpaths] == [2]
+
+
+def _is_open(path: Path | Text) -> bool:
+    """A line that may turn, as a wire does, though not back to where it starts."""
+    return (
+        isinstance(path, Path)
+        and not (path.fill or path.curved)
+        and len(path.subpaths) == 1
+        and len(path.subpaths[0]) > 1
+        and path.subpaths[0][0] != path.subpaths[0][-1]
+    )
+
+
+def _is_number(text: Text) -> bool:
+    word = text.text.strip()
+    return len(word) <= 4 and word.isalnum() and any(c.isdigit() for c in word)

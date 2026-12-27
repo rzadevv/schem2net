@@ -84,6 +84,7 @@ class Profile:
     labels_follow_flags: bool = False  # each flag's name, in the label colour, follows it
     drawn_by_part: bool = False  # each part drawn whole, with designators between parts
     designator_first: bool = False
+    inks_by_order: bool = False  # what is drawn after what tells the inks of a theme apart
     pin_names_first: bool = False  # each pin's name is drawn right before its number
     bars_follow_labels: bool = False  # the bar over a label is drawn right after it
     value_before_designator: bool = False  # each part's value is drawn right before its designator
@@ -205,6 +206,7 @@ def parse(name: str, data: dict) -> Profile:
         labels_follow_flags=order.get("labels_follow_flags", False),
         drawn_by_part=order.get("by_part", False) or order.get("fields_follow_symbol", False),
         designator_first=order.get("designator_first", False),
+        inks_by_order=order.get("inks_by_order", False),
         pin_names_first=order.get("pin_names_first", False),
         bars_follow_labels=order.get("bars_follow_labels", False),
         value_before_designator=order.get("value_before_designator", False),
