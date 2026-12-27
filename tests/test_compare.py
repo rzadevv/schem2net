@@ -3,7 +3,7 @@ import json
 import pytest
 from typer.testing import CliRunner
 
-from schem2net import cli, compare, export
+from schem2net import cli, compare, export, kicad
 from schem2net.ir import Component, Design, InputError, Net, Pin, Source
 
 
@@ -68,8 +68,10 @@ def test_a_pin_of_another_number_on_the_same_net_is_one_difference():
 
 
 def test_open_pins_missing_parts_and_values():
-    here = _design({**NETS, "OUT": ["R1.2"]}, {"R1": "10K", "R2": "1k", "Q9": "BC547"})
-    there = _design({**NETS, "SDA": ["U7.1", "R1.1"]}, {"R1": "10k", "R2": "2k", "C1": "~"})
+    here = _design({**NETS, "OUT": ["R1.2"]}, {"R1": "10K 1%", "R2": "1k", "Q9": "BC547"})
+    there = _design(
+        {**NETS, "SDA": ["U7.1", "R1.1"]}, {"R1": "10k1%", "R2": "2k", "C1": "~", "J1": "USB"}
+    )
     there.nets[0].pins = [p for p in there.nets[0].pins if p[0] != "R1"]
     assert _found(here, there) == [
         ("other_net", "R1.1: on VIN here, on SDA there"),
@@ -107,3 +109,128 @@ def test_the_command_lists_the_differences(tmp_path):
     assert done.stdout == "connected here only: C1.1: on VIN here\n"
     done = CliRunner().invoke(cli.app, [*command[:2], command[1]])
     assert (done.exit_code, done.stdout) == (0, "")
+
+
+BOARD = """(kicad_pcb
+\t(version 20260206)
+\t(footprint "R_0402"
+\t\t(property "Reference" "R1"
+\t\t\t(at 0 0)
+\t\t)
+\t\t(property "Value" "10k")
+\t\t(attr smd)
+\t\t(fp_line (start 0 0) (end 1 1))
+\t\t(pad "1" smd rect
+\t\t\t(at 0 0)
+\t\t\t(net "VIN")
+\t\t\t(pinfunction "A")
+\t\t)
+\t\t(pad "2" smd rect
+\t\t\t(net "/OUT")
+\t\t)
+\t)
+\t(footprint "J"
+\t\t(layer "F.Cu")
+\t\t(property "Reference" "J1")
+\t\t(property "Value" "USB")
+\t\t(property "VALUE" "a field of the designer's own")
+\t\t(pad "1" thru_hole circle
+\t\t\t(net "VIN")
+\t\t)
+\t\t(pad "" np_thru_hole circle)
+\t\t(pad "2" thru_hole circle
+\t\t\t(net "/OUT")
+\t\t)
+\t\t(pad "2" smd rect
+\t\t\t(net "/OUT")
+\t\t)
+\t\t(pad "3" smd rect
+\t\t\t(net "unconnected-(J1-Pad3)")
+\t\t)
+\t\t(pad "4" smd rect
+\t\t\t(net "unconnected-(J1-Pad3)")
+\t\t)
+\t)
+\t(footprint "Logo"
+\t\t(property "Reference" "G***")
+\t\t(property "Value" "LOGO")
+\t)
+\t(footprint "Fiducial"
+\t\t(property "Reference" "FID1")
+\t\t(property "Value" "Fiducial")
+\t\t(attr smd board_only)
+\t)
+\t(segment (start 0 0) (end 1 1) (net "VIN"))
+)
+"""
+OLDER = """(kicad_pcb (version 20171130) (host pcbnew 5.1)
+  (net 0 "")
+  (net 1 VIN)
+  (net 2 /OUT)
+  (module R_0402 (layer F.Cu)
+    (fp_text reference R1 (at 0 0) (layer F.SilkS))
+    (fp_text value 10k (at 0 1) (layer F.Fab))
+    (fp_text user %R (at 0 0) (layer F.Fab))
+    (pad 1 smd rect (at 0 0) (size 1 1)
+      (net 1 VIN))
+    (pad 2 smd rect (at 1 0) (net 2 /OUT))
+  )
+  (module J (layer F.Cu)
+    (fp_text reference J1 (at 0 0))
+    (fp_text value USB (at 0 0))
+    (pad 1 thru_hole circle (net 1 VIN))
+    (pad 2 thru_hole circle (net 2 /OUT))
+    (pad 3 thru_hole circle (net 0 ""))
+    (pad 4 thru_hole circle)
+  )
+)"""
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        BOARD,
+        OLDER,
+        BOARD.replace("\t", "").replace("\n", " "),
+        BOARD.replace('\t(footprint "J"', '(footprint "J"'),  # as files with slipping indents
+        BOARD.replace('\t\t(pad "2" thru', '\t(pad "2" thru'),
+        BOARD.replace('\t\t(property "Reference" "J1"', '\t\t\t(property "Reference" "J1"'),
+        OLDER.replace("\n    (fp_text reference J1", " (fp_text reference J1"),
+        # a pad whose closing bracket comes late, as after teardrops in KiCad 9
+        BOARD.replace('(pinfunction "A")\n\t\t)', '(pinfunction "A")\n\t\t(uuid "u")\n\t\t)'),
+    ],
+)
+def test_a_board_is_read_however_it_is_laid_out(tmp_path, text):
+    (tmp_path / "x.kicad_pcb").write_text(text)
+    board = compare.read(tmp_path / "x.kicad_pcb")
+    assert [(c.ref, c.value, [p.num for p in c.pins]) for c in board.components] == [
+        ("R1", "10k", ["1", "2"]),
+        ("J1", "USB", ["1", "2", "3", "4"]),
+    ]
+    here = _design({"A": ["J1.1", "R1.1"], "B": ["J1.2", "R1.2"]}, {"R1": "10K"})
+    assert compare.differences(here, board) == []
+    swapped = _design({"A": ["J1.1", "R1.2"], "B": ["J1.2", "R1.1"], "C": ["J1.3", "J1.4"]})
+    assert [k for k, _ in _found(swapped, board)] == ["other_net"] * 2 + ["only_here"] * 2
+
+
+def test_a_board_laid_out_as_usual_is_not_parsed_whole(tmp_path, monkeypatch):
+    """Which would take ten seconds for one of 80 MB."""
+    parsed, parse = [], kicad.sexpr.parse
+    monkeypatch.setattr(kicad.sexpr, "parse", lambda text: parsed.append(text) or parse(text))
+    for text in (BOARD, OLDER):
+        (tmp_path / "x.kicad_pcb").write_text(text)
+        assert compare.read(tmp_path / "x.kicad_pcb").components
+    assert not [text for text in parsed if text.startswith("(kicad_pcb")]
+
+
+def test_a_pin_to_be_left_open_may_be_wired_all_the_same():
+    wired = _design({"unconnected-(J1-NC-Pad1)": ["J1.1", "R1.1"], "B": ["J1.2", "R1.2"]})
+    named = _design({"_a": ["J1.1", "R1.1"], "B": ["J1.2", "R1.2"]})
+    assert _found(named, wired) == []
+
+
+def test_a_board_that_is_cut_short_is_refused(tmp_path):
+    for text in (BOARD[:-20], BOARD[: BOARD.index('\t(footprint "J"')], "(kicad_sch)", ""):
+        (tmp_path / "x.kicad_pcb").write_text(text)
+        with pytest.raises(InputError, match="is no KiCad netlist or board"):
+            compare.read(tmp_path / "x.kicad_pcb")

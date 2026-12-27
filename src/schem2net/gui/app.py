@@ -324,9 +324,9 @@ class Window(QMainWindow):
         )
         self.no_library_action = self._action("&No Part Library", lambda: self._set_library(None))
         self.compare_action = self._action(
-            "&Compare with a Netlist…",
+            "&Compare with a Board or Netlist…",
             self.choose_netlist,
-            tip="List where the drawing and a KiCad netlist, such as the board's, disagree",
+            tip="List where the drawing and a KiCad board or netlist disagree",
         )
         self.no_compare_action = self._action("End Co&mparison", self.end_comparison)
         self.find_action = self._action("&Find…", self.find, key.Find)
@@ -933,22 +933,28 @@ class Window(QMainWindow):
     def choose_netlist(self):
         file, _ = QFileDialog.getOpenFileName(
             self,
-            "Compare with a Netlist",
+            "Compare with a Board or Netlist",
             str(self.folder),
-            "Netlists (*.net *.json);;All files (*)",
+            "Boards and netlists (*.kicad_pcb *.net *.json);;All files (*)",
         )
         if file:
             self.compare_with(Path(file))
 
     def compare_with(self, file: Path):
-        """List where the design and this netlist disagree, and keep the list up to date with
-        the corrections made."""
+        """List where the design and this board or netlist disagree, and keep the list up to
+        date with the corrections made."""
+        other = None
+        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)  # a big board takes seconds
         try:
             other = compare.read(file)
-        except (OSError, ValueError) as e:
-            self._error(
-                "Cannot compare", f"{file}: {e.strerror}" if hasattr(e, "strerror") else str(e)
-            )
+        except OSError as e:
+            why = f"{file}: {e.strerror}"
+        except ValueError as e:
+            why = str(e)
+        finally:
+            QApplication.restoreOverrideCursor()
+        if other is None:
+            self._error("Cannot compare", why)
             return
         other.source.file = file.name
         self.other = other

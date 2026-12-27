@@ -119,10 +119,10 @@ def export(
 @app.command("compare")
 def compare_(
     file: Annotated[Path, typer.Argument(help="A schematic PDF, or JSON written by extract.")],
-    netlist: Annotated[Path, typer.Argument(help="A KiCad netlist, or JSON written by extract.")],
+    netlist: Annotated[Path, typer.Argument(help="A KiCad netlist or board, or JSON of extract.")],
     library_dir: LibraryOption = None,
 ) -> None:
-    """List where a schematic and a netlist disagree; exits with code 4 where they do."""
+    """List where a schematic and a netlist or board disagree; exits with code 4 where they do."""
     other = compare.read(netlist)
     design = _load(file, library_dir=library_dir)
     _refuse(design)

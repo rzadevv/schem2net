@@ -52,7 +52,7 @@ schem2net-gui nsumo.pdf
 
 The desktop app shows the nets over the sheet. You can go through the issues one by one,
 follow a net, and correct names, pins and connections before you export. It can also compare
-the result with the netlist of a board and list where the two disagree.
+the result with a KiCad board or netlist and list where the two disagree.
 
 The [usage guide](docs/usage.md) covers the app, reading part of a page, OCR, and part
 libraries that fill in pin numbers the sheet does not print.

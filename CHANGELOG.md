@@ -13,7 +13,7 @@
   forward through what was selected; correct from the drawing by double-click or its menu, and
   a weakly joined net from its issue; tick an issue off and go on with Ctrl+Return; make a
   correction taken back again; go to a page by name; export the parts and the pins as CSV.
-- List where a schematic and a KiCad netlist disagree: `schem2net compare`, and in the desktop
+- List where a schematic and a KiCad board or netlist disagree: `schem2net compare`, and in the desktop
   application, where the list follows the corrections made.
 - Quit the desktop application on Ctrl+C in the terminal.
 - Fix the desktop application freezing at some window sizes while showing a whole page.

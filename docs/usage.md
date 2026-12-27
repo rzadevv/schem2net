@@ -56,18 +56,20 @@ schem2net export board.ir.json -o board.net
 The KiCad netlist contains numbered terminals (with `pinfunction` when a pin name
 was recovered); placeholders do not become physical pads. Assign footprints in KiCad.
 
-## Comparing with a netlist
+## Comparing with a board or netlist
 
 ```sh
-schem2net compare board.pdf board.net
+schem2net compare board.pdf board.kicad_pcb
 ```
 
-This lists where the drawing as read and a KiCad netlist, or JSON written by `extract`,
-disagree: pins on another net, pins connected on one side only, pins with another number,
-components on one side only and other values. Nets are told by the pins they share, whatever
-they are called, and components by their references. The exit code is 0 where nothing
-differs and 4 where something does. A difference may be a mistake in the reading or a real
-one; the list does not say which.
+This lists where the drawing as read and a KiCad board, a KiCad netlist, or JSON written by
+`extract` disagree: pins on another net, pins connected on one side only, pins with another
+number, components on one side only, and other values where both give one. Nets are told by
+the pins they share, whatever they are called, and components by their references; of two
+with one reference, only one is compared. Of a board, the nets its pads are assigned to are
+read, not its copper, and parts KiCad marks as not in the schematic are left out. The exit
+code is 0 where nothing differs and 4 where something does. A difference may be a mistake in
+the reading or a real one; the list does not say which.
 
 ## Optional part libraries
 
@@ -160,8 +162,8 @@ From a checkout, `uv sync --extra gui` then `uv run schem2net-gui`.
   that reads the file differently, starts without them.
 - In Properties, a double-click on a pin goes to its net, or from a net to the component;
   on a page of a net, to where the net is on it.
-- **File › Compare with a Netlist** lists where the drawing and a KiCad netlist, such as the
-  board's, disagree, as `schem2net compare` does. Selecting a difference shows the pin, and
+- **File › Compare with a Board or Netlist** lists where the drawing and a KiCad board or
+  netlist disagree, as `schem2net compare` does. Selecting a difference shows the pin, and
   the list follows the corrections made.
 - **File › Part Library** chooses an index made by `index-library`, as `--library`
   does, and reads the open file again with it. The choice is kept;

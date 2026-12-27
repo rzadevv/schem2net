@@ -1308,6 +1308,7 @@ def test_differences_from_a_netlist_go_as_they_are_corrected(app, window, tmp_pa
     window.extract()  # the comparison is made again with the new reading
     _wait(app, lambda: window.process is None and window.report_pages)
     assert window.disagreed
+    assert app.overrideCursor() is None  # shown while a big board is read
     window.no_compare_action.trigger()
     assert not window.differences_dock.isVisible() and window.disagreed == []
 

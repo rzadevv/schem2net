@@ -18,11 +18,12 @@ DIFFERENCE_TEXT = {
 
 
 def read(file: Path) -> Design:
-    """A KiCad netlist, or JSON that schem2net wrote."""
+    """A KiCad netlist or board, or JSON that schem2net wrote."""
+    readers = {".json": Design.load, ".kicad_pcb": kicad.read_board}
     try:
-        return Design.load(file) if file.suffix.lower() == ".json" else kicad.read_netlist(file)
+        return readers.get(file.suffix.lower(), kicad.read_netlist)(file)
     except (ValueError, IndexError, TypeError, AttributeError) as e:
-        raise InputError(f"{file.name} is no KiCad netlist or schem2net JSON") from e
+        raise InputError(f"{file.name} is no KiCad netlist or board, nor schem2net JSON") from e
 
 
 def differences(design: Design, other: Design) -> list[dict]:
@@ -37,9 +38,10 @@ def differences(design: Design, other: Design) -> list[dict]:
     found += [_entry("part_extra", ref, here[ref].value) for ref in here.keys() - there.keys()]
     both = here.keys() & there.keys()
     for ref in both:
-        mine, theirs = here[ref].value or "", there[ref].value or ""
-        if theirs not in ("", "~") and mine.casefold() != theirs.casefold():
-            found.append(_entry("value", ref, f"{mine or 'none'} here, {theirs} there"))
+        mine, theirs = here[ref].value, there[ref].value
+        plain = {"".join((value or "~").casefold().split()) for value in (mine, theirs)}
+        if len(plain) > 1 and "~" not in plain:  # a sheet need not print every value
+            found.append(_entry("value", ref, f"{mine} here, {theirs} there"))
 
     nets_here, nets_there = _nets(design, both), _nets(other, both)
     shared = Counter(
@@ -82,10 +84,11 @@ def _entry(kind: str, ref: str, note: str | None, pin: PinRef | None = None) -> 
 
 def _nets(design: Design, refs) -> dict[PinRef, str]:
     """The net of every pin joined to another, of these components."""
-    return {
-        tuple(pin): net.id
-        for net in design.nets
-        if len(set(map(tuple, net.pins))) > 1
-        for pin in net.pins
-        if pin[0] in refs
-    }
+    found = {}
+    for net in design.nets:
+        # KiCad gives a pin left open a net of its own, with every pad of it; but it names a net
+        # so too where a pin that was to be left open is wired to another part
+        left_open = (net.name or "").startswith("unconnected-(")
+        if len({ref for ref, _ in net.pins} if left_open else set(map(tuple, net.pins))) > 1:
+            found |= {tuple(pin): net.id for pin in net.pins if pin[0] in refs}
+    return found
