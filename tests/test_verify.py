@@ -270,6 +270,47 @@ def test_used_sources_copies_and_missing_files_are_kept_out(bench, unchecked_bui
     assert found["zipped"]["reasons"] == ["provenance: repository already in corpus a"]
 
 
+def test_an_easyeda_source_edited_since_its_pdf_is_a_mismatch(bench, unchecked_builds):
+    def wires(moved):
+        # The lines pdf() draws, in 10 mil units with y down, from a corner of their own.
+        ends = [(100, 10 + 5 * k) for k in range(60)]
+        shift = [37 + 11 * k if k < moved else 0 for k in range(60)]
+        return [
+            f"W~{x / 0.72} {-y / 0.72 + s} {(x + 100) / 0.72} {-y / 0.72 + s}~#008800~1"
+            for (x, y), s in zip(ends, shift, strict=True)
+        ]
+
+    for name, moved in (("same", 0), ("edited", 20)):
+        sheet = {"shape": wires(moved)}
+        out = built(bench, name, REFS, REFS)
+        # Projects store each sheet as an object or, in older versions, as a string.
+        body = json.dumps(sheet) if moved else sheet
+        (out / "schematic.json").write_text(json.dumps({"schematics": [{"dataStr": body}]}))
+    projects = [
+        Project(name=n, easyeda="b.json", pdf="b.pdf", license="MIT") for n in ("same", "edited")
+    ]
+    truth(bench / "build" / "p" / "edited" / "truth.net", REFS[::-1])  # nets of its own
+    found = records(bench, projects)
+    assert found["same"]["wires_drawn"] == 1.0
+    assert not any("wire ends" in r for r in found["same"]["reasons"])
+    assert found["edited"]["wires_drawn"] < 0.8
+    assert any("wire ends not on the PDF" in r for r in found["edited"]["reasons"])
+
+
+def test_an_easyeda_source_is_laid_over_its_pdf_at_any_size(tmp_path):
+    """An A3 sheet fitted to the paper: a size rounded to a thousandth is a millimetre off."""
+    size = 0.6649  # points a unit
+    wires = [((20 * k, 30 + 7 * k), (20 * k + 95 + 13 * (k % 9), 30 + 7 * k)) for k in range(75)]
+    wires = [((x0, y0), (x1, y1)) for (x0, y0), (x1, y1) in wires if x1 * size < 1180]
+    page = PdfBuilder(width=1190, height=842)
+    for a, b in wires:
+        page.line(*((size * x, 842 - size * y) for x, y in (a, b)))
+    page.save(tmp_path / "schematic.pdf")
+    shapes = [f"W~{a[0]} {a[1]} {b[0]} {b[1]}~#008800~1" for a, b in wires]
+    (tmp_path / "schematic.json").write_text(json.dumps({"shape": shapes}))
+    assert verifying._wires_drawn(tmp_path) == 1.0
+
+
 def test_an_independent_corpus_is_held_out_whole(bench):
     with pytest.raises(ValueError, match="held out whole"):
         records(bench, [], tier="independent")
@@ -396,10 +437,8 @@ def test_parts_not_printed_by_design_are_no_mismatch(bench):
     for c in design.components:
         c.value = "100.0" if c.ref.startswith("R10") else None
     (out / "truth.net").write_text(export.kicad_netlist(design))
-    (out / "schematic.json").write_text(
-        "T~L~0~0~0~#000080~Arial~~~~~comment~H1~0~start~g1~0~"
-        "T~L~0~0~0~#000080~Arial~~~~~comment~H2~0~start~g2~0~"
-    )
+    hidden = [f"T~L~0~0~0~#000080~Arial~~~~~comment~H{k}~0~start~g{k}~0~" for k in (1, 2)]
+    (out / "schematic.json").write_text(json.dumps({"shape": hidden}))
     project = Project(name="board", easyeda="b.json", pdf="b.pdf", license="MIT")
     text = records(bench, [project])["board"]["text"]
     assert text["refs_unprinted"] == ["H1", "H2"] and text["refs_channel"] == ["1U3", "2U3"]

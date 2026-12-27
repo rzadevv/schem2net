@@ -6,17 +6,21 @@ metadata, and the repository's history. See docs/benchmark.md, "Verifying a corp
 """
 
 import hashlib
+import itertools
 import json
 import math
 import re
+import statistics
 import subprocess
 import tomllib
+import zipfile
+from collections import Counter, defaultdict
 from dataclasses import asdict
 from pathlib import Path
 
 import pypdfium2 as pdfium
 
-from schem2net import ingest, kicad, sexpr
+from schem2net import ingest, kicad, pdf, sexpr
 from schem2net.bench import corpus as corpora
 from schem2net.bench.score import score
 from schem2net.primitives import Document
@@ -26,6 +30,8 @@ TIERS = ("exploratory", "development", "independent")
 REF_COVERAGE = 0.95  # of the truth's designators, printed in the PDF's text
 EXTRA_REFS = 0.05  # designators printed that the truth lacks, beyond 3
 NAME_COVERAGE = 0.8  # of the truth's chosen net names, printed
+WIRES_DRAWN = 0.95  # of an EasyEDA source's wire ends, drawn; not in seals older than it
+EASYEDA_UNITS = (0.254, 25.4 / 72)  # mm its unit is printed as: 10 mil, or a point
 # Names a tool makes up for an unnamed net: KiCad, Eagle, Altium, OrCAD, EasyEDA.
 AUTO_NAME = re.compile(r"^(Net-\(|unconnected-\(|N\$\d+$|Net[A-Z]+\w*_\w+$|N\d{3,}$|Net_\d+$|\$)")
 BALL = re.compile(r"([A-HJ-NPR-Y]{1,2})(\d{1,2})")  # a ball grid's pin: rows skip I O Q S Z
@@ -245,6 +251,10 @@ def _check(corpus, project, seen, others, fork_of) -> dict:
     made = ingest.signed_by(Document([], meta))
     if record["evidence"] == "revision only" and made not in (None, record["generator"]):
         blocking.append(f"mismatch: the PDF has no readable text and is by {made}, not its source")
+    if project.easyeda and (share := _wires_drawn(out)) is not None:
+        record["wires_drawn"] = round(share, 3)
+        if share < WIRES_DRAWN:
+            blocking.append(f"mismatch: {1 - share:.0%} of the source's wire ends not on the PDF")
     record["decision"] = "quarantine" if blocking else "verified"
     return record
 
@@ -407,6 +417,69 @@ def _sheets(out: Path) -> int | None:
         r"\(sheet \(number ", (out / "truth.net").read_text(errors="replace", encoding="utf-8")
     )
     return len(found) or None
+
+
+def _wires_drawn(out: Path) -> float | None:
+    """The share of an EasyEDA source's wire ends that its PDF draws, each sheet laid on
+    the page at the size and place that fit it best: a source edited since its PDF was made
+    may print the same names. None where the source has no wires to lay."""
+    source = out / "schematic.json"
+    if not source.exists() or zipfile.is_zipfile(source):
+        return None  # no EasyEDA (Std) drawing
+    data = json.loads(source.read_text(encoding="utf-8"))
+    pages = []
+    for page in pdf.read(out / "schematic.pdf").pages:
+        lines = [s for p in page.paths for sub in p.subpaths for s in itertools.pairwise(sub)]
+        pages.append((lines, {(round(4 * x), round(4 * y)) for line in lines for x, y in line}))
+    found = total = 0
+    for sheet in data.get("schematics") or [{"dataStr": data}]:
+        body = sheet.get("dataStr") or {}
+        body = json.loads(body) if isinstance(body, str) else body
+        wires = []
+        for shape in body.get("shape", []):
+            if shape.startswith("W~"):
+                values = [float(v) for v in shape.split("~")[1].split()]
+                wires += itertools.pairwise(zip(values[::2], values[1::2], strict=False))
+        total += 2 * len(wires)
+        best = 0
+        for page in pages:
+            best = max(best, _laid(wires, *page))
+            if best == 2 * len(wires):
+                break
+        found += best
+    return found / total if total else None
+
+
+def _laid(wires: list, lines: list, drawn: set) -> int:
+    """How many of the wires' ends meet the end of a drawn line at the best size and place.
+    `drawn` holds those ends in quarters of a millimetre."""
+    ends = [p for wire in wires for p in wire]
+    longest = sorted(lines, key=lambda s: -math.dist(*s))[:5000]  # wires, not letters' strokes
+    corners = {p for line in longest for p in line}
+    # Whatever the size, the wires' lengths and those of their lines share one ratio.
+    lengths = sorted({round(math.dist(*w), 1) for w in wires if math.dist(*w) >= 30})[-60:]
+    printed = sorted({round(math.dist(*s), 2) for s in longest if math.dist(*s) >= 5})[-400:]
+    ratios = defaultdict(list)
+    for a, b in itertools.product(lengths, printed):
+        if 0.1 < b / a < 1.2:
+            ratios[round(b / a, 3)].append(b / a)
+    likely = sorted(ratios.values(), key=len)[-6:]
+    best = 0
+    for size in (*EASYEDA_UNITS, *map(statistics.median, likely)):
+        shifts = Counter(
+            (round(px - size * x, 1), round(py - size * y, 1))
+            for x, y in ends[:: len(ends) // 60 + 1]
+            for px, py in corners
+        )
+        for (dx, dy), _ in shifts.most_common(6):
+            met = 0
+            for x, y in ends:
+                gx, gy = round(4 * (size * x + dx)), round(4 * (size * y + dy))
+                met += any((gx + i, gy + j) in drawn for i in (-1, 0, 1) for j in (-1, 0, 1))
+            if met == len(ends):
+                return met
+            best = max(best, met)
+    return best
 
 
 def _hidden(project, out: Path, clone: Path | None) -> set[str]:

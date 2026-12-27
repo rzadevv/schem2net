@@ -384,6 +384,9 @@ hashes to `bench/verified_<corpus>.json`:
   truth's designators and 20% of its chosen net names (bus members count when their
   bus is printed), print no more than three, or 5%, designators the truth lacks, not
   predate the source's last change and have no fewer pages than the source has sheets.
+  An EasyEDA (Std) source is also laid over its PDF: 95% of its wire ends must be drawn
+  there, since a source edited after its PDF was made may still print the same names. Wires
+  taken out of the source, or a small sheet redrawn beside large ones, still pass.
   Not counted as left out: designators the source hides (EasyEDA, KiCad), printed run
   into their own value (`R100100.0`), and instances of a repeated channel drawn once
   (`1U3` where `U3` is printed); they are listed, and the truth keeps them. Printed

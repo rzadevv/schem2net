@@ -135,6 +135,27 @@ By evidence:
 - Of the 171 silent wrong pins, 31 are in `molunsmarthome-tuya`, 24 in
   `2013-2015-honda-civic-automatic-climate`, 21 in `mit-pico-grid` and 18 in `openht-hw`.
 
+## After the reading
+
+Added after the results were known. It changes no figure and no outcome above.
+
+Following the silent errors of `2013-2015-honda-civic-automatic-climate` back to its sheet
+showed that the sheet was read as printed and that its source had been edited since: it wires
+other pins together. Every EasyEDA source of the panel was then laid over its PDF without the
+extractor. In 27 of the 30, 99% or more of the source's wire ends are drawn on the PDF. In
+three they are not: that design (86%), `stm32-charging-pile` (37%) and `molunsmarthome-tuya`
+(24%). In the last two the parts' names stand in other places as well.
+
+- These three hold 383 pins, 36 of the comparator's silent wrong pins and 55 of the
+  candidate's. On the other 99 designs both left 116, a change in silent error rate of 0.0000
+  [−0.0006, +0.0006], and pin accuracy went from 0.813 to 0.837 [+0.014, +0.036].
+- This is no result. The look began at the design that hurt the candidate most, and only
+  EasyEDA sources were checked; the other programs' may hold errors that count for or against
+  either version.
+- `verify-corpus` now keeps out an EasyEDA (Std) design with under 95% of its wire ends drawn,
+  so that the next panel is checked before it is read. The shares above come from the first
+  form of that check, since refined on development designs only.
+
 ## Limitations
 
 - One panel of 102 public designs, mostly hobby and small-team boards. 21 of them are PDFs
