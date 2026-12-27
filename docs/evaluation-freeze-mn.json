@@ -1,0 +1,173 @@
+{
+ "status": "frozen: candidate, comparators, image and panel pinned; the panel has not been read",
+ "frozen_on": "2026-12-27",
+ "protocol": "docs/evaluation-protocol.md, with the departures below",
+ "departures": [
+  "the panel is corpora M and N read together and pooled: owners set aside by a hash of their names before any design was read, from the searches registered in bench/discovery_l.json and bench/discovery_n.json; the other owners are corpora L, on which the reader was developed, and O, of which only totals were read",
+  "one library-free reading only",
+  "a PDF with no readable text that is signed by another program than its source's is kept out as a mismatch: a rule added on 2026-12-27, after watched designs of corpora O and Q showed the gap and before any design of M or N was checked",
+  "the comparator is the version frozen for corpus J, 793e628; the November 5 extractor 5d2417c is read beside it and described, with no test",
+  "other programs read the same PDFs once and are scored by the same scorer; described, with no test",
+  "net_jaccard, how much of each net is alike, is reported beside the rest, as other work reports it; described, with no test"
+ ],
+ "runner": {
+  "commit": "cc06453b996458d9f05ce6384fc8fa87e62d8a0a",
+  "wheel_sha256": "b74a806a0f4cbe44e90fa86337d918097c7af34ecf90aff8ce4031c8389946f0",
+  "code_sha256": "83446302e8e18c38983fe7e9fd58c2d82d7169a441ce0e49b74ada40ff3d1928"
+ },
+ "candidate": {
+  "commit": "cc06453b996458d9f05ce6384fc8fa87e62d8a0a",
+  "wheel_sha256": "b74a806a0f4cbe44e90fa86337d918097c7af34ecf90aff8ce4031c8389946f0",
+  "code_sha256": "83446302e8e18c38983fe7e9fd58c2d82d7169a441ce0e49b74ada40ff3d1928"
+ },
+ "comparator": {
+  "commit": "793e62814af258de9a0ae61fadb017dab61a8260",
+  "wheel_sha256": "2de8f10ab9cc3e54d1d176622b8cf77e14ff439193e1c3568eaf200409fc1362",
+  "code_sha256": "86bd999e92c85452744236788bb0e768b5ec988dceb60286e6ff534596a22277"
+ },
+ "earlier_extractor": {
+  "commit": "5d2417c3bd93559255ccf40aee803411f841af24",
+  "wheel_sha256": "691529f97575a0b26b78a6feb3821b429015fbd5a0ceb8e19c0f75d9dbb76117",
+  "code_sha256": "acfacb0012b8455f4e9a945c56ab4ab9fcca9289e0cdc35825f84994815cf2a8"
+ },
+ "learned_files": {
+  "candidate": {
+   "roles.npz": "cfd2f8fbc5a1ec6f9a69245895521ddd198b1dadd5458940174a0457a67bb3d3",
+   "designators.npz": "194d40d215ae4d4b5663ba1925d6f0737eda1cf03a49679107669edda667ae1d",
+   "groups.npz": "df76d056da2aebf2b2440b392b7d8db1bdc9c94dbe912b995c93594cddbd27be",
+   "eagle_font.json": "a83c657ca7d303240725d8c6d4d17bc38bad3d71caf4cdf266e78045fba08e23",
+   "eagle_fills.json": "236f8232106bb6a4d53a110ae4575d758c15b88d037ea5e2a8d1e0eb0805a546",
+   "kicad_font.json": "fd6e5b1d7d1a3c26207c43ac203516bd831bfe89c2ddb856d6be0d449c0bd4d4"
+  },
+  "comparator": {
+   "roles.npz": "7a0be789e0c2fa62ca854ff7c209fb1c5d543e7ef3721ef4e3842ce711c17dfc",
+   "designators.npz": "194d40d215ae4d4b5663ba1925d6f0737eda1cf03a49679107669edda667ae1d",
+   "groups.npz": "df76d056da2aebf2b2440b392b7d8db1bdc9c94dbe912b995c93594cddbd27be",
+   "eagle_font.json": "077d5e32a5091ab94c4802c06bde316dfa900204724c52d969526e61ee7a7221",
+   "eagle_fills.json": "236f8232106bb6a4d53a110ae4575d758c15b88d037ea5e2a8d1e0eb0805a546",
+   "kicad_font.json": "fd6e5b1d7d1a3c26207c43ac203516bd831bfe89c2ddb856d6be0d449c0bd4d4"
+  },
+  "earlier_extractor": {
+   "roles.npz": "20fb10407b4fb8799fb54b4337ac9429db3ccf911aed3c836e4206f9d9da2e3b",
+   "designators.npz": "194d40d215ae4d4b5663ba1925d6f0737eda1cf03a49679107669edda667ae1d",
+   "groups.npz": "df76d056da2aebf2b2440b392b7d8db1bdc9c94dbe912b995c93594cddbd27be",
+   "eagle_font.json": "077d5e32a5091ab94c4802c06bde316dfa900204724c52d969526e61ee7a7221",
+   "eagle_fills.json": "c10c8a8bf5e73123b6f200d99a2827c517cefa61495efaca8a5e4b772f0b7d6a"
+  }
+ },
+ "environment": {
+  "dockerfile": "docker/Dockerfile.eval",
+  "build": "make eval-image EVAL_RUNNER=cc06453 EVAL_CANDIDATE=cc06453 EVAL_COMPARATOR=793e628 (and 5d2417c)",
+  "images": {
+   "schem2net-eval:cc06453-cc06453-793e628": "sha256:ef601cb72c7da8c06ae6942c2a396ae1dcbc8e77a64eee409b5ab157957fffdc",
+   "schem2net-eval:cc06453-cc06453-5d2417c": "sha256:33596ec2c0a048ec30d5f016b15db57a3a0cf34cd394bd60e4139ffacf58418d"
+  },
+  "requirements_sha256": "a62cd9367da6c2a791e1aceca57ebc6966c19fd9061379d5d0bd4726affd6a62",
+  "python": "3.13.15",
+  "machine": "x86_64",
+  "dependencies": {
+   "numpy": "2.5.3",
+   "pydantic": "2.13.5",
+   "pypdfium2": "5.13.0",
+   "scipy": "1.18.1",
+   "typer": "0.27.2"
+  },
+  "pdfium": "153.0.7999.0",
+  "fonts": {
+   "count": 0,
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "limits": {
+   "workers": 2,
+   "address_space_bytes": 4294967296,
+   "seconds_per_design": 1800,
+   "docker": "--network=none --read-only --cpus 2 --memory 8g"
+  }
+ },
+ "statistics": {
+  "resampling": "source groups",
+  "draws": 2000,
+  "seed": 0,
+  "interval": "95% percentile, paired",
+  "silent_margin": 0.001,
+  "pin_margin": -0.002
+ },
+ "panel": {
+  "corpora": {
+   "m": {
+    "manifest": "bench/corpus_m.toml",
+    "manifest_sha256": "1c9eb11a64299075f2cdeba30362de02f4b313ad7019e435ee7475c2cb61d95a",
+    "seal": "bench/verified_m.json",
+    "seal_sha256": "d761377780a18566aafd37124d76585348c867a682dfcafb6c998141e05afe18"
+   },
+   "n": {
+    "manifest": "bench/corpus_n.toml",
+    "manifest_sha256": "4ed401c438242bc09f2e99d84178f540c5847e6d5896ad2c73c527f636198430",
+    "seal": "bench/verified_n.json",
+    "seal_sha256": "ce15e581fdfd0ec8baee535c7b8103154ec8e9f3b2b5096faa31bae6faae7d85"
+   }
+  },
+  "designs": 102,
+  "groups": 97,
+  "by_generator": {
+   "easyeda": 30,
+   "eagle": 17,
+   "altium": 20,
+   "kicad": 35
+  },
+  "kept_out": {
+   "docker-eagle": [
+    "provenance: the same design as bench/build/l/flight1 (100% of nets)"
+   ],
+   "embello": [
+    "provenance: the same design as bench/build/l/lpc810 (100% of nets)"
+   ],
+   "external": [
+    "provenance: the same design as bench/build/l/roguemaster-flipperzero-firmware-wplugin (100% of nets)"
+   ],
+   "paolo-maffei-embello": [
+    "provenance: the same design as bench/build/l/lpc810 (100% of nets)"
+   ],
+   "unleashedapps": [
+    "provenance: the same design as bench/build/l/roguemaster-flipperzero-firmware-wplugin (100% of nets)"
+   ]
+  },
+  "no_schematics": {
+   "names": [
+    "5vto3v3-voltagedivider",
+    "arcadaptor",
+    "automated-sleep-lamp",
+    "development-of-a-dorsoventral-ballistoca",
+    "electroestimulatorhardware",
+    "pnc-modules",
+    "proiecte-cef",
+    "tg-watch02-pcb",
+    "udawa"
+   ],
+   "told_by": "the pages rendered with PDFium and looked at after the candidate was pushed and before any reading; no page of these draws a schematic",
+   "use": "the primary result counts every verified design, these too; the same figures without them are given beside it"
+  }
+ },
+ "other_programs": {
+  "SchematicNetlist": {
+   "source": "https://github.com/sphrd/SchematicNetlist",
+   "commit": "16083934b8eecf345b212d174865a4ceb2b70368",
+   "image_id": "sha256:232250513eac6b0917fe01bf8f3ac330e08e1856669ffa3d1124980bc8077e9b",
+   "adapter_sha256": "e870eb3184e8a3a91673616ff295c92d3bc8884380d3278c410c086382aba0b1"
+  },
+  "net-tracer": {
+   "source": "https://github.com/duntik/net-tracer",
+   "commit": "60aa9f8c69cf4c476ffcd26c56223eeab33ab4b3",
+   "image_id": "sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e",
+   "adapter_sha256": "acb302af4fec29465d148cf16c39b93fc3c35217667321ea4078bc6ed684bd35"
+  },
+  "schematic-pdf-to-json": {
+   "source": "https://github.com/ght123247/schematic-pdf-to-json",
+   "commit": "369ac274468f0b0aeac2e9eb8e39bcb190fda5c2",
+   "image_id": "sha256:3006c313e8a26ca6a99fa5a9a5a7568a81040dd1bea76676e46fb9ec4e175e1f",
+   "adapter_sha256": "6b9cc3a841125d9b7a9b15fbb0c71433e59a51daaffd538e3fe5a5bc6400ba87"
+  },
+  "limits": "no network, one CPU, 2 GB, 180 s per design; a reading that fails scores no pins",
+  "scored_in_their_favour": "a pin given by its name counts as that pad, a pin listed twice counts once, unnumbered ends of a two-ended part are taken as 1 and 2, and text beside a pin that is neither is left out"
+ }
+}
