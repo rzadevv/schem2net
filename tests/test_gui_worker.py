@@ -6,6 +6,7 @@ import pytest
 
 from schem2net import pdf
 from schem2net.gui import worker
+from schem2net.ir import Design, Source
 
 
 def _argv(monkeypatch, *args):
@@ -15,12 +16,12 @@ def _argv(monkeypatch, *args):
 def test_run_writes_design_last(tmp_path, monkeypatch):
     written = []
 
-    class Design:
-        def save(self, path):
-            written.append(("design", sorted(p.name for p in tmp_path.iterdir())))
-            path.write_text("{}")
+    def save(design, path):
+        written.append(("design", sorted(p.name for p in tmp_path.iterdir())))
+        path.write_text("{}")
 
-    extraction = SimpleNamespace(design=Design())
+    monkeypatch.setattr(Design, "save", save)
+    extraction = SimpleNamespace(design=Design(source=Source(file="in.pdf")))
     monkeypatch.setattr(worker.pipeline, "run", lambda file, **options: extraction)
     monkeypatch.setattr(worker.report, "pictures", lambda file, e: [])
     monkeypatch.setattr(worker.report, "render", lambda e, pictures: "<html/>")
@@ -30,8 +31,8 @@ def test_run_writes_design_last(tmp_path, monkeypatch):
 
     assert (tmp_path / "report.html").read_text() == "<html/>"
     assert json.loads((tmp_path / "review.json").read_text()) == ["a"]
-    # design.ir.json marks a finished run, so the other two exist before it is saved
-    assert written == [("design", ["report.html", "review.json"])]
+    # design.ir.json marks a finished run, so the others exist before it is saved
+    assert written == [("design", ["extraction.pickle", "report.html", "review.json"])]
     assert (tmp_path / "design.ir.json").exists()
 
 

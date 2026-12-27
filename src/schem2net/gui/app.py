@@ -2,8 +2,13 @@
 what to check. Extraction runs `schem2net.gui.worker` in a process of its own; the nets
 are shown in the page `schem2net report` writes, driven through `view.js`."""
 
+import contextlib
+import hashlib
 import json
 import os
+import pickle
+import signal
+import socket
 import sys
 from pathlib import Path
 from urllib.parse import unquote
@@ -15,6 +20,8 @@ from PySide6.QtCore import (
     QPointF,
     QProcess,
     QSettings,
+    QSocketNotifier,
+    QStandardPaths,
     Qt,
     QTemporaryDir,
     QTimer,
@@ -34,22 +41,26 @@ from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
+    QComboBox,
+    QCompleter,
     QDialog,
     QDialogButtonBox,
     QDockWidget,
     QFileDialog,
     QFormLayout,
+    QHBoxLayout,
     QHeaderView,
-    QInputDialog,
     QLabel,
     QLineEdit,
     QListWidget,
+    QListWidgetItem,
     QMainWindow,
     QMessageBox,
     QProgressBar,
     QPushButton,
     QStackedWidget,
     QStyle,
+    QStyledItemDelegate,
     QTableWidget,
     QTableWidgetItem,
     QTabWidget,
@@ -63,7 +74,7 @@ from PySide6.QtWidgets import (
 from schem2net import __version__, export, library, report
 from schem2net.files import protect_source, stem, write_text
 from schem2net.gui import corrections
-from schem2net.ir import LOW_CONFIDENCE, Design, Net, natural_key, net_label
+from schem2net.ir import LOW_CONFIDENCE, Component, Design, Net, natural_key, net_label
 
 WORLD = QWebEngineScript.ScriptWorldId.ApplicationWorld  # view.js, apart from the page's
 KEY = Qt.ItemDataRole.UserRole  # an item's id, or a group's kind
@@ -101,7 +112,7 @@ EXPORTS = [  # menu entry, file type, pattern, suffix, write(window, path)
         "HTML report",
         "*.html",
         ".html",
-        lambda w, p: write_text(p, w._output("report.html").read_text(encoding="utf-8")),
+        lambda w, p: write_text(p, w._report()),
     ),
 ]
 
@@ -138,9 +149,12 @@ class Window(QMainWindow):
     def __init__(self):
         super().__init__()
         self.file: Path | None = None
-        self.design: Design | None = None
+        self.reading: corrections.Reading | None = None  # the results, as corrected so far
+        self.base: corrections.Reading | None = None  # the results as extracted
+        self.extraction = None  # what the report draws, read once a correction needs it
+        self.kept: Path | None = None  # where corrections and ticks are saved
+        self.kept_text: str | None = None  # what this window last read or wrote there
         self.pins, self.net_of, self.guessed = {}, {}, set()  # lookups into the design
-        self.review: list[dict] = []
         self.out: QTemporaryDir | None = None  # the worker's output, kept while shown
         self.process: QProcess | None = None
         self.clock = QElapsedTimer()
@@ -155,9 +169,9 @@ class Window(QMainWindow):
         if default is None or (default and not Path(default).is_dir()):
             default = os.environ.get("SCHEM2NET_LIBRARY")  # the command line's default too
         self.library: Path | None = Path(default) if default else None
-        self.checked: set[int] = set()  # the review entries ticked off
-        self.undone: list[tuple] = []  # what each correction replaced
-        self.unsaved = False  # corrections made since the last export
+        self.checked: set[str] = set()  # ids of the review entries ticked off
+        self.undone: list[corrections.Reading] = []  # what each correction replaced
+        self.unsaved = False  # corrections that could not be saved, nor exported since
 
         self.setWindowTitle("schem2net")
         self.setAcceptDrops(True)
@@ -177,6 +191,14 @@ class Window(QMainWindow):
         self.web.setHtml("")
         self.tabs.currentChanged.connect(self._update)
         self._update()
+
+    @property
+    def design(self) -> Design | None:
+        return self.reading and self.reading.design
+
+    @property
+    def review(self) -> list[dict]:
+        return self.reading.review if self.reading else []
 
     # Layout
 
@@ -265,7 +287,21 @@ class Window(QMainWindow):
             self.correct,
             "F2",
             ("document-edit", sp.SP_FileDialogDetailedView),
-            "Correct the selected component's name, value and pin numbers, or the net's name",
+            "Correct the selected component's name, value and pins, or the net's name and pins",
+        )
+        self.add_action = self._action(
+            "&Add Component…", self.add, "Ins", tip="Add a component the extraction missed"
+        )
+        self.remove_action = self._action(
+            "&Remove Component",
+            self.remove,
+            "Del",
+            tip="Take the selected component out of the design; Undo brings it back",
+        )
+        self.discard_action = self._action(
+            "&Discard All Corrections",
+            self.discard,
+            tip="Go back to the design as it was extracted",
         )
         self.undo_action = self._action(
             "&Undo Correction",
@@ -417,6 +453,11 @@ class Window(QMainWindow):
             dock.setTitleBarWidget(QWidget())  # their tabs name them
         for tree in (self.nets, self.parts):
             tree.itemDoubleClicked.connect(lambda item: self._correct_item(item))
+        for tree in (self.nets, self.parts, self.issues):
+            tree.setContextMenuPolicy(Qt.ContextMenuPolicy.ActionsContextMenu)
+            tree.addAction(self.correct_action)
+        self.parts.addActions([self.remove_action, self.add_action])
+        self.properties.itemDoubleClicked.connect(self._go)
         self.issues.itemChanged.connect(self._ticked)
 
     def _show_panels(self, shown: bool):
@@ -454,7 +495,9 @@ class Window(QMainWindow):
         file.addAction(self.quit_action)
 
         edit = bar.addMenu("&Edit")
-        edit.addActions([self.undo_action, self.correct_action])
+        edit.addActions([self.undo_action, self.discard_action])
+        edit.addSeparator()
+        edit.addActions([self.correct_action, self.add_action, self.remove_action])
         edit.addSeparator()
         edit.addActions([self.next_issue_action, self.previous_issue_action])
         edit.addSeparator()
@@ -663,8 +706,10 @@ class Window(QMainWindow):
             why = next((line for line in reversed(lines) if line.strip()), "")
             self._fail(why.strip() or f"the extractor stopped with code {code}")
             return
-        self.design = Design.load(self._output("design.ir.json"))
-        self.review = json.loads(self._output("review.json").read_text(encoding="utf-8"))
+        design = Design.load(self._output("design.ir.json"))
+        review = json.loads(self._output("review.json").read_text(encoding="utf-8"))
+        self.base = self.reading = corrections.Reading.first(design, review)
+        restored = self._restore()
         self._fill()
         self._summary()
         seconds = self.clock.elapsed() / 1000
@@ -678,13 +723,13 @@ class Window(QMainWindow):
             )
             self._error("Nothing extracted", f"{why} There is nothing to export.")
         else:
-            todo = len(self.review)
+            todo = sum(e["id"] not in self.checked for e in self.review)
             self.statusBar().showMessage(
-                f"Extracted in {seconds:.1f} s. "
+                f"Extracted in {seconds:.1f} s. {restored}"
                 + (
                     f"{todo} to check: F8 goes through them."
                     if todo
-                    else "No issues found; check the pin numbers against the drawing."
+                    else "No issues left; check the pin numbers against the drawing."
                 )
             )
         self.report_page.allowed = QUrl.fromLocalFile(str(self._output("report.html")))
@@ -701,7 +746,8 @@ class Window(QMainWindow):
 
     def _forget(self):
         """Drop the results shown, with the folder they were read from."""
-        self.design, self.review, self.picked = None, [], None
+        self.reading, self.base, self.extraction, self.kept = None, None, None, None
+        self.picked = None
         self.checked, self.undone, self.unsaved = set(), [], False
         self.report_pages, self.report_index = [], None
         self.report_page.allowed = QUrl()
@@ -750,7 +796,7 @@ class Window(QMainWindow):
             self.parts.addTopLevelItem(item)
         groups: dict[str, QTreeWidgetItem] = {}
         worst: dict[str, str] = {}
-        for k, entry in enumerate(self.review):
+        for entry in self.review:
             group = groups.get(entry["kind"])
             if group is None:
                 group = QTreeWidgetItem([report.ISSUE_TEXT.get(entry["kind"], entry["kind"])])
@@ -760,10 +806,12 @@ class Window(QMainWindow):
                 self.issues.addTopLevelItem(group)
                 group.setExpanded(len(groups) <= report.OPEN_GROUPS)
             child = QTreeWidgetItem([entry["what"]])
-            child.setData(0, KEY, str(k))
+            child.setData(0, KEY, entry["id"])
             child.setIcon(0, _severity_icon(entry["severity"]))
             child.setToolTip(0, entry["what"])
-            ticked = Qt.CheckState.Checked if k in self.checked else Qt.CheckState.Unchecked
+            ticked = (
+                Qt.CheckState.Checked if entry["id"] in self.checked else Qt.CheckState.Unchecked
+            )
             child.setCheckState(0, ticked)
             group.addChild(child)
             if SEVERITY[entry["severity"]] >= SEVERITY[worst.get(entry["kind"], "info")]:
@@ -780,7 +828,8 @@ class Window(QMainWindow):
         self._count_checked()
 
     def _count_checked(self):
-        done = f"{len(self.checked)} of " if self.checked else ""
+        ticked = len(self.checked & {e["id"] for e in self.review})
+        done = f"{ticked} of " if ticked else ""
         self.issues_dock.setWindowTitle(f"Issues ({done}{len(self.review)})")
 
     def _ticked(self, item):
@@ -789,11 +838,12 @@ class Window(QMainWindow):
         if key is None:
             return
         if item.checkState(0) == Qt.CheckState.Checked:
-            self.checked.add(int(key))
+            self.checked.add(key)
         else:
-            self.checked.discard(int(key))
+            self.checked.discard(key)
         self.fresh = item  # the click that ticked it does not clear the selection
         self._count_checked()
+        self._keep()
         self._update()
 
     def step_issue(self, step: int):
@@ -803,7 +853,7 @@ class Window(QMainWindow):
             for group in map(self.issues.topLevelItem, range(self.issues.topLevelItemCount()))
             for c in range(group.childCount())
         ]
-        left = [k for k, item in enumerate(items) if int(item.data(0, KEY)) not in self.checked]
+        left = [k for k, item in enumerate(items) if item.data(0, KEY) not in self.checked]
         if not left:
             return
         kind, key = self.picked or (None, None)
@@ -832,7 +882,7 @@ class Window(QMainWindow):
             return int(key)
         if kind != "issues":
             return None
-        entry = self.review[int(key)]  # named by its part or pin, as R3 or R3.2, or only by pins
+        entry = self._entry(key)  # named by its part or pin, as R3 or R3.2, or only by pins
         named = {entry["what"], entry["what"].rpartition(".")[0]}
         for refs in (named, {ref for ref, _ in entry["pins"]}):
             about = [k for k, c in enumerate(self.design.components) if c.ref in refs]
@@ -844,56 +894,165 @@ class Window(QMainWindow):
         self._pick(item.treeWidget(), item.data(0, KEY))
         self.correct()
 
+    def _entry(self, key) -> dict:
+        return next(e for e in self.review if e["id"] == key)
+
     def correct(self):
-        """Ask for the right names and numbers of what is selected."""
+        """Ask for the right names, numbers and connections of what is selected."""
         if self.picked and self.picked[0] == "nets":
-            net = next(n for n in self.design.nets if n.id == self.picked[1])
-            name, ok = QInputDialog.getText(
-                self, "Correct Net", "Name:", QLineEdit.EchoMode.Normal, net.name or ""
-            )
-            if ok and name.strip() != (net.name or ""):
-                self._apply(lambda: (corrections.net_name(self.design, net.id, name), {}, {}))
+            self._correct_net(next(n for n in self.design.nets if n.id == self.picked[1]))
             return
         index = self._part_picked()
-        if index is None:
-            return
-        dialog = PartDialog(self, self.design.components[index], self.net_of)
+        if index is not None:
+            self._correct_part(index)
+
+    def _correct_part(self, index: int | None):
+        dialog = PartDialog(self, self.design, index)
         while dialog.exec() == QDialog.DialogCode.Accepted:
-            if self._apply(lambda: corrections.part(self.design, index, *dialog.values())):
+            if self._apply(lambda: corrections.part(self.reading, index, *dialog.values())):
                 return
 
-    def _apply(self, correct) -> bool:
+    def _correct_net(self, net: Net):
+        dialog = NetDialog(self, self.design, net)
+        while dialog.exec() == QDialog.DialogCode.Accepted:
+            name, *pins = dialog.values()
+            other = None
+            if name and name != net.name:
+                other, *more = corrections.nets_named(self.design, name, net.id) or [None]
+                if more:
+                    self._error("Cannot correct", f"More than one other net is called {name}.")
+                    continue
+            if other and not self._ask(f"There is another net called {name}. Join the two nets?"):
+                continue
+            if self._apply(lambda: self._net_corrected(net, name, pins, other)):  # noqa: B023
+                return
+
+    def _net_corrected(self, net, name, pins, other):
+        if not other:
+            return corrections.net(self.reading, net.id, name, *pins)
+        # Without its name first, which the pins split off may be given
+        changed = corrections.net(self.reading, net.id, "", *pins)
+        changed = corrections.join(changed, net.id, other.id)
+        self.picked = ("nets", other.id)
+        return changed
+
+    def add(self):
+        """Ask for a component the extraction missed, and show it in the list."""
+        count = len(self.design.components)
+        self._correct_part(None)
+        if len(self.design.components) > count:
+            self._select(self.parts_dock, self.parts, _find(self.parts, str(count)))
+
+    def remove(self):
+        index = self._part_picked()
+        ref = self.design.components[index].ref
+        said = f"{ref} removed. Ctrl+Z brings it back."
+        self._apply(lambda: corrections.remove(self.reading, index), said)
+
+    def _apply(self, correct, said="Corrected. Exports use the correction.") -> bool:
         """Make a correction, or say why it cannot be made."""
         try:
-            design, moved, names = correct()
+            reading = correct()
         except ValueError as e:
             self._error("Cannot correct", str(e))
             return False
-        if design == self.design:
-            return True
-        self.undone.append((self.design, self.review, self.unsaved))
-        self.design, self.unsaved = design, True
-        self.review = [
-            {
-                **e,
-                "what": corrections.renamed(e["what"], names),
-                "pins": [moved.get(tuple(p), tuple(p)) for p in e["pins"]],
-            }
-            for e in self.review
-        ]
-        net_of = {pin: net for net in design.nets for pin in net.pins}
-        for entry in self.review:
-            if entry["kind"] == "low_confidence_net":
-                entry["what"] = net_label(net_of[entry["pins"][0]])
-        self._refill()
-        self.statusBar().showMessage("Corrected. Exports use the correction.", 8000)
+        if reading != self.reading:
+            self.undone.append(self.reading)
+            self._change(reading, said)
         return True
 
     def undo(self):
         if self.undone:
-            self.design, self.review, self.unsaved = self.undone.pop()
-            self._refill()
-            self.statusBar().showMessage("Correction taken back.", 5000)
+            self._change(self.undone.pop(), "Correction taken back.")
+
+    def discard(self):
+        self.undone.append(self.reading)
+        self._change(self.base, "Corrections taken back. Ctrl+Z brings them back.")
+
+    def _change(self, reading, said):
+        """Show another state of the results, keep it, and say what was done."""
+        before, self.reading = self.design.components, reading
+        self.statusBar().showMessage(said, 8000)
+        self._keep()  # before anything that may fail
+        kind, key = self.picked or (None, None)
+        if kind == "components":
+            ref = before[int(key)].ref  # its place in the list may be another's now
+            at = next((k for k, c in enumerate(self.design.components) if c.ref == ref), None)
+            if at is None and len(before) == len(self.design.components):  # renamed
+                at = key
+            self.picked = None if at is None else (kind, str(at))
+        self._redraw()
+        self._refill()
+        self._update()
+
+    # What a correction changes in the report, and what is kept for next time
+
+    def _redraw(self):
+        if not self.report_pages:
+            return
+        if self.extraction is None:
+            self.extraction, _ = pickle.loads(self._output("extraction.pickle").read_bytes())
+        drawn = corrections.drawn(self.extraction, self.reading)
+        entries = report.entries(self.design, self.review)
+        marks = report.overlay(drawn, self.review)
+        self._run(f"s2n.redraw({json.dumps(entries)}, {json.dumps(marks)})")
+
+    def _report(self) -> str:
+        """The report to export."""
+        if self.reading is self.base:
+            return self._output("report.html").read_text(encoding="utf-8")
+        extraction, pictures = pickle.loads(self._output("extraction.pickle").read_bytes())
+        return report.render(corrections.drawn(extraction, self.reading), pictures)
+
+    def _restore(self) -> str:
+        """Bring back the corrections and ticks last made to this reading of this file, and
+        say so. A reading that differs, as with another part library, has its own."""
+        source = self.base.design.source
+        nameless = source.model_copy(update={"file": ""})  # the file may be renamed or copied
+        design = self.base.design.model_copy(update={"source": nameless}).model_dump_json()
+        file = (source.sha256 or "")[:16]
+        folder = _saves()
+        self.kept = folder / f"{file}-{hashlib.sha256(design.encode()).hexdigest()[:16]}.json"
+        self.kept_text = None
+        try:
+            if not self.kept.is_file():
+                if any(folder.glob(f"{file}-*.json")):
+                    return "What you corrected before was on another reading of this file. "
+                return ""
+            text = self.kept.read_text(encoding="utf-8")
+            saved = corrections.Saved.model_validate_json(text)
+        except (OSError, ValueError):
+            with contextlib.suppress(OSError):
+                self.kept.replace(self.kept.with_suffix(".unreadable"))
+            return "Your earlier corrections could not be read. "
+        self.kept_text = text
+        saved.reading.design.source = source
+        self.checked = set(saved.checked)
+        if saved.reading == self.base:
+            return ""
+        self.reading = saved.reading
+        return "Your corrections are back. "
+
+    def _keep(self):
+        """Save corrections and ticks for the next time this file is opened."""
+        text = None
+        if self.reading is not self.base or self.checked:
+            saved = corrections.Saved(reading=self.reading, checked=sorted(self.checked))
+            text = saved.model_dump_json(by_alias=True)
+        try:
+            there = self.kept.read_text(encoding="utf-8") if self.kept.exists() else None
+            if there != self.kept_text:
+                raise OSError("another window has changed them since")
+            if text is None:
+                self.kept.unlink(missing_ok=True)
+            else:
+                self.kept.parent.mkdir(parents=True, exist_ok=True)
+                write_text(self.kept, text)
+            self.kept_text = text
+            self.unsaved = False
+        except (OSError, ValueError) as e:  # ValueError: the file there is no text
+            self.unsaved = self.reading is not self.base
+            self.statusBar().showMessage(f"Corrections could not be saved: {e}")
 
     def _refill(self):
         """The lists anew, with what was selected selected still."""
@@ -905,19 +1064,20 @@ class Window(QMainWindow):
         for tree in trees:
             tree.blockSignals(False)
             _filter(tree, tree.parent().findChild(QLineEdit).text())
-        if picked:
-            tree = next(tree for tree in trees if tree.property("kind") == picked[0])
-            item = _find(tree, picked[1])
-            if item:
-                tree.setCurrentItem(item)
+        tree = next((t for t in trees if picked and t.property("kind") == picked[0]), None)
+        item = _find(tree, picked[1]) if tree else None
+        self.pointed = True  # the view stays where it is
+        if item:
+            tree.setCurrentItem(item)
         else:
-            self._summary()
+            self.clear()
+        self.pointed = False
         self._update()
 
     def _may_drop_corrections(self) -> bool:
-        """Whether corrections not exported yet may go, which only the reader can say."""
-        return not self.unsaved or self._replace(
-            "Your corrections have not been exported and will be lost.", "Go on"
+        """Whether corrections that could not be saved may go, which only the reader can say."""
+        return not self.unsaved or self._ask(
+            "Your corrections could not be saved, and have not been exported. Lose them?"
         )
 
     # Selection
@@ -963,15 +1123,15 @@ class Window(QMainWindow):
                 box = ", ".join(f"{v:.3f}" for v in part.bbox)
                 self._run(f"s2n.part({part.page}, {box}, {stay})")
             else:
-                self._run("s2n.clear()")
+                self._run(f"s2n.clear({stay})")
                 self.statusBar().showMessage(f"{part.ref}: where it is drawn is not known.", 5000)
         else:
-            entry = self.review[int(key)]
+            entry = self._entry(key)
             self._properties(self._issue_properties(entry))
             if entry["spots"]:
-                self._run(f"s2n.mark({json.dumps(entry['id'])})")
+                self._run(f"s2n.mark({json.dumps(entry['id'])}, {stay})")
             else:
-                self._run("s2n.clear()")
+                self._run(f"s2n.clear({stay})")
         if self.report_pages:
             self.tabs.setCurrentWidget(self.web)
         self._update()
@@ -999,25 +1159,39 @@ class Window(QMainWindow):
         for row in rows:
             item = QTreeWidgetItem([row[0], row[1]])
             item.setToolTip(1, row[1])
-            for child in row[2] if len(row) > 2 else []:
-                sub = QTreeWidgetItem(list(child))
-                sub.setToolTip(1, child[1])
+            for name, value, *to in row[2] if len(row) > 2 else []:
+                sub = QTreeWidgetItem([name, value])
+                sub.setToolTip(1, value)
+                if to:
+                    sub.setData(0, KEY, to[0])
+                    sub.setToolTip(0, "Double-click to go there")
                 item.addChild(sub)
             self.properties.addTopLevelItem(item)
             item.setExpanded(True)
 
-    def _pin_text(self, ref, num, with_net=False) -> tuple[str, str]:
+    def _go(self, item):
+        """From a pin in the properties to its net or component."""
+        kind, key = item.data(0, KEY) or (None, None)
+        if kind == "nets":
+            self._select(self.nets_dock, self.nets, _find(self.nets, key))
+        elif kind:
+            index = next(k for k, c in enumerate(self.design.components) if c.ref == key)
+            self._select(self.parts_dock, self.parts, _find(self.parts, str(index)))
+
+    def _pin_text(self, ref, num, with_net=False) -> tuple:
+        """A pin, how it was read, and what a double-click on it goes to."""
         pin = self.pins.get((ref, num))
         how = pin.how if pin else None
         text = HOW.get(how, f"inferred ({how})") if how else "not recorded"
         if (ref, num) in self.guessed:
             text = f"guessed ({how})" if how else "guessed"
         name = f"{pin.name} · " if pin and pin.name else ""
-        net = ""
-        if with_net:
-            found = self.net_of.get((ref, num))
-            net = f" · {net_label(found)}" if found else " · no net"
-        return f"{ref}.{num}", f"{name}{text}{net}"
+        if not with_net:
+            return f"{ref}.{num}", f"{name}{text}", ("components", ref)
+        net = self.net_of.get((ref, num))
+        if not net:
+            return f"{ref}.{num}", f"{name}{text} · no net"
+        return f"{ref}.{num}", f"{name}{text} · {net_label(net)}", ("nets", net.id)
 
     def _issues_of(self, pins) -> list[tuple[str, str]]:
         pins = {tuple(p) for p in pins}
@@ -1130,6 +1304,8 @@ class Window(QMainWindow):
         loaded = self.report_index is None
         self.report_index = int(words[1])
         self.report_pages = [int(n) for n in words[3].split(",") if n.isdigit()]
+        if loaded and self.reading is not self.base:
+            self._redraw()
         if loaded and not self.picked:
             self._summary()
         if loaded and self.report_pages:
@@ -1276,7 +1452,7 @@ class Window(QMainWindow):
             return
         if not Path(path).suffix:  # a name typed without one gets the format's
             path += suffix
-            if Path(path).exists() and not self._replace(f"{path} already exists."):
+            if Path(path).exists() and not self._ask(f"{path} already exists. Replace?"):
                 return
         try:
             protect_source(self.file, Path(path))
@@ -1285,12 +1461,8 @@ class Window(QMainWindow):
             self._error("Export failed", f"{path}: {e.strerror}" if e.strerror else str(e))
             return
         self.folder = Path(path).parent
-        note = ""
-        if suffix == ".html":
-            note = "; it shows the reading without your corrections" if self.undone else ""
-        else:
-            self.unsaved = False
-        self.statusBar().showMessage(f"Wrote {path}{note}", 10000)
+        self.unsaved = False
+        self.statusBar().showMessage(f"Wrote {path}", 10000)
 
     def choose_library(self):
         folder = QFileDialog.getExistingDirectory(
@@ -1317,15 +1489,12 @@ class Window(QMainWindow):
         self.extract()
         self._update()
 
-    def _replace(self, why, question="Replace") -> bool:
-        answer = QMessageBox.question(
-            self,
-            "schem2net",
-            f"{why} {question}?",
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-            QMessageBox.StandardButton.No,
-        )
-        return answer == QMessageBox.StandardButton.Yes
+    def _ask(self, question) -> bool:
+        box = QMessageBox(QMessageBox.Icon.Question, "schem2net", question, parent=self)
+        box.setTextFormat(Qt.TextFormat.PlainText)  # a net's name may look like HTML
+        box.setStandardButtons(QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
+        box.setDefaultButton(QMessageBox.StandardButton.No)
+        return box.exec() == QMessageBox.StandardButton.Yes
 
     def _exportable(self) -> bool:
         design = self.design
@@ -1358,11 +1527,16 @@ class Window(QMainWindow):
         self.export_button.setEnabled(exportable)
         self.tabs.setTabEnabled(1, bool(self.report_pages) or self.tabs.currentWidget() is self.web)
         self.find_action.setEnabled(self.design is not None)
-        left = len(self.checked) < len(self.review)
+        left = any(e["id"] not in self.checked for e in self.review)
         self.next_issue_action.setEnabled(left)
         self.previous_issue_action.setEnabled(left)
         net = bool(self.picked) and self.picked[0] == "nets"
-        self.correct_action.setEnabled(net or self._part_picked() is not None)
+        part = self._part_picked() is not None
+        self.correct_action.setEnabled(net or part)
+        # Of an issue, Del would read as taking the issue away
+        self.remove_action.setEnabled(bool(self.picked) and self.picked[0] == "components")
+        self.add_action.setEnabled(exportable)
+        self.discard_action.setEnabled(self.reading is not self.base)
         self.undo_action.setEnabled(bool(self.undone))
         carried = (
             self.design is not None and self.report_index is not None and not self.report_pages
@@ -1416,42 +1590,166 @@ class Window(QMainWindow):
         super().closeEvent(event)
 
 
-class PartDialog(QDialog):
-    """A component's designator, value and pin numbers, to correct."""
+class NetCells(QStyledItemDelegate):
+    """Completes the names of nets while one is typed into a cell."""
 
-    def __init__(self, parent, part, net_of):
+    def __init__(self, parent, names):
         super().__init__(parent)
-        self.setWindowTitle(f"Correct {part.ref}")
+        self.names = names
+
+    def createEditor(self, parent, option, index):
+        editor = super().createEditor(parent, option, index)
+        editor.setCompleter(_completer(editor, self.names))
+        return editor
+
+
+class PartDialog(QDialog):
+    """A component's designator, value and pins, to correct or, without an index, to add."""
+
+    def __init__(self, parent, design, index):
+        super().__init__(parent)
+        part = Component(ref="") if index is None else design.components[index]
+        self.setWindowTitle(f"Correct {part.ref}" if part.ref else "Add Component")
         self.ref, self.value = QLineEdit(part.ref), QLineEdit(part.value or "")
-        self.pins = QTableWidget(len(part.pins), 3)
+        self.pins = QTableWidget(0, 3)
         self.pins.setHorizontalHeaderLabels(["Pin number", "Name", "Net"])
         self.pins.verticalHeader().hide()
         self.pins.horizontalHeader().setStretchLastSection(True)
-        for row, pin in enumerate(part.pins):
-            net = net_of.get((part.ref, pin.num))
-            texts = (pin.num, pin.name or "", net_label(net) if net else "no net")
-            for column, text in enumerate(texts):
-                cell = QTableWidgetItem(text)
-                if column:
-                    cell.setFlags(Qt.ItemFlag.ItemIsEnabled)
-                self.pins.setItem(row, column, cell)
+        self.pins.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        names = sorted((net_label(net) for net in design.nets), key=natural_key)
+        self.pins.setItemDelegateForColumn(2, NetCells(self.pins, names))
+        for source, pin in sorted(enumerate(part.pins), key=lambda p: natural_key(p[1].num)):
+            net = corrections.net_text(design, (part.ref, pin.num))
+            self._row(source, pin.num, pin.name or "", net)
         form = QFormLayout()
         form.addRow("Reference:", self.ref)
         form.addRow("Value:", self.value)
-        buttons = QDialogButtonBox(
-            QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
+        add, remove = QPushButton("Add Pin"), QPushButton("Remove Pin")
+        add.clicked.connect(self._add)
+        remove.clicked.connect(self._remove)
+        row = QHBoxLayout()
+        row.addWidget(add)
+        row.addWidget(remove)
+        row.addStretch()
+        hint = QLabel(
+            "Net: the name of one, a new name, or a pin such as R5.1 to join what it is on. "
+            "Empty for no net."
         )
-        buttons.accepted.connect(self.accept)
-        buttons.rejected.connect(self.reject)
+        hint.setWordWrap(True)
         layout = QVBoxLayout(self)
         layout.addLayout(form)
         layout.addWidget(self.pins)
-        layout.addWidget(buttons)
-        self.resize(460, min(640, 230 + 30 * len(part.pins)))
+        layout.addLayout(row)
+        layout.addWidget(hint)
+        layout.addWidget(_buttons(self))
+        self.resize(520, min(700, 330 + 30 * len(part.pins)))
 
-    def values(self) -> tuple[str, str, list[str]]:
-        numbers = [self.pins.item(row, 0).text() for row in range(self.pins.rowCount())]
-        return self.ref.text(), self.value.text(), numbers
+    def _row(self, source, *texts):
+        row = self.pins.rowCount()
+        self.pins.insertRow(row)
+        for column, text in enumerate(texts):
+            cell = QTableWidgetItem(text)
+            if column == 1:
+                cell.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable)
+            self.pins.setItem(row, column, cell)
+        self.pins.item(row, 0).setData(KEY, source)  # which of the part's pins it is
+
+    def _add(self):
+        self._row(None, "", "", "")
+        cell = self.pins.item(self.pins.rowCount() - 1, 0)
+        self.pins.setCurrentItem(cell)
+        self.pins.editItem(cell)
+
+    def _remove(self):
+        rows = {index.row() for index in self.pins.selectionModel().selectedIndexes()}
+        for row in sorted(rows, reverse=True):
+            self.pins.removeRow(row)
+
+    def values(self) -> tuple[str, str, list[tuple]]:
+        cell = self.pins.item
+        rows = [
+            (cell(row, 0).data(KEY), cell(row, 0).text(), cell(row, 2).text())
+            for row in range(self.pins.rowCount())
+        ]
+        return self.ref.text(), self.value.text(), rows
+
+
+class NetDialog(QDialog):
+    """A net's name and pins, to correct."""
+
+    def __init__(self, parent, design, net):
+        super().__init__(parent)
+        self.setWindowTitle("Correct Net")
+        self.name = QLineEdit(net.name or "")
+        names = sorted((net_label(n) for n in design.nets if n is not net), key=natural_key)
+        self.name.setCompleter(_completer(self.name, names))
+        self.pins = QListWidget()
+        values = {c.ref: c.value for c in design.components}
+        for ref, number in net.pins:
+            value = f"    {values[ref]}" if values.get(ref) else ""
+            item = QListWidgetItem(f"{ref}.{number}{value}")
+            item.setData(KEY, (ref, number))
+            item.setCheckState(Qt.CheckState.Checked)
+            self.pins.addItem(item)
+        self.pins.itemChanged.connect(self._unticked)
+        self.add = QLineEdit()
+        self.add.setPlaceholderText("such as R3.2, U1.4")
+        self.rest = QComboBox()
+        self.rest.setEditable(True)
+        self.rest.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
+        self.rest.addItem("A new net")
+        self.rest.addItem("No net")
+        self.rest.addItems(names)
+        self.rest.setCompleter(_completer(self.rest, names))
+        self.rest.setEnabled(False)
+        form = QFormLayout()
+        form.addRow("Name:", self.name)
+        form.addRow("Pins:", self.pins)
+        form.addRow("Unticked pins go to:", self.rest)
+        form.addRow("Add pins:", self.add)
+        layout = QVBoxLayout(self)
+        layout.addLayout(form)
+        layout.addWidget(_buttons(self))
+        self.resize(480, min(640, 260 + 24 * len(net.pins)))
+
+    def _items(self):
+        return map(self.pins.item, range(self.pins.count()))
+
+    def _unticked(self):
+        ticked = Qt.CheckState.Checked
+        self.rest.setEnabled(any(item.checkState() != ticked for item in self._items()))
+
+    def values(self) -> tuple[str, list, str, str | None]:
+        keep = [
+            tuple(item.data(KEY))
+            for item in self._items()
+            if item.checkState() == Qt.CheckState.Checked
+        ]
+        to = {self.rest.itemText(0): "", self.rest.itemText(1): None, "": None}
+        rest = self.rest.currentText().strip()
+        return self.name.text().strip(), keep, self.add.text(), to.get(rest, rest)
+
+
+def _buttons(dialog) -> QDialogButtonBox:
+    buttons = QDialogButtonBox(
+        QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
+    )
+    buttons.accepted.connect(dialog.accept)
+    buttons.rejected.connect(dialog.reject)
+    return buttons
+
+
+def _completer(parent, names) -> QCompleter:
+    completer = QCompleter(names, parent)
+    completer.setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
+    completer.setFilterMode(Qt.MatchFlag.MatchContains)
+    return completer
+
+
+def _saves() -> Path:
+    """Where corrections are kept, a file for each reading corrected."""
+    place = QStandardPaths.StandardLocation.AppDataLocation
+    return Path(QStandardPaths.writableLocation(place)) / "corrections"
 
 
 def _find(tree: QTreeWidget, key: str) -> QTreeWidgetItem | None:
@@ -1542,6 +1840,17 @@ def application(argv: list[str]) -> QApplication:
     return app
 
 
+def _quit_on_interrupt(app):
+    """Let Ctrl+C in the terminal quit. Python handles a signal only once it runs again,
+    which Qt's loop does not bring about, so the signal wakes that loop through a socket."""
+    ours, app.waker = socket.socketpair()
+    app.waker.setblocking(False)
+    signal.set_wakeup_fd(app.waker.fileno())
+    app.interrupts = QSocketNotifier(ours.fileno(), QSocketNotifier.Type.Read, app)
+    app.interrupts.activated.connect(lambda: ours.recv(64))
+    signal.signal(signal.SIGINT, lambda *_: app.quit())
+
+
 def main() -> None:
     app = application(sys.argv)
     window = Window()
@@ -1550,8 +1859,9 @@ def main() -> None:
     if window.settings.value("geometry"):
         window.restoreGeometry(window.settings.value("geometry"))
     window.show()
-    if len(sys.argv) > 1:
-        window.open(Path(sys.argv[1]))
+    _quit_on_interrupt(app)
+    if len(sys.argv) > 1:  # once running: an error shown before could not be quit from
+        QTimer.singleShot(0, lambda: window.open(Path(sys.argv[1])))
     sys.exit(app.exec())
 
 

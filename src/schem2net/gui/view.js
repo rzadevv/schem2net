@@ -1,7 +1,8 @@
 // Run by the desktop application in its own script world over the page `schem2net
 // report` writes. It relies on that page's markup only: net entries `aside
-// li[data-net]`, review entries `li[data-mark]` and one `main section` holding an svg
-// per page read. Selection itself is left to the page's own click handlers.
+// li[data-net]`, review entries `li[data-mark]`, both within `#entries`, and one `main
+// section` holding an svg per page read, whose `.read` holds what was read. Selection
+// itself is left to the page's own click handler.
 "use strict";
 
 const css = document.createElement("style");
@@ -128,9 +129,23 @@ const s2n = {
     );
   },
 
+  // What a correction changed: the entries beside the drawing, and by page what is drawn
+  // over it. The view stays where it is.
+  redraw(entries, pages) {
+    document.body.classList.remove("focus");
+    document.getElementById("entries").innerHTML = entries;
+    for (const [page, marks] of Object.entries(pages)) {
+      document.querySelector(`main svg[aria-label="Page ${page}"] .read`).innerHTML = marks;
+    }
+  },
+
   // A review entry: the page's handler zooms its drawing to the spot.
-  mark(id) {
-    s2n.clear();
+  mark(id, stay = false) {
+    s2n.clear(stay);
+    if (stay) {
+      document.getElementById(id)?.classList.add("on");
+      return;
+    }
     document.querySelector(`li[data-mark="${CSS.escape(id)}"]`)?.click();
     s2n.zoom = 1;
     s2n.layout();

@@ -4,13 +4,15 @@ stopped at any point. It writes only into the folder it is given:
     python -m schem2net.gui.worker FILE FOLDER [LIBRARY]
 
 design.ir.json, report.html (as `schem2net report` writes it), review.json (the
-report's review queue). LIBRARY is a folder written by `schem2net index-library`.
+report's review queue), extraction.pickle (what the report was drawn from, to draw it
+again once corrected). LIBRARY is a folder written by `schem2net index-library`.
 It imports no Qt.
 """
 
 import gc
 import json
 import os
+import pickle
 import shutil
 import sys
 import threading
@@ -24,9 +26,9 @@ from schem2net.library import InputError as LibraryInputError
 def run(file: Path, folder: Path, library: Path | None = None) -> None:
     extraction = pipeline.run(file, library_dir=library, workers=pipeline.WORKERS)
     design = extraction.design
-    (folder / "report.html").write_text(
-        report.render(extraction, report.pictures(file, extraction)), encoding="utf-8"
-    )
+    pictures = report.pictures(file, extraction)
+    (folder / "report.html").write_text(report.render(extraction, pictures), encoding="utf-8")
+    (folder / "extraction.pickle").write_bytes(pickle.dumps((extraction, pictures)))
     (folder / "review.json").write_text(
         json.dumps(report.review(design, extraction)), encoding="utf-8"
     )

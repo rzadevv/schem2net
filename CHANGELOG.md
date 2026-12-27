@@ -3,8 +3,12 @@
 ## Unreleased
 
 - Desktop application: extract a PDF when it is opened, go through the issues with F8 and
-  tick them off, correct names, values and pin numbers with undo, select a net or part by
-  clicking on the drawing, zoom to a net, and keep recent files and the part library.
+  tick them off, select a net or part by clicking on the drawing, zoom to a net, and keep
+  recent files and the part library.
+- Desktop application: correct names, values, pin numbers and connections with undo, add and
+  remove components and pins, split and join nets. Corrections and ticks are kept for the next
+  time the file is opened, and shown on the drawing and in every export.
+- Quit the desktop application on Ctrl+C in the terminal.
 - Fix the desktop application freezing at some window sizes while showing a whole page.
 - Read KiCad sheets printed through a driver that leaves points out of the letters or, on
   macOS, shifts the colours, and no longer take such a print for a board.

@@ -14,7 +14,7 @@ from html import escape
 from pathlib import Path
 
 from schem2net import pdf, svg
-from schem2net.ir import LOW_CONFIDENCE, Net, net_label
+from schem2net.ir import LOW_CONFIDENCE, Design, Net, net_label
 from schem2net.pipeline import Extraction, PageResult
 
 STYLE = """
@@ -64,42 +64,39 @@ body.focus [data-net].on { opacity: 1; }
 """
 
 SCRIPT = """
-for (const item of document.querySelectorAll('li[data-mark]')) {
-  item.addEventListener('click', () => {
-    document.querySelectorAll('.mark.on, li[data-mark].on').forEach(e => e.classList.remove('on'));
-    const mark = document.getElementById(item.dataset.mark);
-    item.classList.add('on');
-    if (mark) {
-      mark.classList.add('on');
-      const svg = mark.ownerSVGElement;
-      svg.dataset.full = svg.dataset.full || svg.getAttribute('viewBox');
-      const x = +mark.getAttribute('cx'), y = +mark.getAttribute('cy');
-      svg.setAttribute("viewBox", `${x - 40} ${y - 27} 80 55`);
-      svg.scrollIntoView({block: 'center', behavior: 'smooth'});
-    }
-  });
+// One listener for all entries: the desktop application replaces them after a correction.
+document.addEventListener('click', e => {
+  const item = e.target.closest('li[data-mark], li[data-net]');
+  if (item) (item.dataset.mark ? showMark : showNet)(item);
+});
+function showMark(item) {
+  document.querySelectorAll('.mark.on, li[data-mark].on').forEach(e => e.classList.remove('on'));
+  const mark = document.getElementById(item.dataset.mark);
+  item.classList.add('on');
+  if (mark) {
+    mark.classList.add('on');
+    const svg = mark.ownerSVGElement;
+    svg.dataset.full = svg.dataset.full || svg.getAttribute('viewBox');
+    const x = +mark.getAttribute('cx'), y = +mark.getAttribute('cy');
+    svg.setAttribute("viewBox", `${x - 40} ${y - 27} 80 55`);
+    svg.scrollIntoView({block: 'center', behavior: 'smooth'});
+  }
+}
+function showNet(item) {
+  const same = item.classList.contains('on');
+  document.querySelectorAll('.on').forEach(e => e.classList.remove('on'));
+  document.body.classList.toggle('focus', !same);
+  if (!same) {
+    const selector = `[data-net="${CSS.escape(item.dataset.net)}"]`;
+    document.querySelectorAll(selector).forEach(e => e.classList.add('on'));
+    const first = document.querySelector(`svg ${selector}`);
+    if (first) first.scrollIntoView({block: 'center', behavior: 'smooth'});
+  }
 }
 // Double-click a page to see all of it again.
 for (const svg of document.querySelectorAll('main svg')) {
   svg.addEventListener('dblclick', () => {
     if (svg.dataset.full) svg.setAttribute('viewBox', svg.dataset.full);
-  });
-}
-const items = document.querySelectorAll('li[data-net]');
-let current = null;
-for (const item of items) {
-  item.addEventListener('click', () => {
-    const net = item.dataset.net;
-    const same = current === net;
-    document.querySelectorAll('.on').forEach(e => e.classList.remove('on'));
-    current = same ? null : net;
-    document.body.classList.toggle('focus', !same);
-    if (!same) {
-      const selector = `[data-net="${CSS.escape(net)}"]`;
-      document.querySelectorAll(selector).forEach(e => e.classList.add('on'));
-      const first = document.querySelector(`svg ${selector}`);
-      if (first) first.scrollIntoView({block: 'center', behavior: 'smooth'});
-    }
   });
 }
 """
@@ -155,16 +152,11 @@ def render(extraction: Extraction, pictures: dict[int, str] | None = None) -> st
     a data URI, to draw what was read over it."""
     pictures = pictures or {}
     design = extraction.design
-    nets = {net.id: net for net in design.nets}
-    net_of_pin = {pin: net.id for net in design.nets for pin in net.pins}
     low = [n for n in design.nets if n.confidence < LOW_CONFIDENCE]
-
-    items = "\n".join(_net_item(net) for net in design.nets)
     todo = review(design, extraction)
+    marks = overlay(extraction, todo)
     pages = "\n".join(
-        _page(
-            result, extraction.wire_nets, net_of_pin, nets, todo, pictures.get(result.page.number)
-        )
+        _page(result, marks[result.page.number], pictures.get(result.page.number))
         for result in extraction.pages
         if result.scene is not None
     )
@@ -186,10 +178,9 @@ def render(extraction: Extraction, pictures: dict[int, str] | None = None) -> st
 <aside>
 <h1>{title}</h1>
 <div class="meta">{meta}</div>
-{_todo_list(todo)}
-<ul>
-{items}
-</ul>
+<div id="entries">
+{entries(design, todo)}
+</div>
 </aside>
 <main>
 {pages}
@@ -198,6 +189,23 @@ def render(extraction: Extraction, pictures: dict[int, str] | None = None) -> st
 </body>
 </html>
 """
+
+
+def entries(design: Design, todo: list[dict]) -> str:
+    """The lists beside the drawing: what to check, and the nets."""
+    items = "\n".join(_net_item(net) for net in design.nets)
+    return f"{_todo_list(todo)}\n<ul>\n{items}\n</ul>"
+
+
+def overlay(extraction: Extraction, todo: list[dict]) -> dict[int, str]:
+    """What is drawn over each page read, by its number: nets, pins and what to check."""
+    nets = {net.id: net for net in extraction.design.nets}
+    net_of_pin = {pin: net.id for net in extraction.design.nets for pin in net.pins}
+    return {
+        result.page.number: _marks(result, extraction.wire_nets, net_of_pin, nets, todo)
+        for result in extraction.pages
+        if result.scene is not None
+    }
 
 
 def pictures(file: str | Path, extraction: Extraction) -> dict[int, str]:
@@ -245,6 +253,7 @@ def review(design, extraction: Extraction) -> list[dict]:
                     "what": net_label(net),
                     "spots": [spot] if spot else [],
                     "pins": net.pins,
+                    "net": net.id,
                 }
             )
     rank = {kind: k for k, kind in enumerate(ORDER)}
@@ -290,14 +299,7 @@ def _net_item(net: Net) -> str:
     )
 
 
-def _page(
-    result: PageResult,
-    wire_nets: dict,
-    net_of_pin: dict,
-    nets: dict[str, Net],
-    todo: list,
-    picture: str | None = None,
-) -> str:
+def _page(result: PageResult, marks: str, picture: str | None = None) -> str:
     page, scene = result.page, result.scene
     out = [
         f"<section><h2>Page {page.number}{' · ' + escape(scene.path) if scene.path else ''}</h2>",
@@ -322,6 +324,14 @@ def _page(
                 f'<text class="txt" x="{x:.2f}" y="{y:.2f}" font-size="{text.size:.2f}"{rotate}>'
                 f"{escape(text.text)}</text>"
             )
+    out.append(f'<g class="read">\n{marks}\n</g>\n</svg></section>')
+    return "\n".join(out)
+
+
+def _marks(
+    result: PageResult, wire_nets: dict, net_of_pin: dict, nets: dict[str, Net], todo: list
+) -> str:
+    page, scene, out = result.page, result.scene, []
     for i, ((ax, ay), (bx, by)) in enumerate(scene.wires):
         net = wire_nets.get((page.number, i))
         color = _color(net) if net else "var(--ink)"
@@ -363,7 +373,6 @@ def _page(
                 f'cx="{x:.2f}" cy="{y:.2f}" r="{1.6 if guess else 0.8}">'
                 f"<title>{text}</title></circle>"
             )
-    out.append("</svg></section>")
     return "\n".join(out)
 
 

@@ -127,11 +127,20 @@ From a checkout, `uv sync --extra gui` then `uv run schem2net-gui`.
   guessed or not shown. With nothing selected, it describes the document and how
   it was read.
 - **Next Issue** (F8, Shift+F8 back) goes through the issues; tick off those you have
-  checked. The ticks are not saved.
-- **Correct** (F2 or a double-click) changes a component's reference, value and pin
-  numbers, or a net's name. A corrected number is recorded as `corrected`. Ctrl+Z takes
-  corrections back. The netlist and JSON exports hold them; the HTML report does not.
-  Which pins a net joins cannot be changed here.
+  checked.
+- **Correct** (F2 or a double-click) changes a component's reference, value and pins, or
+  a net's name and pins. For a component, give each pin's net by name, by a new name, or
+  by a pin such as `R5.1` to join what that is on. For a net, untick pins to split them
+  off, add others, or give the name of another net to join the two. **Edit** also adds
+  and removes components. Wires are drawn on the net they were read on, or on the one it
+  was joined to: which of them belong to a pin split off is not known.
+- Ctrl+Z takes corrections back one by one, **Discard All Corrections** all at once.
+  Every export holds them; a corrected number or net is recorded as `corrected`.
+- Corrections and ticks are saved as you make them, in the `corrections` folder of the
+  application's data (`~/.local/share/schem2net` on Linux), and are there when the same
+  file is opened again. They belong to one reading: another part library, or a version
+  that reads the file differently, starts without them.
+- In Properties, a double-click on a pin goes to its net, or from a net to the component.
 - **File › Part Library** chooses an index made by `index-library`, as `--library`
   does, and reads the open file again with it. The choice is kept;
   `SCHEM2NET_LIBRARY` is the default until one is made.

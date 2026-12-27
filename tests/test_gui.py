@@ -1,6 +1,7 @@
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
 import time
@@ -9,7 +10,7 @@ import pytest
 
 from schem2net import export, pipeline, report
 from schem2net.gui import corrections
-from schem2net.ir import Component, Design, Issue, Net, Pin, Source
+from schem2net.ir import Component, Design, Issue, Net, Pin, Source, net_label
 
 from .conftest import KICAD_INK, PdfBuilder, resistor_page
 
@@ -85,71 +86,316 @@ def _led():
         ],
         issues=[
             Issue(kind="pin_number_guessed", pins=[("D1", "1"), ("D1", "2")], detail="D1"),
-            Issue(kind="unconnected_pin", pins=[("R1", "2")], detail="R1.2"),
+            Issue(kind="unconnected_pin", detail="R1.2"),  # as extraction gives it, no pins
         ],
     )
 
 
+def _reading():
+    review = [
+        {"kind": i.kind, "what": i.detail, "pins": [list(p) for p in i.pins], "id": f"m{k}"}
+        for k, i in enumerate(_led().issues)
+    ]
+    return corrections.Reading.first(_led(), review)
+
+
+def _pads(design, index, numbers, nets=None):
+    """Rows for `corrections.part`: the numbers, on the nets they are on unless told."""
+    part, net_of = design.components[index], corrections.nets_of(design)
+    on = [net_of.get((part.ref, pin.num)) for pin in part.pins]
+    nets = nets or [net_label(net) if net else "" for net in on]
+    return list(zip(range(len(numbers)), numbers, nets, strict=True))
+
+
+def _part(reading, index, ref, value, numbers, nets=None):
+    return corrections.part(reading, index, ref, value, _pads(reading.design, index, numbers, nets))
+
+
 def test_swapped_pins_are_swapped_in_the_nets_and_no_longer_in_doubt():
-    before = _led()
-    after, moved, _ = corrections.part(before, 0, "D7", " GREEN ", ["2", "1"])
-    assert [p.num for p in after.components[0].pins] == ["2", "1"]
-    assert {p.how for p in after.components[0].pins} == {corrections.CORRECTED}
-    assert (after.components[0].ref, after.components[0].value) == ("D7", "GREEN")
-    assert [n.pins for n in after.nets] == [[("D7", "2")], [("D7", "1"), ("R1", "1")]]
-    assert moved == {("D1", "1"): ("D7", "2"), ("D1", "2"): ("D7", "1")}
-    assert [i.kind for i in after.issues] == ["unconnected_pin"]
-    assert before == _led()
+    before = _reading()
+    after = _part(before, 0, "D7", " GREEN ", ["2", "1"])
+    design = after.design
+    assert [p.num for p in design.components[0].pins] == ["2", "1"]
+    assert {p.how for p in design.components[0].pins} == {corrections.CORRECTED}
+    assert (design.components[0].ref, design.components[0].value) == ("D7", "GREEN")
+    assert [n.pins for n in design.nets] == [[("D7", "2")], [("D7", "1"), ("R1", "1")]]
+    assert dict(after.places)["D1", "1"] == ("D7", "2")
+    assert [i.kind for i in design.issues] == ["unconnected_pin"]
+    assert [e["kind"] for e in after.review] == ["unconnected_pin"]
+    assert before == _reading()
+
+
+def test_nothing_changed_is_no_correction():
+    reading = _reading()
+    assert _part(reading, 0, "D1", "RED", ["1", "2"]) == reading
+    assert corrections.net(reading, "n2", "", reading.design.nets[1].pins) == reading
 
 
 def test_a_name_corrected_leaves_its_pins_in_doubt():
-    after, *_ = corrections.part(_led(), 0, "D7", "RED", ["1", "2"])
-    assert (after.issues[0].detail, after.issues[0].pins) == ("D7", [("D7", "1"), ("D7", "2")])
-    assert after.components[0].pins[0].how == "guess"
-    after, *_ = corrections.part(_led(), 1, "R5", "", ["1", "3"])
-    assert (after.issues[1].detail, after.issues[1].pins) == ("R5.3", [("R5", "3")])
+    design = _part(_reading(), 0, "D7", "RED", ["1", "2"]).design
+    assert (design.issues[0].detail, design.issues[0].pins) == ("D7", [("D7", "1"), ("D7", "2")])
+    assert design.components[0].pins[0].how == "guess"
+    after = _part(_reading(), 1, "R5", "", ["1", "3"])
+    assert after.design.issues[1].detail == after.review[1]["what"] == "R5.3"
 
 
 @pytest.mark.parametrize(
-    "ref, numbers, why",
+    "ref, numbers, nets, why",
     [
-        ("", ["1", "2"], "empty"),
-        ("R1", ["1", "2"], "another component"),
-        ("D1", ["1", ""], "no number"),
-        ("D1", ["1", "1"], "Two pins"),
+        ("", ["1", "2"], None, "empty"),
+        ("R1", ["1", "2"], None, "another component"),
+        ("D1", ["1", ""], None, "no number"),
+        ("D1", ["1", "1"], None, "Two pins"),
+        ("D1", ["1", "2"], ["VCC", "R1.7"], "no pin R1.7"),
+        ("D1", ["1", "2"], ["VCC", "R55.1"], "no pin R55.1"),
+        ("D1", ["1", "2"], ["", "D1.1"], None),  # it is on VCC as the dialog is filled in
+        ("D7", ["1", "2"], ["", "D7.1"], "on no net"),
     ],
 )
-def test_a_correction_that_cannot_be_is_refused(ref, numbers, why):
+def test_a_correction_that_cannot_be_is_refused(ref, numbers, nets, why):
+    if why is None:
+        assert _part(_reading(), 0, ref, "", numbers, nets)
+        return
     with pytest.raises(ValueError, match=why):
-        corrections.part(_led(), 0, ref, "", numbers)
+        _part(_reading(), 0, ref, "", numbers, nets)
 
 
 def test_a_part_renamed_is_renamed_in_every_issue():
-    before = _led()
-    before.components[1].units = ["A", "B"]
-    before.issues += [Issue(kind="shorted_part", detail=d) for d in ("R1, R15", "R1A", None)]
-    after, *_ = corrections.part(before, 1, "R4", "", ["1", "2"])
-    assert [i.detail for i in after.issues[1:]] == ["R4.2", "R4, R15", "R4A", None]
+    before = _reading()
+    before.design.components[1].units = ["A", "B"]
+    before.design.issues += [
+        Issue(kind="duplicate_designator", detail=d) for d in ("R1, R15", "R1A", None)
+    ]
+    after = _part(before, 1, "R4", "", ["1", "2"])
+    assert [i.detail for i in after.design.issues[1:]] == ["R4.2", "R4, R15", "R4A", None]
 
 
-def test_a_pin_drawn_twice_keeps_one_number():
+def test_a_pin_drawn_twice_keeps_one_number_and_one_net():
     """As a supply pin on two units: which of them a net joins is not known."""
-    before = _led()
-    before.components[0].pins.append(Pin(num="2"))
-    after, *_ = corrections.part(before, 0, "D1", "BLUE", ["1", "2", "2"])
-    assert after.components[0].value == "BLUE" and after.nets == before.nets
-    after, *_ = corrections.part(before, 0, "D1", "", ["2", "1", "1"])
+    before = _reading()
+    before.design.components[0].pins.append(Pin(num="2"))
+    after = _part(before, 0, "D1", "BLUE", ["1", "2", "2"]).design
+    assert after.components[0].value == "BLUE" and after.nets == before.design.nets
+    after = _part(before, 0, "D1", "", ["2", "1", "1"]).design
     assert after.nets[1].pins == [("D1", "1"), ("R1", "1")]
     for numbers in (["1", "2", "4"], ["1", "1", "1"]):
         with pytest.raises(ValueError):
-            corrections.part(before, 0, "D1", "", numbers)
+            _part(before, 0, "D1", "", numbers)
+    with pytest.raises(ValueError, match="one net"):
+        _part(before, 0, "D1", "", ["1", "2", "2"], ["VCC", "VCC", ""])
+
+
+def test_pins_are_put_on_other_nets_by_name_or_by_pin():
+    def nets(*names):
+        design = _part(_reading(), 1, "R1", "", ["1", "2"], names).design
+        return {net_label(n): n.pins for n in design.nets}
+
+    assert nets("VCC", "") == {"VCC": [("D1", "1"), ("R1", "1")], "D1.2": [("D1", "2")]}
+    assert nets("D1.1", "OUT")["OUT"] == [("R1", "2")]
+    assert nets("D1.2, R1.1", "D1.2")["D1.2, R1.1, R1.2"]
+    # Two pins neither of which was on a net make one of their own, together
+    alone = _part(_reading(), 0, "D1", "RED", ["1", "2"], ["", ""])
+    alone = _part(alone, 1, "R1", "", ["1", "2"], ["D1.1", "D1.1"]).design
+    assert [n.pins for n in alone.nets] == [[("D1", "1"), ("R1", "1"), ("R1", "2")]]
+
+
+def test_pins_and_parts_are_added_and_removed():
+    reading = corrections.part(_reading(), None, "C1", "1u", [(None, "1", "VCC"), (None, "2", "")])
+    assert reading.design.components[2].value == "1u"
+    assert reading.design.nets[0].pins == [("C1", "1"), ("D1", "1")]
+    without = corrections.part(reading, 1, "R1", "", [(0, "1", "D1.2, R1.1")])
+    assert [p.num for p in without.design.components[1].pins] == ["1"]
+    assert dict(without.places)["R1", "2"] is None
+    assert [e["what"] for e in without.review] == ["D1"]  # its open pin was no pin
+    bare = corrections.remove(corrections.remove(reading, 0), 0)
+    assert [c.ref for c in bare.design.components] == ["C1"]
+    assert [n.pins for n in bare.design.nets] == [[("C1", "1")]]
+    assert bare.review == [] and bare.design.issues == [] and bare.joined == {"n2": None}
+
+
+def test_an_open_pin_put_on_a_net_is_no_longer_an_issue():
+    after = _part(_reading(), 1, "R1", "", ["1", "2"], ["D1.2, R1.1", "VCC"])
+    assert [i.kind for i in after.design.issues] == ["pin_number_guessed"]
+    assert [e["what"] for e in after.review] == ["D1"]
+
+
+def test_a_pin_on_two_nets_leaves_only_the_one_corrected():
+    """As where one designator is on two parts."""
+    before = _reading()
+    before.design.nets[0].pins.append(("R1", "1"))
+    kept = _part(before, 1, "R1", "10k", ["1", "2"], ["VCC / D1.2, R1.1", ""]).design
+    assert kept.nets == before.design.nets
+    moved = _part(before, 1, "R1", "", ["1", "2"], ["VCC", ""]).design
+    assert [n.pins for n in moved.nets] == [[("D1", "1"), ("R1", "1")], [("D1", "2")]]
+    for rest in ("", None):
+        split = corrections.net(before, "n1", "VCC", [("D1", "1")], "", rest).design
+        assert [n.pins for n in split.nets] == [[("D1", "1")], [("D1", "2"), ("R1", "1")]]
+    # Joining one of its nets to a third leaves the other as it is
+    before.design.nets.append(Net(id="n3", name="OUT", pins=[("R1", "2")]))
+    joined = corrections.join(before, "n1", "n3").design
+    assert [n.pins for n in joined.nets] == [
+        [("D1", "2"), ("R1", "1")],
+        [("D1", "1"), ("R1", "1"), ("R1", "2")],
+    ]
+
+
+def test_the_old_name_of_a_net_may_go_to_the_pins_split_off():
+    split = corrections.net(_reading(), "n2", "NEW", [("D1", "2")], "", "OLD")
+    again = corrections.net(split, "n2", "NEWER", [("D1", "2")], "R1.2", None)
+    swapped = corrections.net(again, "n2", "X", [("D1", "2")], "", "NEWER").design
+    assert {n.name: n.pins for n in swapped.nets} == {
+        "VCC": [("D1", "1")],
+        "X": [("D1", "2")],
+        "NEWER": [("R1", "2")],
+        "OLD": [("R1", "1")],
+    }
+    hues = {report.hue(n.id) for n in swapped.nets}
+    assert len(hues) == 4  # a net split off is seen to be another
 
 
 def test_a_net_is_renamed_but_not_to_the_name_of_another():
-    assert corrections.net_name(_led(), "n2", "LED").nets[1].name == "LED"
-    assert corrections.net_name(_led(), "n1", " ").nets[0].name is None
+    def name(key, name):
+        reading = _reading()
+        pins = corrections._net(reading.design, key).pins
+        return corrections.net(reading, key, name, pins).design
+
+    assert name("n2", "LED").nets[1].name == "LED"
+    assert name("n1", " ").nets[0].name is None
     with pytest.raises(ValueError, match="another net"):
-        corrections.net_name(_led(), "n2", "VCC")
+        name("n2", "VCC")
+    with pytest.raises(ValueError, match="another net"):  # one without a name, as it is shown
+        name("n1", net_label(_led().nets[1]).strip())
+
+
+def _noted(*notes):
+    """The reading above with issues of these kinds, details and pins instead of its own."""
+    design = _led()
+    design.issues = [Issue(kind=kind, detail=about, pins=pins) for kind, about, pins in notes]
+    review = [
+        {"id": f"m{k}", "kind": kind, "what": about, "pins": [list(p) for p in pins], "spots": []}
+        for k, (kind, about, pins) in enumerate(notes)
+    ]
+    return corrections.Reading.first(design, review)
+
+
+def _open(reading):
+    issues = [(i.kind, i.detail) for i in reading.design.issues]
+    assert issues == [(e["kind"], e["what"]) for e in reading.review]
+    return [about for _, about in issues]
+
+
+def test_what_a_correction_settles_is_no_longer_an_issue():
+    lost = ("designator_without_part", "J1", [])
+    assert _open(corrections.part(_noted(lost), None, "J2", "", [(None, "1", "VCC")])) == ["J1"]
+    assert _open(corrections.part(_noted(lost), None, "J1", "", [(None, "1", "VCC")])) == []
+
+    crossed = ("connected_no_connect", "D1.1", [])
+    assert _open(_part(_noted(crossed), 0, "D1", "", ["1", "2"], ["", "D1.2"])) == []
+    assert _open(_part(_noted(crossed), 0, "D1", "", ["1", "2"], ["NEW", "D1.2"])) == ["D1.1"]
+
+    both = [("R1", "1"), ("R1", "2"), ("D1", "2")]
+    short = _noted(("shorted_part", "R1", both))
+    short.design.nets[1].pins = both
+    assert _open(_part(short, 1, "R7", "", ["1", "2"])) == ["R7"]
+    assert _open(_part(short, 1, "R1", "", ["1", "2"], ["D1.2", "VCC"])) == []
+
+
+def test_a_part_removed_is_named_by_no_issue_left_on_others():
+    on = [("D1", "2"), ("R1", "1")]
+    noted = _noted(("shorted_part", "D1", on), ("pin_number_guessed", "R1", on))
+    assert _open(corrections.remove(noted, 0)) == ["R1"]
+    two = _noted(("shorted_part", "D1, R1", on))
+    two.design.nets[1].pins = [("R1", "1"), ("R1", "2")]
+    assert _open(corrections.remove(two, 0)) == ["R1"]
+
+
+def test_a_weak_net_split_or_joined_is_listed_once_as_it_is():
+    weak = {"kind": "low_confidence_net", "spots": [], "what": "", "pins": []}
+    reading = _reading()
+    reading.review = [weak | {"id": f"m{k}", "net": f"n{k}"} for k in (1, 2)]
+    after = corrections.net(reading, "n2", "A", [("R1", "1")], rest="")
+    assert [(e["net"], e["what"], e["pins"]) for e in after.review] == [
+        ("n1", "VCC", [["D1", "1"]]),
+        ("n2", "A", [["R1", "1"]]),
+    ]
+    assert [e["net"] for e in corrections.join(after, "n1", "n2").review] == ["n2"]
+
+
+def test_a_number_corrected_is_no_longer_marked_as_guessed():
+    reading = _reading()
+    for k, pin in enumerate(reading.design.components[0].pins):
+        pin.at = (float(k), 5.0)
+    reading.review[0]["spots"] = [[1, [0.0, 5.0]], [1, [1.0, 5.0]]]
+    after = _part(reading, 0, "D1", "", ["3", "2"])
+    assert after.review[0]["spots"] == [[1, [1.0, 5.0]]]
+
+
+def test_a_net_may_be_named_as_a_port_of_a_microcontroller():
+    after = _part(_reading(), 1, "R1", "", ["1", "2"], ["D1.2", "P1.2"])
+    assert after.design.nets[-1].name == "P1.2"
+
+
+def test_a_net_is_split_joined_and_extended():
+    reading = _reading()
+    split = corrections.net(reading, "n2", "A", [("D1", "2")], "R1.2", "").design
+    assert [(n.name, n.pins) for n in split.nets] == [
+        ("VCC", [("D1", "1")]),
+        ("A", [("D1", "2"), ("R1", "2")]),
+        (None, [("R1", "1")]),
+    ]
+    off = corrections.net(reading, "n2", "", [("D1", "2")]).design
+    assert ("R1", "1") not in corrections.nets_of(off)
+    with pytest.raises(ValueError, match="No pin is left"):
+        corrections.net(reading, "n2", "", [])
+    joined = corrections.join(reading, "n2", "n1")
+    assert [n.pins for n in joined.design.nets] == [[("D1", "1"), ("D1", "2"), ("R1", "1")]]
+    assert joined.joined == {"n2": "n1"}
+    Design.model_validate(joined.design.model_dump())
+
+
+def test_the_drawing_follows_the_corrections(tmp_path):
+    file = resistor_page(KICAD_INK).save(tmp_path / "r.pdf", creator=KICAD)
+    extraction = pipeline.run(file)
+    review = report.review(extraction.design, extraction)
+    reading = corrections.Reading.first(extraction.design, review)
+    assert report.render(corrections.drawn(extraction, reading)) == report.render(extraction)
+    one, two = [n.id for n in extraction.design.nets][:2]
+    reading = corrections.join(reading, one, two)
+    numbers = _pads(reading.design, 0, ["1", "2"])
+    html = report.render(
+        corrections.drawn(extraction, corrections.part(reading, 0, "R9", "", numbers))
+    )
+    assert f'data-net="{one}"' not in html and "<title>R9.1</title>" in html
+    assert f'<line data-net="{two}"' in html and "<title>R1.1</title>" not in html
+    gone = report.render(corrections.drawn(extraction, corrections.remove(reading, 0)))
+    assert "<title>R1.1</title>" not in gone
+
+
+def test_pins_without_a_number_are_drawn_with_the_one_given(tmp_path):
+    file = resistor_page(KICAD_INK).save(tmp_path / "r.pdf", creator=KICAD)
+    extraction = pipeline.run(file)
+    symbol = next(s for s in extraction.pages[0].symbols if s.ref == "R1")
+    pin = next(p for p in symbol.pins if p.number == "2")
+    component = extraction.design.components[0]
+    assert component.ref == "R1"
+    pin.number = None
+    next(p for p in component.pins if p.num == "2").num = "?1"
+    for net in extraction.design.nets:
+        net.pins = [("R1", "?1") if p == ("R1", "2") else p for p in net.pins]
+    reading = corrections.Reading.first(extraction.design, [])
+    rows = [row for row in _pads(reading.design, 0, [p.num for p in component.pins])]
+    open_pin = 'class="unnumbered" cx'
+
+    def html(reading):
+        return report.render(corrections.drawn(extraction, reading))
+
+    renamed = html(corrections.part(reading, 0, "R9", "", rows))
+    assert "<title>R9.1</title>" in renamed and open_pin in renamed
+    rows = [(k, "2" if n == "?1" else n, net) for k, n, net in rows]
+    numbered = html(corrections.part(reading, 0, "R1", "", rows))
+    marks = numbered.split('<g class="read">')[1]
+    assert "<title>R1.2</title>" in marks
+    assert marks.count(open_pin) == html(reading).split('<g class="read">')[1].count(open_pin) - 1
 
 
 # The window itself, where Qt and its web view are installed.
@@ -173,8 +419,10 @@ def app():
 def window(app, monkeypatch, tmp_path):
     from PySide6.QtCore import QEvent, QSettings
 
+    from schem2net.gui import app as gui
     from schem2net.gui.app import Window
 
+    monkeypatch.setattr(gui, "_saves", lambda: tmp_path / "saves")
     folder = str(tmp_path / "settings")  # not the settings of whoever runs the tests
     QSettings.setPath(QSettings.Format.NativeFormat, QSettings.Scope.UserScope, folder)
 
@@ -383,7 +631,7 @@ def test_exports_write_what_the_exporters_give(app, window, tmp_path, monkeypatc
 
     # A name typed without a suffix gets the format's, and asks before replacing a file
     monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *a, **k: (str(tmp_path / "r"), ""))
-    monkeypatch.setattr(QMessageBox, "question", lambda *a, **k: QMessageBox.StandardButton.No)
+    monkeypatch.setattr(QMessageBox, "exec", lambda self: QMessageBox.StandardButton.No)
     (tmp_path / "r.net").write_text("mine")
     window.exports[0].trigger()
     assert (tmp_path / "r.net").read_text() == "mine"
@@ -489,83 +737,311 @@ def test_report_crash_resets_page_status_without_failing_state_update(app, windo
     assert window.page_label.text() == ""
 
 
-def _pads(window, monkeypatch, *values):
-    """Answer the dialog that corrects a part."""
+def _answer(monkeypatch, dialog, *values):
+    """Answer a dialog that asks for a correction."""
     from PySide6.QtWidgets import QDialog
 
-    from schem2net.gui.app import PartDialog
-
-    monkeypatch.setattr(PartDialog, "exec", lambda self: QDialog.DialogCode.Accepted)
-    monkeypatch.setattr(PartDialog, "values", lambda self: values)
+    monkeypatch.setattr(dialog, "exec", lambda self: QDialog.DialogCode.Accepted)
+    monkeypatch.setattr(dialog, "values", lambda self: values)
 
 
-def test_a_correction_goes_to_the_lists_and_exports_and_can_be_undone(
+def _rename_part(window, monkeypatch, index, ref):
+    from schem2net.gui.app import PartDialog, _find
+
+    window._select(window.parts_dock, window.parts, _find(window.parts, str(index)))
+    _, value, rows = PartDialog(window, window.design, index).values()
+    with monkeypatch.context() as patch:
+        _answer(patch, PartDialog, ref, value, rows)
+        window.correct_action.trigger()
+
+
+def test_a_correction_goes_to_the_lists_the_drawing_and_exports_and_can_be_undone(
     app, window, tmp_path, monkeypatch
 ):
     from PySide6.QtWidgets import QFileDialog, QLineEdit
 
-    from schem2net.gui.app import _find
-
     file = resistor_page(KICAD_INK).save(tmp_path / "r.pdf", creator=KICAD)
     _extracted(app, window, file)
     before = window.design
-    window._select(window.parts_dock, window.parts, _find(window.parts, "0"))
-    _pads(window, monkeypatch, "R9", "1k", ["2", "1"])
     window.parts.parent().findChild(QLineEdit).setText("R9")
-    window.correct_action.trigger()
-    assert not window.errors and window.unsaved
+    _rename_part(window, monkeypatch, 0, "R9")
+    assert not window.errors
     assert window.parts.topLevelItem(1).isHidden()  # the filter still holds
     assert window.parts.currentItem().text(0) == "R9"
-    out = tmp_path / "r.net"
-    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *a, **k: (str(out), ""))
+    titles = "[...document.querySelectorAll('main .read title')].map((e) => e.textContent)"
+    _wait(app, lambda: "R9.1" in _js(app, window, titles))
+    outs = iter(["r.net", "r.html"])
+    monkeypatch.setattr(
+        QFileDialog, "getSaveFileName", lambda *a, **k: (str(tmp_path / next(outs)), "")
+    )
     window.exports[0].trigger()
-    assert out.read_text() == export.kicad_netlist(window.design) and '"R9"' in out.read_text()
-    assert not window.unsaved
+    window.exports[2].trigger()
+    text = (tmp_path / "r.net").read_text()
+    assert text == export.kicad_netlist(window.design) and '"R9"' in text
+    assert "<title>R9.1</title>" in (tmp_path / "r.html").read_text()
 
-    window.checked.add(0)
+    window.checked.add("m0")
     window.undo_action.trigger()
-    assert window.checked == {0}  # ticks are not corrections
+    assert window.checked == {"m0"}  # ticks are not corrections
     assert window.design == before and window.parts.currentItem().text(0) == "R1"
     assert not window.undo_action.isEnabled()
+    _wait(app, lambda: "R1.1" in _js(app, window, titles))
 
 
-def test_a_net_is_renamed_wherever_it_is_listed(app, window, tmp_path, monkeypatch):
-    from PySide6.QtWidgets import QInputDialog
-
-    from schem2net.gui.app import _find
+def test_a_net_is_corrected_wherever_it_is_listed(app, window, tmp_path, monkeypatch):
+    from schem2net.gui.app import NetDialog, Window, _find
 
     file = resistor_page(KICAD_INK).save(tmp_path / "r.pdf", creator=KICAD)
     _extracted(app, window, file)
     vin = next(n for n in window.design.nets if n.name == "VIN")
-    window.review = [
+    window.reading.review = [
         {
+            "id": "m0",
             "kind": "low_confidence_net",
             "severity": "warn",
             "what": "VIN",
             "spots": [],
-            "pins": [list(p) for p in vin.pins],  # as read from the worker's JSON
+            "pins": [list(p) for p in vin.pins],
+            "net": vin.id,
         }
     ]
     window._select(window.nets_dock, window.nets, _find(window.nets, vin.id))
-    monkeypatch.setattr(QInputDialog, "getText", lambda *a, **k: ("A1²", True))
+    _, *pins = NetDialog(window, window.design, vin).values()
+    _answer(monkeypatch, NetDialog, "A1²", *pins)
     window.correct()
     assert window.nets.currentItem().text(0) == window.review[0]["what"] == "A1²"
 
+    # The name of another net joins the two, once that is agreed to
+    other = next(n for n in window.design.nets if n.id != vin.id)
+    window._apply(lambda: corrections.net(window.reading, other.id, "B", other.pins))
+    _answer(monkeypatch, NetDialog, "B", *pins)
+    asked = []
+    monkeypatch.setattr(Window, "_ask", lambda self, text: asked.append(text) or True)
+    count = len(window.design.nets)
+    window.correct()
+    assert "Join" in asked[0] and len(window.design.nets) == count - 1
+    assert window.picked == ("nets", other.id) and window.nets.currentItem().text(0) == "B"
+    wires = f"document.querySelectorAll('main line[data-net=\"{vin.id}\"]').length"
+    _wait(app, lambda: _js(app, window, wires) == 0)
+    lit = "document.querySelectorAll('main line.on').length"
+    _wait(app, lambda: _js(app, window, lit) > 0)
 
-def test_corrections_not_exported_are_not_dropped_unasked(app, window, tmp_path, monkeypatch):
-    from schem2net.gui.app import Window, _find
+
+def test_pins_split_off_may_take_the_name_of_a_net_joined_to_another(app, window):
+    window.reading = window.base = _reading()
+    other, net = window.design.nets
+    net.name = "A"
+    changed = window._net_corrected(net, "VCC", ([("R1", "1")], "", "A"), other)
+    assert {n.name: n.pins for n in changed.design.nets} == {
+        "VCC": [("D1", "1"), ("R1", "1")],
+        "A": [("D1", "2")],
+    }
+
+
+def test_a_folder_that_cannot_be_entered_leaves_the_extraction(window, monkeypatch):
+    from pathlib import Path
+
+    def refused(*args):
+        raise PermissionError
+
+    window.reading = window.base = _reading()
+    monkeypatch.setattr(Path, "is_file", refused)
+    assert "could not be read" in window._restore()
+
+
+def test_the_dialogs_give_what_was_entered(app, window):
+    from PySide6.QtCore import Qt
+
+    from schem2net.gui.app import NetDialog, PartDialog
+
+    dialog = PartDialog(window, _led(), 1)
+    assert dialog.values() == ("R1", "", [(0, "1", "D1.2, R1.1"), (1, "2", "")])
+    dialog.pins.selectRow(0)
+    dialog._remove()
+    dialog._add()
+    dialog.pins.item(1, 0).setText("3")
+    dialog.pins.item(1, 2).setText("VCC")
+    assert dialog.values()[2] == [(1, "2", ""), (None, "3", "VCC")]
+
+    design = _led()
+    design.components[1].pins = [Pin(num=n) for n in ("10", "2", "1")]
+    rows = PartDialog(window, design, 1).values()[2]
+    assert [row[:2] for row in rows] == [(2, "1"), (1, "2"), (0, "10")]
+
+    dialog = NetDialog(window, _led(), _led().nets[1])
+    pins = _led().nets[1].pins
+    assert dialog.values() == ("", pins, "", "") and not dialog.rest.isEnabled()
+    dialog.pins.item(0).setCheckState(Qt.CheckState.Unchecked)
+    assert dialog.values()[1] == pins[1:] and dialog.rest.isEnabled()
+    dialog.rest.setCurrentText("No net")
+    assert dialog.values()[3] is None
+    dialog.rest.setCurrentText("VCC")
+    assert dialog.values()[3] == "VCC"
+
+
+def test_a_component_is_added_and_removed(app, window, tmp_path, monkeypatch):
+    from schem2net.gui.app import PartDialog, _find
 
     file = resistor_page(KICAD_INK).save(tmp_path / "r.pdf", creator=KICAD)
     _extracted(app, window, file)
+    count = len(window.design.components)
+    _answer(monkeypatch, PartDialog, "J1", "", [(None, "1", "VIN")])
+    window.add_action.trigger()
+    assert window.parts.currentItem().text(0) == "J1"
+    assert any(("J1", "1") in n.pins for n in window.design.nets if n.name == "VIN")
     window._select(window.parts_dock, window.parts, _find(window.parts, "0"))
-    _pads(window, monkeypatch, "R9", "1k", ["1", "2"])
-    window.correct()
+    window.remove_action.trigger()
+    assert window.picked is None and len(window.design.components) == count
+    window._select(window.parts_dock, window.parts, _find(window.parts, str(count - 1)))
+    window.undo_action.trigger()
+    assert window.parts.currentItem().text(0) == "J1"  # not what has its old place
+    window.discard_action.trigger()
+    assert window.reading is window.base and not window.discard_action.isEnabled()
+    window.undo_action.trigger()
+    assert len(window.design.components) == count + 1
+
+
+def test_corrections_and_ticks_are_there_the_next_time(app, window, tmp_path, monkeypatch):
+    from PySide6.QtCore import Qt
+
+    file = resistor_page(KICAD_INK).save(tmp_path / "r.pdf", creator=KICAD)
+    _extracted(app, window, file)
+    _rename_part(window, monkeypatch, 0, "R9")
+    window.issues.topLevelItem(0).child(0).setCheckState(0, Qt.CheckState.Checked)
+    corrected = window.design
+    _extracted(app, window, file)
+    assert window.design == corrected and window.checked == {"m0"}
+    assert "corrections are back" in window.statusBar().currentMessage()
+    titles = "[...document.querySelectorAll('main .read title')].map((e) => e.textContent)"
+    _wait(app, lambda: "R9.1" in _js(app, window, titles))
+    window.discard_action.trigger()
+    window.issues.topLevelItem(0).child(0).setCheckState(0, Qt.CheckState.Unchecked)
+    assert not list((tmp_path / "saves").iterdir())  # nothing left to keep
+
+
+def test_corrections_follow_the_file_under_another_name(app, window, tmp_path, monkeypatch):
+    file = resistor_page(KICAD_INK).save(tmp_path / "r.pdf", creator=KICAD)
+    _extracted(app, window, file)
+    _rename_part(window, monkeypatch, 0, "R9")
+    _extracted(app, window, file.rename(tmp_path / "board.pdf"))
+    assert window.design.components[0].ref == "R9"
+    assert window.design.source.file == "board.pdf"
+
+
+def test_another_window_does_not_write_over_corrections(app, window, tmp_path, monkeypatch):
+    from schem2net.gui.app import Window
+
+    file = resistor_page(KICAD_INK).save(tmp_path / "r.pdf", creator=KICAD)
+    _extracted(app, window, file)
+    other = Window()
+    try:
+        _extracted(app, other, file)
+        _rename_part(window, monkeypatch, 0, "R9")
+        kept = window.kept.read_text()
+        other.checked.add("m0")
+        other._keep()
+        other.checked.clear()
+        other._keep()
+        assert window.kept.read_text() == kept
+    finally:
+        other.close()
+
+
+def test_corrections_that_cannot_be_saved_are_not_dropped_unasked(
+    app, window, tmp_path, monkeypatch
+):
+    from schem2net.gui.app import Window
+
+    file = resistor_page(KICAD_INK).save(tmp_path / "r.pdf", creator=KICAD)
+    _extracted(app, window, file)
+    (tmp_path / "saves").write_text("no folder")
+    _rename_part(window, monkeypatch, 0, "R9")
+    assert "could not be saved" in window.statusBar().currentMessage()
     corrected, asked = window.design, []
-    monkeypatch.setattr(Window, "_replace", lambda self, *a: asked.append(a))  # answers no
+    monkeypatch.setattr(Window, "_ask", lambda self, *a: asked.append(a))  # answers no
     window.extract_again()
     window._set_library(tmp_path)
     assert not window.open(file) and not window.close()
     assert len(asked) == 4 and window.design is corrected and window.library is None
+
+
+def test_a_saved_file_that_cannot_be_read_leaves_the_extraction(app, window, tmp_path):
+    file = resistor_page(KICAD_INK).save(tmp_path / "r.pdf", creator=KICAD)
+    _extracted(app, window, file)
+    window.kept.parent.mkdir()
+    window.kept.write_text("{")
+    _extracted(app, window, file)
+    assert window.reading is window.base
+    assert "could not be read" in window.statusBar().currentMessage()
+    window.checked.add("m0")
+    window._keep()
+    assert window.kept.with_suffix(".unreadable").read_text() == "{"
+
+
+def test_a_correction_is_kept_though_it_cannot_be_drawn(app, window, tmp_path, monkeypatch):
+    file = resistor_page(KICAD_INK).save(tmp_path / "r.pdf", creator=KICAD)
+    _extracted(app, window, file)
+    monkeypatch.setattr(window, "_redraw", lambda: 1 / 0)
+    with pytest.raises(ZeroDivisionError):
+        window._change(_part(window.reading, 0, "R9", "", ["1", "2"]), "")
+    assert '"R9"' in window.kept.read_text()
+
+    window.kept.write_bytes(b"\xff\xfe")  # damaged since
+    window._keep()
+    assert window.unsaved and "could not be saved" in window.statusBar().currentMessage()
+
+
+def test_a_pin_in_the_properties_leads_to_its_net_and_back(app, window, tmp_path):
+    file = resistor_page(KICAD_INK).save(tmp_path / "r.pdf", creator=KICAD)
+    _extracted(app, window, file)
+
+    def pin():
+        rows = [
+            window.properties.topLevelItem(k) for k in range(window.properties.topLevelItemCount())
+        ]
+        return next(row for row in rows if row.text(0).startswith("Pins")).child(0)
+
+    window.nets.setCurrentItem(window.nets.topLevelItem(0))
+    net = window.picked
+    window._go(pin())
+    assert window.picked[0] == "components"
+    window._go(
+        next(
+            pin().parent().child(k) for k in range(2) if pin().parent().child(k).data(0, 256) == net
+        )
+    )
+    assert window.picked == net
+
+
+INTERRUPT = """
+import sys
+from PySide6.QtCore import QSettings
+from schem2net.gui import app as gui
+
+QSettings.setPath(QSettings.Format.NativeFormat, QSettings.Scope.UserScope, sys.argv[2])
+sys.argv = ["schem2net-gui", sys.argv[1]]
+opens = gui.Window.open
+gui.Window.open = lambda *a: (
+    gui.QTimer.singleShot(500, lambda: print("running", flush=True)), opens(*a)
+)
+gui.main()
+"""
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="no such signal to send")
+def test_ctrl_c_quits_even_while_an_error_is_shown(app, tmp_path):
+    process = subprocess.Popen(
+        [sys.executable, "-c", INTERRUPT, str(tmp_path / "missing.pdf"), str(tmp_path)],
+        stdout=subprocess.PIPE,
+        text=True,
+    )
+    try:
+        assert process.stdout.readline() == "running\n"
+        process.send_signal(signal.SIGINT)
+        assert process.wait(10) == 0
+    finally:
+        process.kill()
+        process.stdout.close()
 
 
 def test_issues_are_gone_through_and_ticked_off(app, window, tmp_path):
@@ -575,8 +1051,9 @@ def test_issues_are_gone_through_and_ticked_off(app, window, tmp_path):
     _extracted(app, window, file)
     window.next_issue_action.trigger()
     item = window.issues.topLevelItem(0).child(0)
-    assert window.issues.currentItem() is item and window.picked == ("issues", "0")
+    assert window.issues.currentItem() is item and window.picked == ("issues", "m0")
     assert window.correct_action.isEnabled()  # of the part the issue is about
+    assert not window.remove_action.isEnabled()  # which Del does not take away
     item.setCheckState(0, Qt.CheckState.Checked)
     assert window.issues_dock.windowTitle() == "Issues (1 of 1)"
     assert not window.next_issue_action.isEnabled()
