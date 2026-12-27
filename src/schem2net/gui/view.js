@@ -13,8 +13,22 @@ css.textContent = `
   section { margin-bottom: 12px; }
   h2 { margin: 0 0 6px; font-size: 12px; }
   main svg { display: block; margin: 0 auto; }
+  main { user-select: none; }
   main [data-net] { cursor: pointer; }
-  .s2n-part { fill: none; stroke: var(--fg); stroke-width: 0.4; }
+  .s2n-drag * { cursor: grabbing !important; }
+  /* As thick on the screen at any zoom, so that rings do not grow over what they mark */
+  .low, .unnumbered, .guess, .s2n-part { vector-effect: non-scaling-stroke; stroke-width: 2px; }
+  .guess { stroke-dasharray: 3px 2px; }
+  .mark.on { stroke-width: 4px; }
+  .s2n-part { fill: none; stroke: var(--fg); }
+  /* The net selected is seen on a whole page too, where its wires may be short stubs */
+  main line.on { vector-effect: non-scaling-stroke; stroke-width: 5px; }
+  main circle[fill].on {
+    r: 0.9px;
+    stroke: var(--fg);
+    stroke-width: 2px;
+    vector-effect: non-scaling-stroke;
+  }
 `;
 document.head.append(css);
 
@@ -28,16 +42,22 @@ const s2n = {
     return s2n.svgs().map((svg) => +svg.getAttribute("aria-label").split(" ")[1]);
   },
 
+  // What the window leaves for a page beside its scroll bars and margins.
+  room() {
+    const { clientWidth, clientHeight } = document.documentElement;
+    return [clientWidth - 24, clientHeight - 40];
+  },
+
   // Size each page to fit the window, times the zoom.
   layout() {
-    const across = innerWidth - 24;
-    const down = innerHeight - 40;
+    const [across, down] = s2n.room();
     for (const svg of s2n.svgs()) {
       const [, , w, h] = svg.getAttribute("viewBox").split(" ").map(Number);
       const fit = Math.min(across / w, down / h) * s2n.zoom;
       svg.style.width = `${w * fit}px`;
       svg.style.height = `${h * fit}px`;
     }
+    settle();
   },
 
   // Zoom by a factor, keeping the point at (x, y) in the window where it is.
@@ -55,17 +75,10 @@ const s2n = {
   // Whole pages at the window's size.
   fit() {
     const page = s2n.current();
-    s2n.unzoom();
     s2n.zoom = 1;
     s2n.layout();
     tell();
     s2n.page(page);
-  },
-
-  unzoom() {
-    for (const svg of s2n.svgs()) {
-      if (svg.dataset.full) svg.setAttribute("viewBox", svg.dataset.full);
-    }
   },
 
   page(index) {
@@ -82,44 +95,47 @@ const s2n = {
     return index;
   },
 
-  // Zoom a page to a box on it, at least w by h, and bring it into view.
+  // Zoom to a box on a page, at least w by h millimetres of it, with the box in the middle.
   frame(svg, x0, y0, x1, y1, w, h) {
-    w = Math.max(w, 1.6 * (x1 - x0));
-    h = Math.max(h, 1.6 * (y1 - y0));
-    svg.dataset.full = svg.dataset.full || svg.getAttribute("viewBox");
-    const [, , across, down] = svg.dataset.full.split(" ").map(Number);
-    if (w < across && h < down) {
-      svg.setAttribute("viewBox", `${(x0 + x1 - w) / 2} ${(y0 + y1 - h) / 2} ${w} ${h}`);
-      s2n.zoom = 1;
-    }
+    const [, , across, down] = svg.getAttribute("viewBox").split(" ").map(Number);
+    const fit = Math.min(s2n.room()[0] / across, s2n.room()[1] / down);
+    const scale = Math.min(
+      innerWidth / Math.max(w, 1.6 * (x1 - x0)),
+      innerHeight / Math.max(h, 1.6 * (y1 - y0)),
+    );
+    s2n.zoom = Math.min(32, Math.max(1, scale / fit));
     s2n.layout();
     tell();
-    svg.scrollIntoView({ block: "center" });
+    const at = svg.getBoundingClientRect();
+    const k = at.width / across;
+    scrollTo({
+      left: scrollX + at.left + ((x0 + x1) / 2) * k - innerWidth / 2,
+      top: scrollY + at.top + ((y0 + y1) / 2) * k - innerHeight / 2,
+      behavior: "instant",
+    });
   },
 
-  // Back to no selection and, unless the view is to stay, whole pages; the page's own
-  // handler clears a net.
-  clear(stay = false) {
+  // Back to no selection; the page's own handler clears a net.
+  clear() {
     document.querySelector("aside li[data-net].on")?.click();
-    document.querySelectorAll(".mark.on, li[data-mark].on").forEach((e) => e.classList.remove("on"));
+    document.querySelectorAll(".mark.on").forEach((e) => e.classList.remove("on"));
     document.querySelectorAll(".s2n-part").forEach((e) => e.remove());
-    if (stay) return;
-    s2n.unzoom();
-    s2n.layout();
-    tell();
   },
 
-  // A net, zoomed to where it is on the first page that shows it.
-  net(id, stay = false) {
-    s2n.clear(stay);
+  // A net, zoomed to where it is on the page asked for, else the one in view, else the
+  // first that shows it.
+  net(id, stay = false, page = null) {
+    s2n.clear();
     const [left, top] = [scrollX, scrollY];
+    const seen = s2n.pages()[s2n.current()];
     document.querySelector(`aside li[data-net="${CSS.escape(id)}"]`)?.click();
-    const svg = document.querySelector("main svg [data-net].on")?.ownerSVGElement;
     if (stay) scrollTo({ left, top, behavior: "instant" });
-    if (stay || !svg) return;
-    const boxes = [...svg.querySelectorAll("[data-net].on")].map((e) => e.getBBox());
+    const on = (n) => [...document.querySelectorAll(`main svg[aria-label="Page ${n}"] [data-net].on`)];
+    const shown = [page, seen, ...s2n.pages()].map(on).find((marks) => marks.length);
+    if (stay || !shown) return;
+    const boxes = shown.map((e) => e.getBBox());
     s2n.frame(
-      svg,
+      shown[0].ownerSVGElement,
       Math.min(...boxes.map((b) => b.x)),
       Math.min(...boxes.map((b) => b.y)),
       Math.max(...boxes.map((b) => b.x + b.width)),
@@ -139,23 +155,19 @@ const s2n = {
     }
   },
 
-  // A review entry: the page's handler zooms its drawing to the spot.
+  // A review entry, zoomed to its spot.
   mark(id, stay = false) {
-    s2n.clear(stay);
-    if (stay) {
-      document.getElementById(id)?.classList.add("on");
-      return;
-    }
-    document.querySelector(`li[data-mark="${CSS.escape(id)}"]`)?.click();
-    s2n.zoom = 1;
-    s2n.layout();
-    tell();
-    document.getElementById(id)?.ownerSVGElement.scrollIntoView({ block: "center" });
+    s2n.clear();
+    const mark = document.getElementById(id);
+    mark?.classList.add("on");
+    if (stay || !mark) return;
+    const [x, y] = [+mark.getAttribute("cx"), +mark.getAttribute("cy")];
+    s2n.frame(mark.ownerSVGElement, x, y, x, y, 80, 55);
   },
 
-  // A part's outline, zoomed to as the page zooms to a review entry.
+  // A part's outline, zoomed to.
   part(page, x0, y0, x1, y1, stay = false) {
-    s2n.clear(stay);
+    s2n.clear();
     const svg = document.querySelector(`main svg[aria-label="Page ${page}"]`);
     if (!svg) return;
     const box = document.createElementNS("http://www.w3.org/2000/svg", "rect");
@@ -167,6 +179,44 @@ const s2n = {
     svg.append(box);
     if (!stay) s2n.frame(svg, x0, y0, x1, y1, 80, 55);
   },
+
+  // A ring about a pin such as R1.2, zoomed to, where it is drawn on a net.
+  pin(name, stay = false) {
+    const titles = [...document.querySelectorAll("main svg circle[data-net] title")];
+    const pin = titles.find((title) => title.textContent === name)?.parentElement;
+    if (!pin) return;
+    const [x, y] = [+pin.getAttribute("cx"), +pin.getAttribute("cy")];
+    const ring = pin.cloneNode();
+    ring.setAttribute("class", "s2n-part");
+    ring.setAttribute("r", 1.8);
+    ring.removeAttribute("fill");
+    ring.removeAttribute("data-net");
+    pin.ownerSVGElement.append(ring);
+    if (!stay) s2n.frame(pin.ownerSVGElement, x, y, x, y, 80, 55);
+  },
+
+  // Part of a page drawn as finely as it is shown, over the page's coarser picture, which
+  // is cut away there. The box is in shares of the page.
+  async sharp(page, x0, y0, x1, y1, uri) {
+    const svg = document.querySelector(`main svg[aria-label="Page ${page}"]`);
+    const coarse = svg?.querySelector("image.printed");
+    if (!coarse) return;
+    const picture = new Image();
+    picture.src = uri;
+    await picture.decode(); // before the coarse one goes, so that nothing flickers
+    const [, , w, h] = svg.getAttribute("viewBox").split(" ").map(Number);
+    const fine = svg.querySelector(".s2n-fine") || coarse.cloneNode();
+    fine.classList.add("s2n-fine");
+    fine.removeAttribute("style");
+    fine.setAttribute("href", uri);
+    fine.setAttribute("x", x0 * w);
+    fine.setAttribute("y", y0 * h);
+    fine.setAttribute("width", (x1 - x0) * w);
+    fine.setAttribute("height", (y1 - y0) * h);
+    coarse.after(fine);
+    const hole = `M${x0 * w} ${y0 * h}H${x1 * w}V${y1 * h}H${x0 * w}Z`;
+    coarse.style.clipPath = `path(evenodd, "M0 0H${w}V${h}H0Z${hole}")`;
+  },
 };
 
 // The application reads which page is in view from the title, "s2n 2 of 1,2,5", or
@@ -174,10 +224,39 @@ const s2n = {
 const tell = () => {
   document.title = `s2n ${s2n.current()} of ${s2n.pages().join(",") || "-"}`;
 };
-addEventListener("scroll", tell, { passive: true });
+
+// Once the view rests, ask for what it shows of each page, and a little around it, drawn
+// as finely as it is shown: "s2n-see 1 4200 2970 0 300 1800 1500", the page's width and
+// height in pixels and the box wanted, and so on for the next page.
+let resting, asked;
+const settle = () => {
+  clearTimeout(resting);
+  resting = setTimeout(() => {
+    const words = [];
+    s2n.svgs().forEach((svg, k) => {
+      const at = svg.getBoundingClientRect();
+      const [w, h] = [at.width, at.height].map((v) => Math.round(v * devicePixelRatio));
+      const part = (from, size, all) => {
+        const reach = [-from - size / 4, -from + 1.25 * size].map((v) => v * devicePixelRatio);
+        return reach.map((v) => Math.round(Math.min(all, Math.max(0, v))));
+      };
+      const [x0, x1] = part(at.left, innerWidth, w);
+      const [y0, y1] = part(at.top, innerHeight, h);
+      if (at.bottom > 0 && at.top < innerHeight && x1 > x0 && y1 > y0) {
+        words.push(s2n.pages()[k], w, h, x0, y0, x1, y1);
+        return;
+      }
+      svg.querySelector(".s2n-fine")?.remove();
+      svg.querySelector("image.printed")?.removeAttribute("style");
+    });
+    if (words.join(" ") === asked) return;
+    asked = words.join(" ");
+    document.title = `s2n-see ${asked}`;
+    setTimeout(tell, 50);
+  }, 120);
+};
+addEventListener("scroll", () => (tell(), settle()), { passive: true });
 addEventListener("resize", () => s2n.layout());
-// The page restores a whole page on double-click; size it again after.
-addEventListener("dblclick", () => s2n.layout());
 addEventListener(
   "wheel",
   (e) => {
@@ -187,11 +266,29 @@ addEventListener(
   },
   { passive: false },
 );
+
+// The drawing is moved by dragging it with the left or middle button.
+let drag = null; // where the pointer was, and whether it has moved since the button went down
+addEventListener("mousedown", (e) => {
+  drag = e.button < 2 && e.target.closest?.("main") ? { x: e.clientX, y: e.clientY } : null;
+  if (e.button === 1) e.preventDefault(); // else the browser scrolls by itself
+});
+addEventListener("mousemove", (e) => {
+  if (!drag || !e.buttons) return;
+  const [dx, dy] = [drag.x - e.clientX, drag.y - e.clientY];
+  if (!drag.moved && Math.hypot(dx, dy) < 5) return;
+  drag = { x: e.clientX, y: e.clientY, moved: true };
+  document.documentElement.classList.add("s2n-drag");
+  scrollBy({ left: dx, top: dy, behavior: "instant" });
+});
+addEventListener("mouseup", () => document.documentElement.classList.remove("s2n-drag"));
+
 // A click on the drawing: the net within reach, or the place, for the application to
-// select. "s2n-at 1 85.20 40.10 n12" in the title, then the page in view again.
+// select. "s2n-at 1 85.20 40.10 n12" in the title, then the page in view again; s2n-menu
+// where it was the right button.
 const REACH = 6; // pixels around the pointer
-addEventListener("click", (e) => {
-  const svg = e.isTrusted && e.target.closest?.("main svg");
+const point = (word, e) => {
+  const svg = e.isTrusted && !drag?.moved && e.target.closest?.("main svg");
   if (!svg) return;
   let net = "";
   for (const r of [0, REACH / 2, REACH]) {
@@ -203,8 +300,11 @@ addEventListener("click", (e) => {
   }
   const at = new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.getScreenCTM().inverse());
   const page = svg.getAttribute("aria-label").split(" ")[1];
-  document.title = `s2n-at ${page} ${at.x.toFixed(2)} ${at.y.toFixed(2)} ${encodeURIComponent(net)}`;
+  document.title = `${word} ${page} ${at.x.toFixed(2)} ${at.y.toFixed(2)} ${encodeURIComponent(net)}`;
   setTimeout(tell, 50);
-});
+};
+addEventListener("click", (e) => point("s2n-at", e));
+addEventListener("contextmenu", (e) => (e.preventDefault(), point("s2n-menu", e)));
+addEventListener("dblclick", (e) => point("s2n-edit", e));
 s2n.layout();
 tell();

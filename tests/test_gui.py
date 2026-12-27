@@ -950,6 +950,8 @@ def test_another_window_does_not_write_over_corrections(app, window, tmp_path, m
 def test_corrections_that_cannot_be_saved_are_not_dropped_unasked(
     app, window, tmp_path, monkeypatch
 ):
+    from PySide6.QtWidgets import QFileDialog
+
     from schem2net.gui.app import Window
 
     file = resistor_page(KICAD_INK).save(tmp_path / "r.pdf", creator=KICAD)
@@ -963,6 +965,11 @@ def test_corrections_that_cannot_be_saved_are_not_dropped_unasked(
     window._set_library(tmp_path)
     assert not window.open(file) and not window.close()
     assert len(asked) == 4 and window.design is corrected and window.library is None
+    for action, still in ((window.exports[3], True), (window.exports[0], False)):
+        out = tmp_path / f"out{still}"
+        monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_, out=out: (str(out), ""))
+        action.trigger()
+        assert window.unsaved is still  # a list of parts holds no nets; a netlist does
 
 
 def test_a_saved_file_that_cannot_be_read_leaves_the_extraction(app, window, tmp_path):
@@ -1078,6 +1085,13 @@ def test_a_click_on_the_drawing_selects_what_is_there(app, window, tmp_path):
     assert window.picked == ("components", "1")
     window._report_title("s2n-at 1 0 0")
     assert window.picked is None
+    asked = []
+    window.correct_action.triggered.disconnect()
+    window.correct = lambda: asked.append(window.picked)
+    window._report_title(f"s2n-edit 1 0 0 {vin.id}")
+    assert asked == [("nets", vin.id)]
+    window._report_title("s2n-edit 1 0 0")  # nothing there
+    assert len(asked) == 1
 
 
 def test_a_real_click_on_a_wire_selects_its_net(app, window, tmp_path):
@@ -1101,6 +1115,230 @@ def test_a_real_click_on_a_wire_selects_its_net(app, window, tmp_path):
 
     _wait(app, clicked, 15)
     assert _js(app, window, view) == before  # what was clicked stays where it is
+
+
+def test_the_view_can_be_moved_all_over_a_page_and_is_drawn_sharp(app, window, tmp_path):
+    from PySide6.QtCore import QEvent, QPoint, QPointF, Qt
+    from PySide6.QtGui import QMouseEvent
+    from PySide6.QtTest import QTest
+
+    file = resistor_page(KICAD_INK).save(tmp_path / "r.pdf", creator=KICAD)
+    _extracted(app, window, file)
+    whole = "document.querySelector('main svg').getAttribute('viewBox')"
+    before = _js(app, window, whole)
+    window._found("components", "0")
+    _wait_for(app, 0.3)
+    assert _js(app, window, whole) == before  # zoomed, and not cut off around the part
+    assert _js(app, window, "s2n.zoom") > 1
+    fine = """(() => { const i = document.querySelector('.s2n-fine'); if (!i) return null;
+        const b = i.getBoundingClientRect(), p = new Image(); p.src = i.getAttribute('href');
+        const page = i.ownerSVGElement.getBoundingClientRect();
+        return [b.width, p.naturalWidth, b.left <= Math.max(0, page.left) + 2,
+                b.right >= Math.min(innerWidth, page.right) - 2]; })()"""
+    _wait(app, lambda: _js(app, window, fine), 10)
+    shown, drawn, *covered = _js(app, window, fine)
+    assert abs(drawn / shown - window.devicePixelRatioF()) < 0.02 and all(covered)
+
+    at = _js(app, window, "[scrollX, scrollY]")
+    picked, view, start = window.picked, window.web.focusProxy(), QPoint(500, 300)
+    QTest.mousePress(view, Qt.MouseButton.LeftButton, pos=start)
+    for k in range(1, 9):
+        spot = QPointF(start - QPoint(5 * k, 5 * k))
+        move = QMouseEvent(
+            QEvent.Type.MouseMove,
+            spot,
+            view.mapToGlobal(spot),
+            Qt.MouseButton.NoButton,
+            Qt.MouseButton.LeftButton,
+            Qt.KeyboardModifier.NoModifier,
+        )
+        app.sendEvent(view, move)
+        _wait_for(app, 0.02)
+    QTest.mouseRelease(view, Qt.MouseButton.LeftButton, pos=spot.toPoint())
+    _wait_for(app, 0.3)
+    after = _js(app, window, "[scrollX, scrollY]")
+    assert [round(a - b) for a, b in zip(at, after, strict=True)] == [-40, -40]
+    assert window.picked == picked  # a drag is no click
+
+
+def test_the_sharp_part_of_a_page_is_that_part_of_it(tmp_path):
+    import io
+
+    from schem2net import pdf
+
+    page = PdfBuilder(600, 400)
+    page.line((60, 40), (540, 360), width=6)
+    for turn in (0, 90):
+        file = page.save(tmp_path / f"{turn}.pdf", rotation=turn)
+        size = (1200, 800) if turn == 0 else (800, 1200)
+        whole = _pixels(io.BytesIO(pdf.part_png(file, 1, size, (0, 0, *size))))
+        part = _pixels(io.BytesIO(pdf.part_png(file, 1, size, (300, 250, 700, 650))))
+        assert len(whole) == size[1] and len(whole[0]) == size[0]
+        there = b"".join(row[300:700] for row in whole[250:650])
+        differ = [abs(a - b) for a, b in zip(b"".join(part), there, strict=True)]
+        assert max(differ) < 3  # the edges of a line are smoothed anew
+        assert min(there) < 50
+
+
+def _pixels(png) -> list[bytes]:
+    """The rows of a grey PNG with no filters, as schem2net writes them."""
+    import struct
+    import zlib
+
+    data = png.read()
+    width, height = struct.unpack(">II", data[16:24])
+    size = struct.unpack(">I", data[33:37])[0]
+    rows = zlib.decompress(data[41 : 41 + size])
+    return [rows[k * (width + 1) + 1 : (k + 1) * (width + 1)] for k in range(height)]
+
+
+def test_a_file_written_anew_is_not_drawn_over_what_was_read(app, window, tmp_path):
+    file = resistor_page(KICAD_INK).save(tmp_path / "r.pdf", creator=KICAD)
+    _extracted(app, window, file)
+    painted = []
+    window.painter.painted.connect(lambda *_: painted.append(1))
+    wanted = [(1, (600, 400), (0, 0, 600, 400))]
+    window.painter.ask(wanted)
+    _wait(app, lambda: painted, 10)
+    PdfBuilder().save(file)
+    window.painter.pool.submit(int).result()
+    _wait_for(app, 0.2)
+    painted.clear()
+    window.painter.ask(wanted)
+    window.painter.pool.submit(int).result()
+    _wait_for(app, 0.2)
+    assert not painted
+    window.extract_again()  # which reads the file as it is now
+    window.painter.ask(wanted)
+    _wait(app, lambda: painted, 10)
+    window.painter.close()
+    window.painter.ask(wanted)  # as from a page still settling while the window closes
+
+
+def test_everything_is_found_from_one_box(app, window, tmp_path):
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+
+    file = resistor_page(KICAD_INK).save(tmp_path / "r.pdf", creator=KICAD)
+    _extracted(app, window, file)
+    vin = next(n for n in window.design.nets if n.name == "VIN")
+    ref, number = vin.pins[0]
+    assert window.finder.matches(ref)[0][:1] == (ref,)
+    assert window.finder.matches(f"{ref}.{number}".lower())[0][3:] == ("nets", vin.id)
+    window.nets_dock.widget().findChild(type(window.finder).__mro__[1]).setText("none such")
+    window.find_action.trigger()
+    QTest.keyClicks(window.finder, "vin")
+    assert window.finder.found.item(0).text().startswith("VIN    net, ")
+    QTest.keyClick(window.finder, Qt.Key.Key_Return)
+    assert window.picked == ("nets", vin.id)
+    assert not window.nets.currentItem().isHidden()  # though its list is filtered
+    assert window.finder.matches("  ") == []
+    window.tabs.setCurrentWidget(window.drawing)
+    window._found("nets", vin.id)  # again, though it is selected already
+    assert window.tabs.currentWidget() is window.web
+
+    design = _led()
+    design.components[0].pins[0].name = "SCL"
+    design.components.append(design.components[1])  # two of one name
+    window.finder.fill(design)
+    assert [m[0] for m in window.finder.matches("scl")] == ["D1.1"]
+    assert window.finder.matches("no net") == []
+    chosen = []
+    window.finder.chosen.connect(lambda *to: chosen.append(to))
+    window.finder.chosen.disconnect(window._found)
+    window.finder._search("R1")
+    index = window.finder.completer().completionModel().index(1, 0)
+    window.finder.completer().activated[type(index)].emit(index)
+    assert chosen == [("components", "2")]
+
+
+def test_back_and_forward_go_through_what_was_selected(app, window, tmp_path):
+    file = resistor_page(KICAD_INK).save(tmp_path / "r.pdf", creator=KICAD)
+    _extracted(app, window, file)
+    vin = next(n for n in window.design.nets if n.name == "VIN")
+    window._found("components", "0")
+    window._found("components", "1")
+    window._found("nets", vin.id)
+    assert not window.forward_action.isEnabled()
+    window._apply(lambda: corrections.remove(window.reading, 0))
+    window.back_action.trigger()
+    assert window.picked == ("components", "0")  # the second, now the first of the list
+    window.back_action.trigger()  # the one removed is nowhere to go
+    assert window.picked == ("components", "0")
+    window.forward_action.trigger()
+    assert window.picked == ("nets", vin.id)
+    window.clear_action.trigger()
+    window.back_action.trigger()
+    assert window.picked == ("nets", vin.id)
+
+
+def test_differences_from_a_netlist_go_as_they_are_corrected(app, window, tmp_path):
+    file = resistor_page(KICAD_INK).save(tmp_path / "r.pdf", creator=KICAD)
+    _extracted(app, window, file)
+    vin = next(n for n in window.design.nets if n.name == "VIN")
+    mine = next(k for k, n in enumerate(window.design.nets) if n is vin)
+    ref, number = vin.pins[0]
+    board = window.design.model_copy(deep=True)
+    board.nets[mine].pins.append(("X1", "1"))
+    board.components.append(Component(ref="X1", pins=[Pin(num="1")]))
+    other = next(n for n in board.nets if len(n.pins) > 1 and n.id != vin.id)
+    board.nets[mine].pins.remove((ref, number))
+    other.pins.append((ref, number))
+    (tmp_path / "board.net").write_text(export.kicad_netlist(board))
+    assert not window.differences_dock.isVisible()
+    window.compare_with(tmp_path / "board.net")
+    kinds = [d["kind"] for d in window.disagreed]
+    assert "part_missing" in kinds and window.differences.topLevelItemCount() == len(set(kinds))
+
+    on_a_net = next(d for d in window.disagreed if d["pin"])
+    window._found("differences", f"{on_a_net['kind']} {on_a_net['what']}")
+    assert window.design.components[window._part_picked()].ref == on_a_net["part"]
+    assert window.correct_action.isEnabled() and not window.remove_action.isEnabled()
+    _wait_for(app, 0.3)
+    assert _js(app, window, "document.querySelectorAll('.s2n-part').length") == 2
+
+    added = [(None, "1", net_label(vin))]
+    window._apply(lambda: corrections.part(window.reading, None, "X1", "", added))
+    assert "part_missing" not in [d["kind"] for d in window.disagreed]
+    window.compare_with(tmp_path / "r.pdf")
+    assert "no KiCad netlist" in window.errors[-1] and window.other
+    window.extract()
+    window.stop()
+    assert not window.no_compare_action.isEnabled()  # with nothing read to go back to
+    window.extract()  # the comparison is made again with the new reading
+    _wait(app, lambda: window.process is None and window.report_pages)
+    assert window.disagreed
+    window.no_compare_action.trigger()
+    assert not window.differences_dock.isVisible() and window.disagreed == []
+
+
+def test_a_correction_taken_back_is_made_again(app, window, tmp_path):
+    file = resistor_page(KICAD_INK).save(tmp_path / "r.pdf", creator=KICAD)
+    _extracted(app, window, file)
+    window._apply(lambda: corrections.remove(window.reading, 0))
+    corrected = window.reading
+    window.undo_action.trigger()
+    assert window.reading == window.base
+    window.redo_action.trigger()
+    assert window.reading == corrected and not window.redo_action.isEnabled()
+    window.undo_action.trigger()
+    window._apply(lambda: corrections.remove(window.reading, 1))
+    assert not window.redo_action.isEnabled()  # another correction was made instead
+
+
+def test_a_weak_net_is_corrected_from_its_issue_and_ticked_off(app, window, tmp_path):
+    file = resistor_page(KICAD_INK).save(tmp_path / "r.pdf", creator=KICAD)
+    _extracted(app, window, file)
+    vin = next(n for n in window.design.nets if n.name == "VIN")
+    first = window.review[0]
+    weak = {**first, "id": "m9", "kind": "low_confidence_net", "net": vin.id, "what": "VIN"}
+    window.review.append(weak)
+    window._refill()
+    window._found("issues", "m9")
+    assert window._net_picked() is vin and window.correct_action.isEnabled()
+    assert "Copy &Pins" in [a.text() for a in window.menu().actions()]
+    window.check_action.trigger()
+    assert window.checked == {"m9"} and window.picked == ("issues", first["id"])
 
 
 def test_files_opened_are_offered_again(app, window, tmp_path):

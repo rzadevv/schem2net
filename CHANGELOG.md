@@ -8,6 +8,13 @@
 - Desktop application: correct names, values, pin numbers and connections with undo, add and
   remove components and pins, split and join nets. Corrections and ticks are kept for the next
   time the file is opened, and shown on the drawing and in every export.
+- Desktop application: move the sheet by dragging it, all over a page after a selection too,
+  and draw it sharp at any zoom; find nets, components and pins from one box; go back and
+  forward through what was selected; correct from the drawing by double-click or its menu, and
+  a weakly joined net from its issue; tick an issue off and go on with Ctrl+Return; make a
+  correction taken back again; go to a page by name; export the parts and the pins as CSV.
+- List where a schematic and a KiCad netlist disagree: `schem2net compare`, and in the desktop
+  application, where the list follows the corrections made.
 - Quit the desktop application on Ctrl+C in the terminal.
 - Fix the desktop application freezing at some window sizes while showing a whole page.
 - Read KiCad sheets printed through a driver that leaves points out of the letters or, on

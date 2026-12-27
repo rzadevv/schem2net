@@ -4,8 +4,9 @@ stopped at any point. It writes only into the folder it is given:
     python -m schem2net.gui.worker FILE FOLDER [LIBRARY]
 
 design.ir.json, report.html (as `schem2net report` writes it), review.json (the
-report's review queue), extraction.pickle (what the report was drawn from, to draw it
-again once corrected). LIBRARY is a folder written by `schem2net index-library`.
+report's review queue), sheets.json (what the drawing calls its pages, by number),
+extraction.pickle (what the report was drawn from, to draw it again once corrected).
+LIBRARY is a folder written by `schem2net index-library`.
 It imports no Qt.
 """
 
@@ -32,6 +33,8 @@ def run(file: Path, folder: Path, library: Path | None = None) -> None:
     (folder / "review.json").write_text(
         json.dumps(report.review(design, extraction)), encoding="utf-8"
     )
+    sheets = {r.page.number: r.scene.path for r in extraction.pages if r.scene and r.scene.path}
+    (folder / "sheets.json").write_text(json.dumps(sheets), encoding="utf-8")
     design.save(folder / "design.ir.json")  # last: its presence marks a finished run
 
 

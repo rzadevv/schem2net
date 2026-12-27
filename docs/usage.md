@@ -56,6 +56,19 @@ schem2net export board.ir.json -o board.net
 The KiCad netlist contains numbered terminals (with `pinfunction` when a pin name
 was recovered); placeholders do not become physical pads. Assign footprints in KiCad.
 
+## Comparing with a netlist
+
+```sh
+schem2net compare board.pdf board.net
+```
+
+This lists where the drawing as read and a KiCad netlist, or JSON written by `extract`,
+disagree: pins on another net, pins connected on one side only, pins with another number,
+components on one side only and other values. Nets are told by the pins they share, whatever
+they are called, and components by their references. The exit code is 0 where nothing
+differs and 4 where something does. A difference may be a mistake in the reading or a real
+one; the list does not say which.
+
 ## Optional part libraries
 
 ```sh
@@ -120,36 +133,49 @@ From a checkout, `uv sync --extra gui` then `uv run schem2net-gui`.
 - A PDF is extracted as soon as it is opened, in a separate process. Stop ends that
   process and keeps nothing; no design file is written until you export. **Extract
   Again** (Ctrl+E) starts anew. **File › Open Recent** lists the last eight files.
-- **Extracted Nets** is the HTML report. Selecting a net, component or issue in
-  the side panels highlights it and zooms to it there, and a click on a wire or part
-  selects it in the panels; Esc clears the selection.
+- **Extracted Nets** is the HTML report, drawn sharp at any zoom. Selecting a net,
+  component or issue in the side panels highlights it and zooms to it there, and a click on
+  a wire or part selects it in the panels; Esc clears the selection. Drag the sheet to move
+  it, double-click to correct what is there, right-click for more. **Help › Mouse and
+  Keyboard** (F1) lists the controls.
+- **Find** (Ctrl+F) looks through all nets, components and pins by name or value: `VCC`,
+  `U3`, `U3.5`. **Back** and **Forward** (Alt+Left, Alt+Right) return to what was selected
+  before. The box in the toolbar goes to a page by its name.
   Properties lists each pin's number source: printed, part library, inferred,
   guessed or not shown. With nothing selected, it describes the document and how
   it was read.
-- **Next Issue** (F8, Shift+F8 back) goes through the issues; tick off those you have
-  checked.
+- **Next Issue** (F8, Shift+F8 back) goes through the issues; **Checked, Next Issue**
+  (Ctrl+Return) ticks one off and goes on.
 - **Correct** (F2 or a double-click) changes a component's reference, value and pins, or
   a net's name and pins. For a component, give each pin's net by name, by a new name, or
   by a pin such as `R5.1` to join what that is on. For a net, untick pins to split them
   off, add others, or give the name of another net to join the two. **Edit** also adds
   and removes components. Wires are drawn on the net they were read on, or on the one it
   was joined to: which of them belong to a pin split off is not known.
-- Ctrl+Z takes corrections back one by one, **Discard All Corrections** all at once.
-  Every export holds them; a corrected number or net is recorded as `corrected`.
+- Ctrl+Z takes corrections back one by one, Ctrl+Shift+Z makes them again, **Discard All
+  Corrections** takes back all at once. Every export holds them; a corrected number or net is recorded as `corrected`.
 - Corrections and ticks are saved as you make them, in the `corrections` folder of the
   application's data (`~/.local/share/schem2net` on Linux), and are there when the same
   file is opened again. They belong to one reading: another part library, or a version
   that reads the file differently, starts without them.
-- In Properties, a double-click on a pin goes to its net, or from a net to the component.
+- In Properties, a double-click on a pin goes to its net, or from a net to the component;
+  on a page of a net, to where the net is on it.
+- **File › Compare with a Netlist** lists where the drawing and a KiCad netlist, such as the
+  board's, disagree, as `schem2net compare` does. Selecting a difference shows the pin, and
+  the list follows the corrections made.
 - **File › Part Library** chooses an index made by `index-library`, as `--library`
   does, and reads the open file again with it. The choice is kept;
   `SCHEM2NET_LIBRARY` is the default until one is made.
-- **File › Export** writes the KiCad netlist (Ctrl+S), JSON and the HTML report, as the CLI does.
+- **File › Export** writes the KiCad netlist (Ctrl+S), JSON and the HTML report, as the CLI
+  does, and two CSV files: the parts by value with their quantities, and every pin with its
+  net and where its number is from, guessed ones named as such. A PDF shows no footprints, so
+  parts of one value may still differ. A text that a spreadsheet would run as a formula gets
+  an apostrophe before it.
 
 Nets carried in an Altium PDF are listed but cannot be shown on the drawing, since
-the drawing is not read. A component on several units is shown at its first. The report draws over a raster image of
-each page, which softens at high zoom; **Original** stays sharp. The extractor reports no progress, so only a busy
-indicator is shown. PyPI's Qt cannot load distribution theme plugins such as
+the drawing is not read. A component on several units is shown at its first. An exported
+report draws over a raster image of each page, which softens at high zoom. The extractor
+reports no progress, so only a busy indicator is shown. PyPI's Qt cannot load distribution theme plugins such as
 KDE's; the application then follows the desktop's light or dark setting through
 the XDG portal. Qt WebEngine needs NSS, ALSA, EGL and xkbcommon, which desktop
 Linux installations provide.

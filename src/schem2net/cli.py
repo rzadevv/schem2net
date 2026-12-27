@@ -8,7 +8,7 @@ from typing import Annotated
 
 import typer
 
-from schem2net import __version__, library, pdf, pipeline, report, svg
+from schem2net import __version__, compare, library, pdf, pipeline, report, svg
 from schem2net import export as exporters
 from schem2net.files import OutputError, protect_source, stem, write_text
 from schem2net.ir import LOW_CONFIDENCE, Design, natural_key
@@ -114,6 +114,25 @@ def export(
     write_text(output, text)
     typer.echo(output)
     _say(design)
+
+
+@app.command("compare")
+def compare_(
+    file: Annotated[Path, typer.Argument(help="A schematic PDF, or JSON written by extract.")],
+    netlist: Annotated[Path, typer.Argument(help="A KiCad netlist, or JSON written by extract.")],
+    library_dir: LibraryOption = None,
+) -> None:
+    """List where a schematic and a netlist disagree; exits with code 4 where they do."""
+    other = compare.read(netlist)
+    design = _load(file, library_dir=library_dir)
+    _refuse(design)
+    found = compare.differences(design, other)
+    for entry in found:
+        typer.echo(f"{compare.DIFFERENCE_TEXT[entry['kind']]}: {entry['what']}")
+    count = "1 difference" if len(found) == 1 else f"{len(found)} differences"
+    typer.echo(f"{count} from {netlist.name}", err=True)
+    if found:
+        raise typer.Exit(4)
 
 
 def _load(

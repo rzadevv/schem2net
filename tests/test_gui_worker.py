@@ -21,7 +21,11 @@ def test_run_writes_design_last(tmp_path, monkeypatch):
         path.write_text("{}")
 
     monkeypatch.setattr(Design, "save", save)
-    extraction = SimpleNamespace(design=Design(source=Source(file="in.pdf")))
+    pages = [
+        SimpleNamespace(page=SimpleNamespace(number=n), scene=scene)
+        for n, scene in enumerate((SimpleNamespace(path="/io/"), SimpleNamespace(path=""), None), 1)
+    ]
+    extraction = SimpleNamespace(design=Design(source=Source(file="in.pdf")), pages=pages)
     monkeypatch.setattr(worker.pipeline, "run", lambda file, **options: extraction)
     monkeypatch.setattr(worker.report, "pictures", lambda file, e: [])
     monkeypatch.setattr(worker.report, "render", lambda e, pictures: "<html/>")
@@ -31,8 +35,10 @@ def test_run_writes_design_last(tmp_path, monkeypatch):
 
     assert (tmp_path / "report.html").read_text() == "<html/>"
     assert json.loads((tmp_path / "review.json").read_text()) == ["a"]
+    assert json.loads((tmp_path / "sheets.json").read_text()) == {"1": "/io/"}
     # design.ir.json marks a finished run, so the others exist before it is saved
-    assert written == [("design", ["extraction.pickle", "report.html", "review.json"])]
+    others = ["extraction.pickle", "report.html", "review.json", "sheets.json"]
+    assert written == [("design", others)]
     assert (tmp_path / "design.ir.json").exists()
 
 

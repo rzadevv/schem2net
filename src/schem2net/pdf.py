@@ -509,6 +509,24 @@ def page_pngs(file: str | FilePath, numbers: list[int]) -> dict[int, bytes]:
     return out
 
 
+def part_png(file: str | FilePath, number: int, size: tuple, box: tuple) -> bytes:
+    """The part of a page, by number from 1, inside a box of pixels, where the page as it
+    is shown would measure `size` pixels: a grey PNG, as `page_pngs` gives of all of it."""
+    (width, height), (x0, y0, x1, y1) = size, box
+    pdf = pdfium.PdfDocument(file)
+    try:
+        with closing(pdf[number - 1]) as page:
+            across, down = page.get_size()
+            # As left, bottom, right and top; nudged inwards, since pdfium cuts whole pixels
+            cut = [x0 / width * across, (height - y1) / height * down]
+            cut += [(width - x1) / width * across, y0 / height * down]
+            cut = tuple(max(0.0, c - 1e-4) for c in cut)
+            pixels = page.render(scale=width / across, crop=cut, grayscale=True).to_numpy()
+            return _png(pixels[:, :, 0] if pixels.ndim == 3 else pixels)
+    finally:
+        pdf.close()
+
+
 def _png(grey) -> bytes:
     """A greyscale PNG of an 8-bit image."""
     height, width = grey.shape

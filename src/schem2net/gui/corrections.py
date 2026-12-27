@@ -3,6 +3,7 @@ the reading as it was, for undo; a ValueError says why one cannot be made. It im
 
 from __future__ import annotations
 
+import pickle
 import re
 from dataclasses import replace
 
@@ -56,7 +57,7 @@ def part(reading: Reading, index: int | None, ref: str, value: str, rows: list[t
     numbers may be swapped."""
     ref = ref.strip()
     rows = [(source, number.strip(), net.strip()) for source, number, net in rows]
-    new = reading.model_copy(deep=True)
+    new = _copy(reading)
     design = new.design
     component = Component(ref="") if index is None else design.components[index]
     if not ref:
@@ -128,7 +129,7 @@ def part(reading: Reading, index: int | None, ref: str, value: str, rows: list[t
 
 def remove(reading: Reading, index: int) -> Reading:
     """The design without a component, such as one that is no part at all."""
-    new = reading.model_copy(deep=True)
+    new = _copy(reading)
     gone = new.design.components.pop(index)
     names = {gone.ref, *(f"{gone.ref}{unit}" for unit in gone.units)}
 
@@ -157,7 +158,7 @@ def net(
     those added, written "R3.2, U1.4". The others go to the net `rest` calls, a new one
     without a name if it is "", or none if it is None."""
     name = name.strip()
-    new = reading.model_copy(deep=True)
+    new = _copy(reading)
     design = new.design
     chosen = _net(design, key)
     if name and name != chosen.name and nets_named(design, name, key):
@@ -181,7 +182,7 @@ def net(
 
 def join(reading: Reading, key: str, into: str) -> Reading:
     """The net with one id made part of another, which keeps its name."""
-    new = reading.model_copy(deep=True)
+    new = _copy(reading)
     design = new.design
     gone, net = _net(design, key), _net(design, into)
     net.names_seen = list(dict.fromkeys([*net.names_seen, *gone.names_seen]))
@@ -241,6 +242,11 @@ def drawn(extraction, reading: Reading):
         pages=pages,
         wire_nets={wire: net for wire, net in wires.items() if net},
     )
+
+
+def _copy(reading: Reading) -> Reading:
+    """One of its own throughout; by way of pickle, several times faster than a deep copy."""
+    return pickle.loads(pickle.dumps(reading))
 
 
 def _net(design: Design, key: str) -> Net:
