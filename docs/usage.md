@@ -117,15 +117,24 @@ From a checkout, `uv sync --extra gui` then `uv run schem2net-gui`.
 
 - **Original** shows the PDF with zoom (Ctrl+Plus/Minus, Ctrl+wheel), fit
   (Ctrl+0) and page keys (Page Up/Down). Files can also be dropped on the window.
-- **Extract** (Ctrl+E) runs extraction in a separate process. Stop ends that
-  process and keeps nothing; no file is written until you export.
+- A PDF is extracted as soon as it is opened, in a separate process. Stop ends that
+  process and keeps nothing; no design file is written until you export. **Extract
+  Again** (Ctrl+E) starts anew. **File › Open Recent** lists the last eight files.
 - **Extracted Nets** is the HTML report. Selecting a net, component or issue in
-  the side panels highlights it or zooms to it there; Esc clears the selection.
+  the side panels highlights it and zooms to it there, and a click on a wire or part
+  selects it in the panels; Esc clears the selection.
   Properties lists each pin's number source: printed, part library, inferred,
   guessed or not shown. With nothing selected, it describes the document and how
   it was read.
+- **Next Issue** (F8, Shift+F8 back) goes through the issues; tick off those you have
+  checked. The ticks are not saved.
+- **Correct** (F2 or a double-click) changes a component's reference, value and pin
+  numbers, or a net's name. A corrected number is recorded as `corrected`. Ctrl+Z takes
+  corrections back. The netlist and JSON exports hold them; the HTML report does not.
+  Which pins a net joins cannot be changed here.
 - **File › Part Library** chooses an index made by `index-library`, as `--library`
-  does; `SCHEM2NET_LIBRARY` is the default.
+  does, and reads the open file again with it. The choice is kept;
+  `SCHEM2NET_LIBRARY` is the default until one is made.
 - **File › Export** writes the KiCad netlist (Ctrl+S), JSON and the HTML report, as the CLI does.
 
 Nets carried in an Altium PDF are listed but cannot be shown on the drawing, since

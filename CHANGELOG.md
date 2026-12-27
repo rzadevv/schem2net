@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Desktop application: extract a PDF when it is opened, go through the issues with F8 and
+  tick them off, correct names, values and pin numbers with undo, select a net or part by
+  clicking on the drawing, zoom to a net, and keep recent files and the part library.
+- Fix the desktop application freezing at some window sizes while showing a whole page.
 - Read KiCad sheets printed through a driver that leaves points out of the letters or, on
   macOS, shifts the colours, and no longer take such a print for a board.
 - Add the hidden pins of KiCad parts whose printed pinout is that of a library part, with

@@ -6,6 +6,7 @@ import json
 import os
 import sys
 from pathlib import Path
+from urllib.parse import unquote
 
 from PySide6.QtCore import (
     QElapsedTimer,
@@ -13,6 +14,7 @@ from PySide6.QtCore import (
     QLibraryInfo,
     QPointF,
     QProcess,
+    QSettings,
     Qt,
     QTemporaryDir,
     QTimer,
@@ -32,16 +34,24 @@ from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
+    QDialog,
+    QDialogButtonBox,
     QDockWidget,
     QFileDialog,
+    QFormLayout,
     QHeaderView,
+    QInputDialog,
     QLabel,
     QLineEdit,
+    QListWidget,
     QMainWindow,
     QMessageBox,
     QProgressBar,
+    QPushButton,
     QStackedWidget,
     QStyle,
+    QTableWidget,
+    QTableWidgetItem,
     QTabWidget,
     QToolButton,
     QTreeWidget,
@@ -52,18 +62,21 @@ from PySide6.QtWidgets import (
 
 from schem2net import __version__, export, library, report
 from schem2net.files import protect_source, stem, write_text
+from schem2net.gui import corrections
 from schem2net.ir import LOW_CONFIDENCE, Design, Net, natural_key, net_label
 
 WORLD = QWebEngineScript.ScriptWorldId.ApplicationWorld  # view.js, apart from the page's
 KEY = Qt.ItemDataRole.UserRole  # an item's id, or a group's kind
 SORT = Qt.ItemDataRole.UserRole + 1  # an item's sort key, where its text sorts badly
 ZOOM_STEP = 1.25
+RECENT = 8  # files kept in the list of those opened last
 HOW = {  # how a pin's number was found, as the IR records it
     "read": "printed",
     "row": "printed",
     "library": "part library",
     "label": "label in the PDF",
     "unnumbered": "not shown",
+    corrections.CORRECTED: "corrected by you",
 }
 SEVERITY = {"error": 2, "warn": 1, "info": 0}
 SEVERITY_TEXT = {"error": "Error", "warn": "Warning", "info": "Note"}
@@ -132,12 +145,19 @@ class Window(QMainWindow):
         self.process: QProcess | None = None
         self.clock = QElapsedTimer()
         self.picked: tuple[str, str] | None = None  # (list, id) of what is highlighted
+        self.pointed = False  # a click on the drawing is being handled
         self.fresh = None  # an item made current by the click being handled
         self.report_pages: list[int] = []  # numbers of the pages the report shows
         self.report_index: int | None = None  # which of them is in view
         self.folder = Path.cwd()
-        default = os.environ.get("SCHEM2NET_LIBRARY")  # the command line's default too
+        self.settings = QSettings("schem2net", "schem2net-gui")
+        default = self.settings.value("library")  # "" where none was chosen
+        if default is None or (default and not Path(default).is_dir()):
+            default = os.environ.get("SCHEM2NET_LIBRARY")  # the command line's default too
         self.library: Path | None = Path(default) if default else None
+        self.checked: set[int] = set()  # the review entries ticked off
+        self.undone: list[tuple] = []  # what each correction replaced
+        self.unsaved = False  # corrections made since the last export
 
         self.setWindowTitle("schem2net")
         self.setAcceptDrops(True)
@@ -146,6 +166,8 @@ class Window(QMainWindow):
         self._docks()
         self._menus()
         self._status()
+        self._recent()
+        self._show_panels(False)
         self.stack.setFocus()
         # The report view draws with the GPU. Shown first after the window is, it would make
         # Qt create the window again, and a screen recorder following it would lose it; so
@@ -182,11 +204,11 @@ class Window(QMainWindow):
             "Open a schematic PDF",
         )
         self.extract_action = self._action(
-            "&Extract",
-            self.extract,
+            "&Extract Again",
+            self.extract_again,
             "Ctrl+E",
-            ("system-run", sp.SP_MediaPlay),
-            "Extract components and nets from the open PDF",
+            ("view-refresh", sp.SP_BrowserReload),
+            "Extract components and nets from the open PDF anew",
         )
         self.stop_action = self._action(
             "S&top",
@@ -238,6 +260,30 @@ class Window(QMainWindow):
         )
         self.no_library_action = self._action("&No Part Library", lambda: self._set_library(None))
         self.find_action = self._action("&Find…", self.find, key.Find)
+        self.correct_action = self._action(
+            "&Correct…",
+            self.correct,
+            "F2",
+            ("document-edit", sp.SP_FileDialogDetailedView),
+            "Correct the selected component's name, value and pin numbers, or the net's name",
+        )
+        self.undo_action = self._action(
+            "&Undo Correction",
+            self.undo,
+            key.Undo,
+            ("edit-undo", sp.SP_ArrowBack),
+            "Take back the last correction",
+        )
+        self.next_issue_action = self._action(
+            "&Next Issue",
+            lambda: self.step_issue(1),
+            "F8",
+            ("go-next", sp.SP_ArrowForward),
+            "Go to the next issue not ticked off",
+        )
+        self.previous_issue_action = self._action(
+            "P&revious Issue", lambda: self.step_issue(-1), "Shift+F8"
+        )
         self.clear_action = self._action("&Clear Selection", self.clear, "Esc")
         for action in (self.previous_action, self.next_action):
             action.setShortcutContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
@@ -245,6 +291,7 @@ class Window(QMainWindow):
     def _center(self):
         self.drawing = QPdfView()
         self.drawing.setPageMode(QPdfView.PageMode.MultiPage)
+        self.drawing.zoomModeChanged.connect(self._scroll_bars)
         self.drawing.setZoomMode(QPdfView.ZoomMode.FitInView)
         self.drawing.pageNavigator().currentPageChanged.connect(self._page_shown)
         self.drawing.viewport().installEventFilter(self)
@@ -271,9 +318,29 @@ class Window(QMainWindow):
         for action in (self.previous_action, self.next_action):
             self.tabs.addAction(action)
 
-        empty = QLabel("Open a schematic PDF with File › Open (Ctrl+O), or drop one here.")
-        empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        empty.setEnabled(False)
+        title = QLabel("Open a schematic PDF")
+        title.setStyleSheet("font-size: 20px")
+        hint = QLabel(
+            "KiCad, Altium, Eagle, EasyEDA or OrCAD, exported as a PDF. Or drop one here."
+        )
+        button = QPushButton("Open…")
+        button.setDefault(True)
+        button.clicked.connect(self.choose)
+        self.recent_label = QLabel("Opened before")
+        self.recent = QListWidget()
+        self.recent.setMaximumSize(560, 220)
+        self.recent.setTextElideMode(Qt.TextElideMode.ElideMiddle)
+        self.recent.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.recent.itemActivated.connect(self._open_recent)
+        self.recent.itemClicked.connect(self._open_recent)
+        empty = QWidget()
+        layout = QVBoxLayout(empty)
+        layout.setSpacing(12)
+        layout.addStretch(2)
+        for widget in (title, hint, button, self.recent_label, self.recent):
+            layout.addWidget(widget, alignment=Qt.AlignmentFlag.AlignHCenter)
+        self.recent.setMinimumWidth(560)
+        layout.addStretch(3)
         self.stack = QStackedWidget()
         self.stack.addWidget(empty)
         self.stack.addWidget(self.tabs)
@@ -348,8 +415,17 @@ class Window(QMainWindow):
         self.setTabPosition(Qt.DockWidgetArea.LeftDockWidgetArea, QTabWidget.TabPosition.North)
         for dock in (self.nets_dock, self.parts_dock, self.issues_dock):
             dock.setTitleBarWidget(QWidget())  # their tabs name them
-        self.nets_dock.raise_()
-        QTimer.singleShot(0, self._size_docks)  # once shown: before, sizes do not hold
+        for tree in (self.nets, self.parts):
+            tree.itemDoubleClicked.connect(lambda item: self._correct_item(item))
+        self.issues.itemChanged.connect(self._ticked)
+
+    def _show_panels(self, shown: bool):
+        """The side panels, hidden while they have nothing to list."""
+        for dock in (self.nets_dock, self.parts_dock, self.issues_dock, self.properties_dock):
+            dock.setVisible(shown)
+        if shown:
+            self.nets_dock.raise_()
+            QTimer.singleShot(0, self._size_docks)  # once shown: before, sizes do not hold
 
     def _size_docks(self):
         self.resizeDocks([self.nets_dock], [max(340, self.width() // 5)], Qt.Orientation.Horizontal)
@@ -364,6 +440,8 @@ class Window(QMainWindow):
         bar = self.menuBar()
         file = bar.addMenu("&File")
         file.addAction(self.open_action)
+        self.recent_menu = file.addMenu("Open &Recent")
+        self.recent_menu.setToolTipsVisible(True)
         file.addSeparator()
         file.addAction(self.extract_action)
         file.addAction(self.stop_action)
@@ -376,6 +454,10 @@ class Window(QMainWindow):
         file.addAction(self.quit_action)
 
         edit = bar.addMenu("&Edit")
+        edit.addActions([self.undo_action, self.correct_action])
+        edit.addSeparator()
+        edit.addActions([self.next_issue_action, self.previous_issue_action])
+        edit.addSeparator()
         edit.addAction(self.find_action)
         edit.addAction(self.clear_action)
 
@@ -405,6 +487,8 @@ class Window(QMainWindow):
         button.setMenu(exports)
         tools.addWidget(button)
         self.export_button = button
+        tools.addSeparator()
+        tools.addActions([self.next_issue_action, self.correct_action, self.undo_action])
         tools.addSeparator()
         tools.addActions([self.zoom_out_action, self.zoom_in_action, self.fit_action])
         tools.addSeparator()
@@ -461,6 +545,11 @@ class Window(QMainWindow):
             document.deleteLater()
             self._error("Cannot open file", f"{file.name}: {why}.")
             return False
+        if not self._may_drop_corrections():
+            document.deleteLater()
+            return False
+        if self.file is None:
+            self._show_panels(True)
         self.stop()
         self._forget()
         self.document.deleteLater()
@@ -476,9 +565,33 @@ class Window(QMainWindow):
         self.stack.setCurrentWidget(self.tabs)
         self.tabs.setCurrentWidget(self.drawing)
         self._page_shown(0)
-        self._update()
-        self._summary()
+        self._recent(file)
+        self.extract()
         return True
+
+    def _open_recent(self, item):
+        if self.file is None:  # some desktops report one click as both signals
+            self.open(Path(item.data(KEY)))
+
+    def _recent(self, file: Path | None = None):
+        """The files opened last, newest first, with this one added."""
+        files = self.settings.value("recent") or []
+        files = [files] if isinstance(files, str) else list(files)  # Qt gives one bare
+        if file:
+            files = [str(file), *(f for f in files if f != str(file))][:RECENT]
+            self.settings.setValue("recent", files)
+        self.recent.clear()
+        self.recent_menu.clear()
+        for name in files:
+            if Path(name).is_file():
+                shown = Path(name).name.replace("&", "&&")
+                action = self.recent_menu.addAction(shown, lambda n=name: self.open(Path(n)))
+                action.setToolTip(name)
+                self.recent.addItem(f"{Path(name).name}    {Path(name).parent}")
+                self.recent.item(self.recent.count() - 1).setData(KEY, name)
+        self.recent_menu.setEnabled(self.recent.count() > 0)
+        self.recent.setVisible(self.recent.count() > 0)
+        self.recent_label.setVisible(self.recent.count() > 0)
 
     def dragEnterEvent(self, event):
         if _dropped_pdf(event):
@@ -491,6 +604,10 @@ class Window(QMainWindow):
             self.open(file)
 
     # Extraction
+
+    def extract_again(self):
+        if self._may_drop_corrections():
+            self.extract()
 
     def extract(self):
         if not self.file or self.process:
@@ -561,8 +678,14 @@ class Window(QMainWindow):
             )
             self._error("Nothing extracted", f"{why} There is nothing to export.")
         else:
+            todo = len(self.review)
             self.statusBar().showMessage(
-                f"Extracted in {seconds:.1f} s: check the issues and pin numbers."
+                f"Extracted in {seconds:.1f} s. "
+                + (
+                    f"{todo} to check: F8 goes through them."
+                    if todo
+                    else "No issues found; check the pin numbers against the drawing."
+                )
             )
         self.report_page.allowed = QUrl.fromLocalFile(str(self._output("report.html")))
         self.web.load(self.report_page.allowed)
@@ -579,6 +702,7 @@ class Window(QMainWindow):
     def _forget(self):
         """Drop the results shown, with the folder they were read from."""
         self.design, self.review, self.picked = None, [], None
+        self.checked, self.undone, self.unsaved = set(), [], False
         self.report_pages, self.report_index = [], None
         self.report_page.allowed = QUrl()
         self.web.setHtml("")
@@ -639,6 +763,8 @@ class Window(QMainWindow):
             child.setData(0, KEY, str(k))
             child.setIcon(0, _severity_icon(entry["severity"]))
             child.setToolTip(0, entry["what"])
+            ticked = Qt.CheckState.Checked if k in self.checked else Qt.CheckState.Unchecked
+            child.setCheckState(0, ticked)
             group.addChild(child)
             if SEVERITY[entry["severity"]] >= SEVERITY[worst.get(entry["kind"], "info")]:
                 worst[entry["kind"]] = entry["severity"]
@@ -651,7 +777,148 @@ class Window(QMainWindow):
         )
         self.nets_dock.setWindowTitle(f"Nets ({len(design.nets)})")
         self.parts_dock.setWindowTitle(f"Components ({len(design.components)})")
-        self.issues_dock.setWindowTitle(f"Issues ({len(self.review)})")
+        self._count_checked()
+
+    def _count_checked(self):
+        done = f"{len(self.checked)} of " if self.checked else ""
+        self.issues_dock.setWindowTitle(f"Issues ({done}{len(self.review)})")
+
+    def _ticked(self, item):
+        """An issue ticked off, or no longer."""
+        key = item.data(0, KEY)
+        if key is None:
+            return
+        if item.checkState(0) == Qt.CheckState.Checked:
+            self.checked.add(int(key))
+        else:
+            self.checked.discard(int(key))
+        self.fresh = item  # the click that ticked it does not clear the selection
+        self._count_checked()
+        self._update()
+
+    def step_issue(self, step: int):
+        """Select the next issue not ticked off, round to the first after the last."""
+        items = [
+            group.child(c)
+            for group in map(self.issues.topLevelItem, range(self.issues.topLevelItemCount()))
+            for c in range(group.childCount())
+        ]
+        left = [k for k, item in enumerate(items) if int(item.data(0, KEY)) not in self.checked]
+        if not left:
+            return
+        kind, key = self.picked or (None, None)
+        at = next(
+            (k for k, i in enumerate(items) if kind == "issues" and i.data(0, KEY) == key), None
+        )
+        if at is None:
+            at = -1 if step > 0 else len(items)
+        ahead = [k for k in left if (k > at if step > 0 else k < at)]
+        chosen = items[(ahead or left)[0 if step > 0 else -1]]
+        chosen.parent().setExpanded(True)
+        self._select(self.issues_dock, self.issues, chosen)
+
+    def _select(self, dock, tree, item):
+        dock.show()
+        dock.raise_()
+        tree.setCurrentItem(item)
+        tree.scrollToItem(item)
+
+    # Corrections
+
+    def _part_picked(self) -> int | None:
+        """The component selected, or the one the selected issue is about."""
+        kind, key = self.picked or (None, None)
+        if kind == "components":
+            return int(key)
+        if kind != "issues":
+            return None
+        entry = self.review[int(key)]  # named by its part or pin, as R3 or R3.2, or only by pins
+        named = {entry["what"], entry["what"].rpartition(".")[0]}
+        for refs in (named, {ref for ref, _ in entry["pins"]}):
+            about = [k for k, c in enumerate(self.design.components) if c.ref in refs]
+            if len(about) == 1:
+                return about[0]
+        return None
+
+    def _correct_item(self, item):
+        self._pick(item.treeWidget(), item.data(0, KEY))
+        self.correct()
+
+    def correct(self):
+        """Ask for the right names and numbers of what is selected."""
+        if self.picked and self.picked[0] == "nets":
+            net = next(n for n in self.design.nets if n.id == self.picked[1])
+            name, ok = QInputDialog.getText(
+                self, "Correct Net", "Name:", QLineEdit.EchoMode.Normal, net.name or ""
+            )
+            if ok and name.strip() != (net.name or ""):
+                self._apply(lambda: (corrections.net_name(self.design, net.id, name), {}, {}))
+            return
+        index = self._part_picked()
+        if index is None:
+            return
+        dialog = PartDialog(self, self.design.components[index], self.net_of)
+        while dialog.exec() == QDialog.DialogCode.Accepted:
+            if self._apply(lambda: corrections.part(self.design, index, *dialog.values())):
+                return
+
+    def _apply(self, correct) -> bool:
+        """Make a correction, or say why it cannot be made."""
+        try:
+            design, moved, names = correct()
+        except ValueError as e:
+            self._error("Cannot correct", str(e))
+            return False
+        if design == self.design:
+            return True
+        self.undone.append((self.design, self.review, self.unsaved))
+        self.design, self.unsaved = design, True
+        self.review = [
+            {
+                **e,
+                "what": corrections.renamed(e["what"], names),
+                "pins": [moved.get(tuple(p), tuple(p)) for p in e["pins"]],
+            }
+            for e in self.review
+        ]
+        net_of = {pin: net for net in design.nets for pin in net.pins}
+        for entry in self.review:
+            if entry["kind"] == "low_confidence_net":
+                entry["what"] = net_label(net_of[entry["pins"][0]])
+        self._refill()
+        self.statusBar().showMessage("Corrected. Exports use the correction.", 8000)
+        return True
+
+    def undo(self):
+        if self.undone:
+            self.design, self.review, self.unsaved = self.undone.pop()
+            self._refill()
+            self.statusBar().showMessage("Correction taken back.", 5000)
+
+    def _refill(self):
+        """The lists anew, with what was selected selected still."""
+        picked, trees = self.picked, (self.nets, self.parts, self.issues)
+        for tree in trees:
+            tree.blockSignals(True)
+            tree.clear()
+        self._fill()
+        for tree in trees:
+            tree.blockSignals(False)
+            _filter(tree, tree.parent().findChild(QLineEdit).text())
+        if picked:
+            tree = next(tree for tree in trees if tree.property("kind") == picked[0])
+            item = _find(tree, picked[1])
+            if item:
+                tree.setCurrentItem(item)
+        else:
+            self._summary()
+        self._update()
+
+    def _may_drop_corrections(self) -> bool:
+        """Whether corrections not exported yet may go, which only the reader can say."""
+        return not self.unsaved or self._replace(
+            "Your corrections have not been exported and will be lost.", "Go on"
+        )
 
     # Selection
 
@@ -684,15 +951,17 @@ class Window(QMainWindow):
         kind = tree.property("kind")
         self.picked = (kind, key)
         self._clear_trees(keep=tree)
+        stay = json.dumps(self.pointed)  # what was clicked on the drawing is in view
         if kind == "nets":
             net = next(n for n in self.design.nets if n.id == key)
             self._properties(self._net_properties(net))
-            self._run(f"s2n.net({json.dumps(key)})")
+            self._run(f"s2n.net({json.dumps(key)}, {stay})")
         elif kind == "components":
             part = self.design.components[int(key)]
             self._properties(self._part_properties(part))
             if part.page and part.bbox:
-                self._run(f"s2n.part({part.page}, {', '.join(f'{v:.3f}' for v in part.bbox)})")
+                box = ", ".join(f"{v:.3f}" for v in part.bbox)
+                self._run(f"s2n.part({part.page}, {box}, {stay})")
             else:
                 self._run("s2n.clear()")
                 self.statusBar().showMessage(f"{part.ref}: where it is drawn is not known.", 5000)
@@ -705,12 +974,14 @@ class Window(QMainWindow):
                 self._run("s2n.clear()")
         if self.report_pages:
             self.tabs.setCurrentWidget(self.web)
+        self._update()
 
     def clear(self):
         self.picked = None
+        self._update()
         self._clear_trees()
         self._summary()
-        self._run("s2n.clear()")
+        self._run(f"s2n.clear({json.dumps(self.pointed)})")
 
     def find(self):
         for dock in (self.nets_dock, self.parts_dock, self.issues_dock):
@@ -851,6 +1122,9 @@ class Window(QMainWindow):
         """view.js names the page in view in the title: "s2n 2 of 1,2,5" for the third of
         the pages numbered 1, 2 and 5. Unlike a script result, nothing waits on it."""
         words = title.split()
+        if words and words[0] == "s2n-at" and self.design:
+            self._clicked_at(*words[1:])
+            return
         if len(words) != 4 or words[0] != "s2n" or not self.design:
             return
         loaded = self.report_index is None
@@ -867,11 +1141,36 @@ class Window(QMainWindow):
             )
         self._update()
 
+    def _clicked_at(self, page, x, y, net=""):
+        """A click on the drawing: select the net there, else the smallest part, else none."""
+        self.pointed = True
+        try:
+            self._select_at(int(page), float(x), float(y), unquote(net))
+        finally:
+            self.pointed = False
+
+    def _select_at(self, page, x, y, net):
+        item = _find(self.nets, net) if net else None
+        if item:
+            self._select(self.nets_dock, self.nets, item)
+            return
+        under = [
+            ((c.bbox[2] - c.bbox[0]) * (c.bbox[3] - c.bbox[1]), k)
+            for k, c in enumerate(self.design.components)
+            if c.bbox and c.page == page
+            if c.bbox[0] <= x <= c.bbox[2] and c.bbox[1] <= y <= c.bbox[3]
+        ]
+        if under:
+            self._select(self.parts_dock, self.parts, _find(self.parts, str(min(under)[1])))
+        else:
+            self.clear()
+
     def _report_crashed(self, status, code):
         if status == QWebEnginePage.RenderProcessTerminationStatus.NormalTerminationStatus:
             return
         self.statusBar().showMessage(f"The report view stopped (code {code}); reloading it.")
         self.picked, self.report_index = None, None
+        self._clear_trees()
         self.web.reload()
 
     def _page_shown(self, index):
@@ -903,6 +1202,18 @@ class Window(QMainWindow):
             (view.horizontalScrollBar(), view.verticalScrollBar()), at, spots, strict=True
         ):
             bar.setValue(round(spot * k - a))
+
+    def _scroll_bars(self, mode):
+        """Keep the bars as they are while a page is fitted: at some sizes Qt otherwise
+        shows one, fits the page beside it, hides it and fits again, without end."""
+        fitted = mode != QPdfView.ZoomMode.Custom
+        policy = Qt.ScrollBarPolicy
+        self.drawing.setVerticalScrollBarPolicy(
+            policy.ScrollBarAlwaysOn if fitted else policy.ScrollBarAsNeeded
+        )
+        self.drawing.setHorizontalScrollBarPolicy(
+            policy.ScrollBarAlwaysOff if fitted else policy.ScrollBarAsNeeded
+        )
 
     def _drawing_zoom(self) -> float:
         """The zoom shown, which a fitting mode does not keep in zoomFactor."""
@@ -974,7 +1285,12 @@ class Window(QMainWindow):
             self._error("Export failed", f"{path}: {e.strerror}" if e.strerror else str(e))
             return
         self.folder = Path(path).parent
-        self.statusBar().showMessage(f"Wrote {path}", 10000)
+        note = ""
+        if suffix == ".html":
+            note = "; it shows the reading without your corrections" if self.undone else ""
+        else:
+            self.unsaved = False
+        self.statusBar().showMessage(f"Wrote {path}{note}", 10000)
 
     def choose_library(self):
         folder = QFileDialog.getExistingDirectory(
@@ -992,20 +1308,20 @@ class Window(QMainWindow):
         self._set_library(Path(folder))
 
     def _set_library(self, folder: Path | None):
+        """Use this part library, reading the open file again with it."""
+        if not self._may_drop_corrections():
+            return
         self.library = folder
-        self.statusBar().showMessage(
-            f"Part library {folder}: used from the next extraction."
-            if folder
-            else "No part library: used from the next extraction.",
-            10000,
-        )
+        self.settings.setValue("library", str(folder) if folder else "")
+        self.stop()
+        self.extract()
         self._update()
 
-    def _replace(self, why) -> bool:
+    def _replace(self, why, question="Replace") -> bool:
         answer = QMessageBox.question(
             self,
-            "Replace Files",
-            f"{why} Replace?",
+            "schem2net",
+            f"{why} {question}?",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.No,
         )
@@ -1042,6 +1358,12 @@ class Window(QMainWindow):
         self.export_button.setEnabled(exportable)
         self.tabs.setTabEnabled(1, bool(self.report_pages) or self.tabs.currentWidget() is self.web)
         self.find_action.setEnabled(self.design is not None)
+        left = len(self.checked) < len(self.review)
+        self.next_issue_action.setEnabled(left)
+        self.previous_issue_action.setEnabled(left)
+        net = bool(self.picked) and self.picked[0] == "nets"
+        self.correct_action.setEnabled(net or self._part_picked() is not None)
+        self.undo_action.setEnabled(bool(self.undone))
         carried = (
             self.design is not None and self.report_index is not None and not self.report_pages
         )
@@ -1084,10 +1406,61 @@ class Window(QMainWindow):
             self.stack.setCurrentIndex(0)
 
     def closeEvent(self, event):
+        if not self._may_drop_corrections():
+            event.ignore()
+            return
+        self.settings.setValue("geometry", self.saveGeometry())
         self.stop()
         if self.out:  # the results shown; not left to object teardown at exit
             self.out.remove()
         super().closeEvent(event)
+
+
+class PartDialog(QDialog):
+    """A component's designator, value and pin numbers, to correct."""
+
+    def __init__(self, parent, part, net_of):
+        super().__init__(parent)
+        self.setWindowTitle(f"Correct {part.ref}")
+        self.ref, self.value = QLineEdit(part.ref), QLineEdit(part.value or "")
+        self.pins = QTableWidget(len(part.pins), 3)
+        self.pins.setHorizontalHeaderLabels(["Pin number", "Name", "Net"])
+        self.pins.verticalHeader().hide()
+        self.pins.horizontalHeader().setStretchLastSection(True)
+        for row, pin in enumerate(part.pins):
+            net = net_of.get((part.ref, pin.num))
+            texts = (pin.num, pin.name or "", net_label(net) if net else "no net")
+            for column, text in enumerate(texts):
+                cell = QTableWidgetItem(text)
+                if column:
+                    cell.setFlags(Qt.ItemFlag.ItemIsEnabled)
+                self.pins.setItem(row, column, cell)
+        form = QFormLayout()
+        form.addRow("Reference:", self.ref)
+        form.addRow("Value:", self.value)
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
+        )
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        layout = QVBoxLayout(self)
+        layout.addLayout(form)
+        layout.addWidget(self.pins)
+        layout.addWidget(buttons)
+        self.resize(460, min(640, 230 + 30 * len(part.pins)))
+
+    def values(self) -> tuple[str, str, list[str]]:
+        numbers = [self.pins.item(row, 0).text() for row in range(self.pins.rowCount())]
+        return self.ref.text(), self.value.text(), numbers
+
+
+def _find(tree: QTreeWidget, key: str) -> QTreeWidgetItem | None:
+    """The row, or the row of a group, with this id."""
+    for item in map(tree.topLevelItem, range(tree.topLevelItemCount())):
+        for row in (item, *map(item.child, range(item.childCount()))):
+            if row.data(0, KEY) == key:
+                return row
+    return None
 
 
 def _filter(tree: QTreeWidget, text: str):
@@ -1174,6 +1547,8 @@ def main() -> None:
     window = Window()
     screen = app.primaryScreen().availableGeometry()
     window.resize(min(1600, int(screen.width() * 0.9)), min(1000, int(screen.height() * 0.9)))
+    if window.settings.value("geometry"):
+        window.restoreGeometry(window.settings.value("geometry"))
     window.show()
     if len(sys.argv) > 1:
         window.open(Path(sys.argv[1]))

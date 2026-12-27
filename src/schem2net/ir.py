@@ -43,7 +43,7 @@ def unnumbered(num: str) -> bool:
 
 def natural_key(ref: str) -> tuple:
     """Sort key that puts R2 before R10."""
-    return tuple(int(part) if part.isdigit() else part for part in re.split(r"(\d+)", ref))
+    return tuple(int(part) if part.isdecimal() else part for part in re.split(r"(\d+)", ref))
 
 
 def net_label(net: "Net") -> str:

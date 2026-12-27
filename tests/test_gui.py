@@ -8,7 +8,8 @@ import time
 import pytest
 
 from schem2net import export, pipeline, report
-from schem2net.ir import Design
+from schem2net.gui import corrections
+from schem2net.ir import Component, Design, Issue, Net, Pin, Source
 
 from .conftest import KICAD_INK, PdfBuilder, resistor_page
 
@@ -71,6 +72,86 @@ def test_gui_module_does_not_import_cli():
     assert done.returncode == 0, done.stderr
 
 
+def _led():
+    return Design(
+        source=Source(file="x"),
+        components=[
+            Component(ref="D1", value="RED", pins=[Pin(num="1", how="guess"), Pin(num="2")]),
+            Component(ref="R1", pins=[Pin(num="1"), Pin(num="2")]),
+        ],
+        nets=[
+            Net(id="n1", name="VCC", pins=[("D1", "1")]),
+            Net(id="n2", pins=[("D1", "2"), ("R1", "1")]),
+        ],
+        issues=[
+            Issue(kind="pin_number_guessed", pins=[("D1", "1"), ("D1", "2")], detail="D1"),
+            Issue(kind="unconnected_pin", pins=[("R1", "2")], detail="R1.2"),
+        ],
+    )
+
+
+def test_swapped_pins_are_swapped_in_the_nets_and_no_longer_in_doubt():
+    before = _led()
+    after, moved, _ = corrections.part(before, 0, "D7", " GREEN ", ["2", "1"])
+    assert [p.num for p in after.components[0].pins] == ["2", "1"]
+    assert {p.how for p in after.components[0].pins} == {corrections.CORRECTED}
+    assert (after.components[0].ref, after.components[0].value) == ("D7", "GREEN")
+    assert [n.pins for n in after.nets] == [[("D7", "2")], [("D7", "1"), ("R1", "1")]]
+    assert moved == {("D1", "1"): ("D7", "2"), ("D1", "2"): ("D7", "1")}
+    assert [i.kind for i in after.issues] == ["unconnected_pin"]
+    assert before == _led()
+
+
+def test_a_name_corrected_leaves_its_pins_in_doubt():
+    after, *_ = corrections.part(_led(), 0, "D7", "RED", ["1", "2"])
+    assert (after.issues[0].detail, after.issues[0].pins) == ("D7", [("D7", "1"), ("D7", "2")])
+    assert after.components[0].pins[0].how == "guess"
+    after, *_ = corrections.part(_led(), 1, "R5", "", ["1", "3"])
+    assert (after.issues[1].detail, after.issues[1].pins) == ("R5.3", [("R5", "3")])
+
+
+@pytest.mark.parametrize(
+    "ref, numbers, why",
+    [
+        ("", ["1", "2"], "empty"),
+        ("R1", ["1", "2"], "another component"),
+        ("D1", ["1", ""], "no number"),
+        ("D1", ["1", "1"], "Two pins"),
+    ],
+)
+def test_a_correction_that_cannot_be_is_refused(ref, numbers, why):
+    with pytest.raises(ValueError, match=why):
+        corrections.part(_led(), 0, ref, "", numbers)
+
+
+def test_a_part_renamed_is_renamed_in_every_issue():
+    before = _led()
+    before.components[1].units = ["A", "B"]
+    before.issues += [Issue(kind="shorted_part", detail=d) for d in ("R1, R15", "R1A", None)]
+    after, *_ = corrections.part(before, 1, "R4", "", ["1", "2"])
+    assert [i.detail for i in after.issues[1:]] == ["R4.2", "R4, R15", "R4A", None]
+
+
+def test_a_pin_drawn_twice_keeps_one_number():
+    """As a supply pin on two units: which of them a net joins is not known."""
+    before = _led()
+    before.components[0].pins.append(Pin(num="2"))
+    after, *_ = corrections.part(before, 0, "D1", "BLUE", ["1", "2", "2"])
+    assert after.components[0].value == "BLUE" and after.nets == before.nets
+    after, *_ = corrections.part(before, 0, "D1", "", ["2", "1", "1"])
+    assert after.nets[1].pins == [("D1", "1"), ("R1", "1")]
+    for numbers in (["1", "2", "4"], ["1", "1", "1"]):
+        with pytest.raises(ValueError):
+            corrections.part(before, 0, "D1", "", numbers)
+
+
+def test_a_net_is_renamed_but_not_to_the_name_of_another():
+    assert corrections.net_name(_led(), "n2", "LED").nets[1].name == "LED"
+    assert corrections.net_name(_led(), "n1", " ").nets[0].name is None
+    with pytest.raises(ValueError, match="another net"):
+        corrections.net_name(_led(), "n2", "VCC")
+
+
 # The window itself, where Qt and its web view are installed.
 
 
@@ -89,10 +170,13 @@ def app():
 
 
 @pytest.fixture
-def window(app, monkeypatch):
-    from PySide6.QtCore import QEvent
+def window(app, monkeypatch, tmp_path):
+    from PySide6.QtCore import QEvent, QSettings
 
     from schem2net.gui.app import Window
+
+    folder = str(tmp_path / "settings")  # not the settings of whoever runs the tests
+    QSettings.setPath(QSettings.Format.NativeFormat, QSettings.Scope.UserScope, folder)
 
     errors = []
     monkeypatch.setattr(Window, "_error", lambda self, title, text: errors.append(text))
@@ -101,6 +185,7 @@ def window(app, monkeypatch):
     window.resize(1280, 800)
     window.show()
     yield window
+    window.unsaved = False  # nothing to ask about
     window.close()
     window.deleteLater()
     app.sendPostedEvents(None, QEvent.Type.DeferredDelete)
@@ -112,6 +197,13 @@ def _wait(app, done, seconds=60):
         app.processEvents()
         time.sleep(0.01)
     assert done()
+
+
+def _wait_for(app, seconds):
+    end = time.time() + seconds
+    while time.time() < end:
+        app.processEvents()
+        time.sleep(0.01)
 
 
 def _js(app, window, code):
@@ -342,6 +434,25 @@ def test_the_part_library_chosen_goes_to_the_worker(app, window, tmp_path):
     assert window.process.arguments()[-1] == window.out.path()
 
 
+def test_the_part_library_chosen_is_kept_for_next_time(app, window, tmp_path, monkeypatch):
+    from schem2net.gui.app import Window
+
+    def next_time():
+        again = Window()
+        again.close()
+        return again.library
+
+    monkeypatch.setenv("SCHEM2NET_LIBRARY", "/default")
+    assert str(next_time()) == "/default"
+    (tmp_path / "parts").mkdir()
+    window._set_library(tmp_path / "parts")
+    assert next_time() == tmp_path / "parts"
+    (tmp_path / "parts").rmdir()
+    assert str(next_time()) == "/default"
+    window._set_library(None)
+    assert next_time() is None
+
+
 def test_stopping_keeps_nothing(app, window, tmp_path):
     file = resistor_page(KICAD_INK).save(tmp_path / "r.pdf", creator=KICAD)
     assert window.open(file)
@@ -368,9 +479,196 @@ def test_report_crash_resets_page_status_without_failing_state_update(app, windo
 
     file = resistor_page(KICAD_INK).save(tmp_path / "r.pdf", creator=KICAD)
     _extracted(app, window, file)
+    window.nets.setCurrentItem(window.nets.topLevelItem(0))
     window._report_crashed(
         QWebEnginePage.RenderProcessTerminationStatus.AbnormalTerminationStatus, 1
     )
     window._update()
+    assert window.nets.currentItem() is None  # so that picking it again shows it
     assert window.report_index is None
     assert window.page_label.text() == ""
+
+
+def _pads(window, monkeypatch, *values):
+    """Answer the dialog that corrects a part."""
+    from PySide6.QtWidgets import QDialog
+
+    from schem2net.gui.app import PartDialog
+
+    monkeypatch.setattr(PartDialog, "exec", lambda self: QDialog.DialogCode.Accepted)
+    monkeypatch.setattr(PartDialog, "values", lambda self: values)
+
+
+def test_a_correction_goes_to_the_lists_and_exports_and_can_be_undone(
+    app, window, tmp_path, monkeypatch
+):
+    from PySide6.QtWidgets import QFileDialog, QLineEdit
+
+    from schem2net.gui.app import _find
+
+    file = resistor_page(KICAD_INK).save(tmp_path / "r.pdf", creator=KICAD)
+    _extracted(app, window, file)
+    before = window.design
+    window._select(window.parts_dock, window.parts, _find(window.parts, "0"))
+    _pads(window, monkeypatch, "R9", "1k", ["2", "1"])
+    window.parts.parent().findChild(QLineEdit).setText("R9")
+    window.correct_action.trigger()
+    assert not window.errors and window.unsaved
+    assert window.parts.topLevelItem(1).isHidden()  # the filter still holds
+    assert window.parts.currentItem().text(0) == "R9"
+    out = tmp_path / "r.net"
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *a, **k: (str(out), ""))
+    window.exports[0].trigger()
+    assert out.read_text() == export.kicad_netlist(window.design) and '"R9"' in out.read_text()
+    assert not window.unsaved
+
+    window.checked.add(0)
+    window.undo_action.trigger()
+    assert window.checked == {0}  # ticks are not corrections
+    assert window.design == before and window.parts.currentItem().text(0) == "R1"
+    assert not window.undo_action.isEnabled()
+
+
+def test_a_net_is_renamed_wherever_it_is_listed(app, window, tmp_path, monkeypatch):
+    from PySide6.QtWidgets import QInputDialog
+
+    from schem2net.gui.app import _find
+
+    file = resistor_page(KICAD_INK).save(tmp_path / "r.pdf", creator=KICAD)
+    _extracted(app, window, file)
+    vin = next(n for n in window.design.nets if n.name == "VIN")
+    window.review = [
+        {
+            "kind": "low_confidence_net",
+            "severity": "warn",
+            "what": "VIN",
+            "spots": [],
+            "pins": [list(p) for p in vin.pins],  # as read from the worker's JSON
+        }
+    ]
+    window._select(window.nets_dock, window.nets, _find(window.nets, vin.id))
+    monkeypatch.setattr(QInputDialog, "getText", lambda *a, **k: ("A1²", True))
+    window.correct()
+    assert window.nets.currentItem().text(0) == window.review[0]["what"] == "A1²"
+
+
+def test_corrections_not_exported_are_not_dropped_unasked(app, window, tmp_path, monkeypatch):
+    from schem2net.gui.app import Window, _find
+
+    file = resistor_page(KICAD_INK).save(tmp_path / "r.pdf", creator=KICAD)
+    _extracted(app, window, file)
+    window._select(window.parts_dock, window.parts, _find(window.parts, "0"))
+    _pads(window, monkeypatch, "R9", "1k", ["1", "2"])
+    window.correct()
+    corrected, asked = window.design, []
+    monkeypatch.setattr(Window, "_replace", lambda self, *a: asked.append(a))  # answers no
+    window.extract_again()
+    window._set_library(tmp_path)
+    assert not window.open(file) and not window.close()
+    assert len(asked) == 4 and window.design is corrected and window.library is None
+
+
+def test_issues_are_gone_through_and_ticked_off(app, window, tmp_path):
+    from PySide6.QtCore import Qt
+
+    file = resistor_page(KICAD_INK).save(tmp_path / "r.pdf", creator=KICAD)
+    _extracted(app, window, file)
+    window.next_issue_action.trigger()
+    item = window.issues.topLevelItem(0).child(0)
+    assert window.issues.currentItem() is item and window.picked == ("issues", "0")
+    assert window.correct_action.isEnabled()  # of the part the issue is about
+    item.setCheckState(0, Qt.CheckState.Checked)
+    assert window.issues_dock.windowTitle() == "Issues (1 of 1)"
+    assert not window.next_issue_action.isEnabled()
+
+
+def test_an_issue_on_several_parts_corrects_the_one_it_names(app, window, tmp_path):
+    file = resistor_page(KICAD_INK).save(tmp_path / "r.pdf", creator=KICAD)
+    _extracted(app, window, file)
+    window.next_issue_action.trigger()
+    window.review[0] = {**window.review[0], "what": "R2", "pins": [["R1", "1"], ["R2", "1"]]}
+    assert window.design.components[window._part_picked()].ref == "R2"
+
+
+def test_a_click_on_the_drawing_selects_what_is_there(app, window, tmp_path):
+    file = resistor_page(KICAD_INK).save(tmp_path / "r.pdf", creator=KICAD)
+    _extracted(app, window, file)
+    vin = next(n for n in window.design.nets if n.name == "VIN")
+    window._report_title(f"s2n-at 1 0 0 {vin.id}")
+    assert window.picked == ("nets", vin.id)
+    x0, y0, x1, y1 = window.design.components[1].bbox
+    window._report_title(f"s2n-at 1 {(x0 + x1) / 2} {(y0 + y1) / 2}")
+    assert window.picked == ("components", "1")
+    window._report_title("s2n-at 1 0 0")
+    assert window.picked is None
+
+
+def test_a_real_click_on_a_wire_selects_its_net(app, window, tmp_path):
+    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtTest import QTest
+
+    file = resistor_page(KICAD_INK).save(tmp_path / "r.pdf", creator=KICAD)
+    _extracted(app, window, file)
+    vin = next(n for n in window.design.nets if n.name == "VIN")
+    code = f"""(() => {{ const b = document.querySelector('svg line[data-net="{vin.id}"]')
+        .getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; }})()"""
+    view = "document.querySelector('main svg').getAttribute('viewBox')"
+    before = _js(app, window, view)
+
+    def clicked():  # the page may still be settling the first time
+        x, y = _js(app, window, code)
+        spot = QPoint(round(x), round(y) + 2)
+        QTest.mouseClick(window.web.focusProxy(), Qt.MouseButton.LeftButton, pos=spot)
+        _wait_for(app, 0.3)
+        return window.picked == ("nets", vin.id)
+
+    _wait(app, clicked, 15)
+    assert _js(app, window, view) == before  # what was clicked stays where it is
+
+
+def test_files_opened_are_offered_again(app, window, tmp_path):
+    from schem2net.gui.app import Window
+
+    names = ["a.pdf", "b.pdf", "a.pdf"]
+    for name in names:
+        window.open(resistor_page(KICAD_INK).save(tmp_path / name, creator=KICAD))
+    (tmp_path / "b.pdf").unlink()
+    again = Window()
+    assert [again.recent.item(k).text().split()[0] for k in range(again.recent.count())] == [
+        "a.pdf"
+    ]
+    again.close()
+
+
+SIZES = """
+import os
+import sys
+from pathlib import Path
+from PySide6.QtCore import QSettings
+from schem2net.gui import app as gui
+
+QSettings.setPath(QSettings.Format.NativeFormat, QSettings.Scope.UserScope, sys.argv[2])
+gui.Window.extract = lambda self: None
+app = gui.application([])
+window = gui.Window()
+window.show()
+assert window.open(Path(sys.argv[1]))
+for width in range(1000, 1480):
+    window.resize(width, 900)
+    for _ in range(3):
+        app.processEvents()
+print("every size", flush=True)
+os._exit(0)
+"""
+
+
+def test_no_window_size_freezes_the_fitted_page(app, tmp_path):
+    """In a process of its own, since a frozen one never comes back."""
+    file = PdfBuilder(842, 596).save(tmp_path / "a4.pdf", creator=KICAD)
+    done = subprocess.run(
+        [sys.executable, "-c", SIZES, str(file), str(tmp_path)],
+        capture_output=True,
+        text=True,
+        timeout=40,
+    )
+    assert "every size" in done.stdout, done.stderr
