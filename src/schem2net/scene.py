@@ -266,6 +266,8 @@ def build(page: Page, profile: Profile) -> Scene:
     recoloured = []  # texts in a colour no role has, such as labels given their own
     sheet_files, bus_texts = [], []
     visible = [t for t in page.texts if t.visible] + drawn
+    if profile.attribute_texts:
+        visible = [t for t in visible if not re.fullmatch(profile.attribute_texts, t.text.strip())]
     known = set().union(*profile.colors.values())
     joined = _join_runs(_unique_texts(visible))
     for connector, tip in off_sheet:

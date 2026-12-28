@@ -22,6 +22,8 @@ black_to_scale = true  # black ones have their roles told at true size, twice th
 
 [text]
 font = "eagle"  # text drawn as strokes in Eagle's vector font, or as filled outlines
+# SPICE libraries print each pin's place in the simulation model, small, over the pin.
+attributes = "SpiceOrder \\d+"
 
 [labels]
 span_pages = true  # nets with one name are one net on every sheet

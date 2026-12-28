@@ -109,6 +109,7 @@ class Profile:
     labels_show_sheet: bool = False  # "NAME/2": the sheet the net goes on to
     one_name_per_net: bool = False  # two different labels on one net: something is misread
     text_font: str | None = None
+    attribute_texts: str | None = None  # printed library attributes, which name nothing
     texts_by_shape: bool = True  # texts in colours of no role take a role learned from shape
     not_power_nets: frozenset[str] = frozenset()
     power_names_in_labels: bool = False
@@ -231,6 +232,7 @@ def parse(name: str, data: dict) -> Profile:
         labels_show_sheet=labels.get("sheet_reference", False),
         one_name_per_net=labels.get("one_name", False),
         text_font=text.get("font"),
+        attribute_texts=text.get("attributes"),
         texts_by_shape=text.get("by_shape", True),
         not_power_nets=frozenset(power.get("not_nets", [])),
         power_names_in_labels=power.get("names_in_labels", False),

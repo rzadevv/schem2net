@@ -327,3 +327,10 @@ def test_a_diode_whose_leads_meet_in_its_triangle_has_two_pins_the_right_way_rou
     pins = {s.ref: {p.number: p.at for p in s.pins} for s in found}
     assert pins["D1"] == {"A": (47.46, 50), "C": (52.54, 50)}
     assert set(pins["D2"]) == {"A", "C"}
+
+
+def test_a_spice_order_printed_on_a_pin_is_not_read():
+    at = (10.0, 10.0, 13.0, 10.5)
+    page = Page(1, 100, 100, texts=[Text(1, "SpiceOrder 1", at, 0.5, 0.0, (128, 0, 128), 1)])
+    built = scene.build(page, profile.load("eagle"))
+    assert not built.fields and not built.pin_numbers
