@@ -13,9 +13,22 @@
   forward through what was selected; correct from the drawing by double-click or its menu, and
   a weakly joined net from its issue; tick an issue off and go on with Ctrl+Return; make a
   correction taken back again; go to a page by name; export the parts and the pins as CSV.
-- List where a schematic and a KiCad board or netlist disagree: `schem2net compare`, and in the desktop
-  application, where the list follows the corrections made.
+- Desktop application: show the sheet alone, without what was read over it; keep notes on
+  nets, components and issues; export a report of what was ticked off, noted and corrected.
+- Say in the report and the desktop application what a reading lacks or is unsure of.
+- List where a schematic and a KiCad board, netlist or another PDF of it disagree:
+  `schem2net compare`, and in the desktop application, where the list follows the
+  corrections made.
 - Quit the desktop application on Ctrl+C in the terminal.
+- Leave a pin that is on more than one net, as where its number is read twice, off the
+  KiCad netlist and name it, rather than write it on each.
+- Cap the memory of the application's reading processes on Linux, so a page that needs
+  more is reported unread or the file refused, and stop storing the page pictures twice.
+- Show corrections on the drawing after the report view crashes, or after extracting again,
+  where it sometimes showed the sheets uncorrected.
+- Redraw only the sheets a correction changes, which on a board of 15 sheets halves the
+  wait after most corrections.
+- Refuse a folder given where a file is wanted with a message, not a traceback.
 - Fix the desktop application freezing at some window sizes while showing a whole page.
 - Read KiCad sheets printed through a driver that leaves points out of the letters or, on
   macOS, shifts the colours, and no longer take such a print for a board.

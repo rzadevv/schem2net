@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import pickle
 import re
+from collections import Counter
 from dataclasses import replace
 
 from pydantic import BaseModel
@@ -35,11 +36,16 @@ class Reading(BaseModel):
     review: list[dict] = []  # as `report.review` gives it
     places: list[tuple[PinRef, PinRef | None]] = []  # pins as first read, and as they are now
     joined: dict[str, str | None] = {}  # nets as first read that are now another, or none
+    notes: dict[str, str] = {}  # the reader's own, by "net:n3", "part:R1" or "issue:m2"
+    # For each component, its place as first read, None for one added; None where not kept
+    origin: list[int | None] | None = None
 
     @classmethod
     def first(cls, design: Design, review: list[dict]) -> Reading:
         pins = [(c.ref, p.num) for c in design.components for p in c.pins]
-        return cls(design=design, review=review, places=[(pin, pin) for pin in pins])
+        places = [(pin, pin) for pin in pins]
+        origin = list(range(len(design.components)))
+        return cls(design=design, review=review, places=places, origin=origin)
 
 
 class Saved(BaseModel):
@@ -47,6 +53,21 @@ class Saved(BaseModel):
 
     reading: Reading
     checked: list[str] = []  # ids of the review entries ticked off
+
+
+def note(reading: Reading, key: str, text: str) -> Reading:
+    """The reader's note on a net, part or issue, none if the text is blank."""
+    new = _copy(reading)
+    new.notes.pop(key, None)
+    if text.strip():
+        new.notes[key] = text.strip()
+    return new
+
+
+def _merge_notes(notes: dict[str, str], gone: str, into: str):
+    """Put the note on what is no more with that on what took its place."""
+    if text := notes.pop(gone, None):
+        notes[into] = "\n".join(filter(None, [notes.get(into), text]))
 
 
 def part(reading: Reading, index: int | None, ref: str, value: str, rows: list[tuple]) -> Reading:
@@ -106,10 +127,15 @@ def part(reading: Reading, index: int | None, ref: str, value: str, rows: list[t
     )
     if index is None:
         design.components.append(component)
+        if new.origin is not None:
+            new.origin.append(None)
     moved = {pin: to for pin, to in moved.items() if to != pin}
     names = {old: ref} | {f"{old}{unit}": f"{ref}{unit}" for unit in component.units}
     names |= {".".join(pin): ".".join(to) for pin, to in moved.items() if to}
     _rename(new, moved, names)
+    still = any(c.ref == old for c in design.components)  # the designator, on another part
+    if ref != old and not still and f"part:{old}" in new.notes:
+        new.notes[f"part:{ref}"] = new.notes.pop(f"part:{old}")
     for issue in design.issues:
         if issue.kind in IN_DOUBT and renumbered & set(issue.pins):
             issue.pins = [p for p in issue.pins if p not in renumbered]
@@ -131,6 +157,8 @@ def remove(reading: Reading, index: int) -> Reading:
     """The design without a component, such as one that is no part at all."""
     new = _copy(reading)
     gone = new.design.components.pop(index)
+    if new.origin is not None:
+        new.origin.pop(index)
     names = {gone.ref, *(f"{gone.ref}{unit}" for unit in gone.units)}
 
     def others(text):  # what an entry is about, without the part
@@ -190,6 +218,7 @@ def join(reading: Reading, key: str, into: str) -> Reading:
     net.confidence = min(net.confidence, gone.confidence)
     net.evidence += [e for e in gone.evidence if e.type != CORRECTED]
     _move(design, list(gone.pins), net, gone)
+    _merge_notes(new.notes, f"net:{key}", f"net:{into}")
     new.joined = {k: into if v == key else v for k, v in new.joined.items()} | {key: into}
     for issue in design.issues:
         issue.net = into if issue.net == key else issue.net
@@ -208,6 +237,73 @@ def net_text(design: Design, pin: PinRef) -> str:
 def nets_named(design: Design, name: str, key: str) -> list[Net]:
     """The nets a reader calls this other than the one with this id: "R1.2, R2.2" too."""
     return [n for n in design.nets if net_label(n).strip() == name and n.id != key]
+
+
+def changes(base: Reading, reading: Reading) -> list[str]:
+    """What the corrections made of the reading as extracted, a line for each change."""
+    before, after = base.design, reading.design
+    was, now = before.components, after.components
+    origin = reading.origin
+    if origin is None:  # saved by an earlier version: parts are the same by designator
+        index = {c.ref: k for k, c in enumerate(was)}
+        origin = [index.get(c.ref) for c in now]
+    # Parts of one designator are one here: pins are told apart by designator and number
+    double = {ref for ref, n in Counter(c.ref for c in was).items() if n > 1}
+    pairs = [(was[k], part) for k, part in zip(origin, now, strict=True) if k is not None]
+    pairs = [(old, new) for old, new in pairs if old.ref not in double]
+    renamed = {old.ref: new.ref for old, new in pairs if old.ref != new.ref}
+    kept = set(origin)
+    gone = {c.ref for k, c in enumerate(was) if k not in kept and c.ref not in double}
+    found = [f"{old} renamed {new}" for old, new in renamed.items()]
+    found += [f"{ref} removed" for ref in gone]
+    found += [
+        f"{c.ref} added"
+        for k, c in zip(origin, now, strict=True)
+        if k is None and c.ref not in double
+    ]
+
+    def of(design, ref):  # all that is read of the parts of this designator
+        parts = [c for c in design.components if c.ref == ref]
+        nets = [(net.id, pin) for net in design.nets for pin in net.pins if pin[0] == ref]
+        return sorted(c.model_dump_json() for c in parts), sorted(nets)
+
+    found += [
+        f"{ref} is on two parts, and was corrected: see the drawing"
+        for ref in double
+        if of(before, ref) != of(after, ref)
+    ]
+    for old, new in pairs:
+        if old.value != new.value:
+            found.append(f"{new.ref}: value {old.value or 'none'} is now {new.value or 'none'}")
+
+    moved = {first: here for first, here in reading.places if here}
+    on, on_now = nets_of(before), nets_of(after)
+    said = set()  # a pin drawn twice has one number
+    for first, here in reading.places:
+        if first in said or first[0] in gone | double:
+            continue  # said once, above
+        said.add(first)
+        name = f"{renamed.get(first[0], first[0])}.{first[1]}"
+        if here is None:
+            found.append(f"{name} removed")
+            continue
+        if here[1] != first[1]:
+            found.append(f"{name} is now pin {here[1]}")
+        old, new = on.get(first), on_now.get(here)
+        if (old and old.id) != (new and new.id):
+            ends = f"{net_label(old) if old else 'no net'} to {net_label(new) if new else 'no net'}"
+            if old and new and net_label(old) == net_label(new):
+                ends = f"one net called {net_label(old)} to another of that name"
+            found.append(f"{'.'.join(here)} moved from {ends}")
+    pins = {(c.ref, p.num) for c in after.components for p in c.pins if c.ref not in double}
+    for pin in pins - set(moved.values()):
+        net = on_now.get(pin)
+        found.append(f"{'.'.join(pin)} added" + (f", on {net_label(net)}" if net else ""))
+    names = {net.id: net.name for net in before.nets}
+    for net in after.nets:
+        if net.id in names and net.name != names[net.id]:
+            found.append(f"net {names[net.id] or 'without a name'} is now {net_label(net)}")
+    return sorted(found, key=natural_key)
 
 
 def drawn(extraction, reading: Reading):
@@ -384,9 +480,16 @@ def _settled(new: Reading, before: Reading) -> Reading:
     for entry in new.review:
         if "net" in entry:  # weakly joined: one entry for each net there still is
             net = nets.get(new.joined.get(entry["net"], entry["net"]))
-            if not net or net.id in listed:
+            if not net:
+                continue
+            if kept := listed.get(net.id):  # of two nets now joined
+                _merge_notes(new.notes, f"issue:{entry['id']}", f"issue:{kept['id']}")
                 continue
             entry |= {"net": net.id, "what": net_label(net), "pins": [list(p) for p in net.pins]}
         listed[entry.get("net", entry["id"])] = entry
     new.review = list(listed.values())
+    # A note goes with what it is on: a later net or issue could be given the same key
+    there = {f"net:{key}" for key in nets} | {f"issue:{e['id']}" for e in new.review}
+    there |= {f"part:{c.ref}" for c in design.components}
+    new.notes = {key: text for key, text in new.notes.items() if key in there}
     return new

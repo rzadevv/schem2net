@@ -6,6 +6,8 @@ from typer.testing import CliRunner
 from schem2net import cli, compare, export, kicad
 from schem2net.ir import Component, Design, InputError, Net, Pin, Source
 
+from .conftest import KICAD_INK, PdfBuilder, resistor_page
+
 
 def _design(nets, values=None):
     refs = sorted({pin.split(".")[0] for pins in nets.values() for pin in pins} | set(values or {}))
@@ -109,6 +111,19 @@ def test_the_command_lists_the_differences(tmp_path):
     assert done.stdout == "connected here only: C1.1: on VIN here\n"
     done = CliRunner().invoke(cli.app, [*command[:2], command[1]])
     assert (done.exit_code, done.stdout) == (0, "")
+
+
+def test_the_command_compares_two_pdfs(tmp_path):
+    file = resistor_page(KICAD_INK).save(tmp_path / "r.pdf", creator="Eeschema (KiCad 8.0)")
+    other = resistor_page(KICAD_INK, label="X").save(
+        tmp_path / "s.pdf", creator="Eeschema (KiCad 8.0)"
+    )
+    done = CliRunner().invoke(cli.app, ["compare", str(file), str(file)])
+    assert (done.exit_code, done.stdout) == (0, "")
+    assert CliRunner().invoke(cli.app, ["compare", str(file), str(other)]).exit_code == 0  # a name
+    empty = PdfBuilder().save(tmp_path / "e.pdf", creator="Eeschema (KiCad 8.0)")
+    done = CliRunner().invoke(cli.app, ["compare", str(file), str(empty)])
+    assert done.exit_code == 3 and "Nothing was written" in done.stderr
 
 
 BOARD = """(kicad_pcb

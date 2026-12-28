@@ -9,12 +9,14 @@ net in the list highlights the net.
 
 import base64
 import math
+import re
 import zlib
+from collections import Counter
 from html import escape
 from pathlib import Path
 
 from schem2net import pdf, svg
-from schem2net.ir import LOW_CONFIDENCE, Design, Net, net_label
+from schem2net.ir import LOW_CONFIDENCE, Design, Net, net_label, unnumbered
 from schem2net.pipeline import Extraction, PageResult
 
 STYLE = """
@@ -55,6 +57,7 @@ svg { width: 100%; height: auto; background: var(--paper); border: 1px solid var
 details { margin-bottom: 6px; }
 summary { cursor: pointer; }
 .todo ol { list-style: none; margin: 2px 0 0 14px; padding: 0; }
+.todo li { white-space: pre-wrap; }  /* a note may have lines */
 body.focus [data-net] { opacity: 0.12; }
 body.focus [data-net].on { opacity: 1; }
 @media (max-width: 700px) {
@@ -145,16 +148,49 @@ ORDER = [
     "dangling_wire",
 ]
 OPEN_GROUPS = 3  # groups shown unfolded
+# Said of every reading: nothing in it can tell what the sheet leaves out.
+UNSEEN = "Only what the sheet shows is read: a pin that a symbol hides, though connected, is not."
 
 
-def render(extraction: Extraction, pictures: dict[int, str] | None = None) -> str:
+def coverage(design: Design, read: list[int]) -> list[tuple[str, int]]:
+    """What the reading lacks or is unsure of, counted; `read` are the pages it was read
+    from. An empty answer is no proof that nothing is wrong."""
+    kinds = Counter(issue.kind for issue in design.issues)
+    guessed = {
+        tuple(pin) for i in design.issues if i.kind == "pin_number_guessed" for pin in i.pins
+    }
+    joined = {tuple(pin) for net in design.nets if len(net.pins) > 1 for pin in net.pins}
+    pins = {(part.ref, pin.num) for part in design.components for pin in part.pins}
+    counts = [
+        # None read, yet parts found: they are from the netlist the PDF carries
+        ("Pages not read", design.source.pages - len(read) if read or not design.components else 0),
+        ("Unnamed parts left out", kinds["unannotated_part"] + kinds["unnamed_part"]),
+        ("Names without a part", kinds["designator_without_part"]),
+        ("Guessed pin numbers", len(guessed)),
+        ("Pins without a number", sum(unnumbered(number) for _, number in pins)),
+        ("Weakly joined nets", sum(n.confidence < LOW_CONFIDENCE for n in design.nets)),
+        ("Pins joined to nothing", len(pins - joined)),  # some are meant to be
+    ]
+    return [(text, count) for text, count in counts if count]
+
+
+def render(
+    extraction: Extraction,
+    pictures: dict[int, str] | None = None,
+    review_made: tuple[set[str], dict[str, str], list[str]] | None = None,
+    queue: list[dict] | None = None,
+) -> str:
     """The page; `pictures` holds, by page number, an image of each page as printed, as
-    a data URI, to draw what was read over it."""
+    a data URI, to draw what was read over it. `review_made` is what a reader did: the ids
+    of the entries ticked off, the notes by "net:n3", "part:R1" or "issue:m2", and a line
+    for each correction. `queue` is the review list those ids are of, where it is not the
+    one `review` makes anew: a correction that settles an entry shifts the ids after it."""
     pictures = pictures or {}
     design = extraction.design
     low = [n for n in design.nets if n.confidence < LOW_CONFIDENCE]
-    todo = review(design, extraction)
+    todo = review(design, extraction) if queue is None else queue
     marks = overlay(extraction, todo)
+    read = [result.page.number for result in extraction.pages if result.scene is not None]
     pages = "\n".join(
         _page(result, marks[result.page.number], pictures.get(result.page.number))
         for result in extraction.pages
@@ -178,8 +214,8 @@ def render(extraction: Extraction, pictures: dict[int, str] | None = None) -> st
 <aside>
 <h1>{title}</h1>
 <div class="meta">{meta}</div>
-<div id="entries">
-{entries(design, todo)}
+{_review_made(design, todo, *review_made) if review_made else ""}<div id="entries">
+{entries(design, todo, read)}
 </div>
 </aside>
 <main>
@@ -191,10 +227,40 @@ def render(extraction: Extraction, pictures: dict[int, str] | None = None) -> st
 """
 
 
-def entries(design: Design, todo: list[dict]) -> str:
-    """The lists beside the drawing: what to check, and the nets."""
+def _review_made(
+    design: Design, todo: list[dict], checked: set[str], notes: dict[str, str], changes: list[str]
+) -> str:
+    ticked = [item for item in todo if item["id"] in checked]
+    about = {f"net:{net.id}": net_label(net) for net in design.nets}
+    about |= {
+        f"issue:{t['id']}": f"{ISSUE_TEXT.get(t['kind'], t['kind'])}: {t['what']}" for t in todo
+    }
+
+    def listed(title, rows):
+        items = "".join(f"<li>{escape(row)}</li>" for row in rows)
+        return f"<details open><summary>{title} ({len(rows)})</summary><ol>{items}</ol></details>"
+
+    return (
+        '<div class="todo"><h2>Review</h2>'
+        f'<p class="meta">{len(ticked)} of {len(todo)} entries ticked off; '
+        f"{len(todo) - len(ticked)} not checked. A tick is the reader's word, not a "
+        "verification of the netlist.</p>"
+        + listed("Ticked off", [about[f"issue:{t['id']}"] for t in ticked])
+        + listed("Notes", [f"{about.get(k, k.partition(':')[2])} — {v}" for k, v in notes.items()])
+        + listed("Corrections", changes)
+        + "</div>\n"
+    )
+
+
+def entries(design: Design, todo: list[dict], read: list[int]) -> str:
+    """The lists beside the drawing: what the reading lacks, what to check, and the nets."""
     items = "\n".join(_net_item(net) for net in design.nets)
-    return f"{_todo_list(todo)}\n<ul>\n{items}\n</ul>"
+    lacks = "".join(f"<li>{escape(text)}: {count}</li>" for text, count in coverage(design, read))
+    return (
+        f'<div class="todo"><h2>Not read or uncertain</h2><ol>{lacks}</ol>'
+        f'<p class="meta">{escape(UNSEEN)}</p></div>\n'
+        f"{_todo_list(todo)}\n<ul>\n{items}\n</ul>"
+    )
 
 
 def overlay(extraction: Extraction, todo: list[dict]) -> dict[int, str]:
@@ -215,6 +281,12 @@ def pictures(file: str | Path, extraction: Extraction) -> dict[int, str]:
         number: f"data:image/png;base64,{base64.b64encode(png).decode()}"
         for number, png in pdf.page_pngs(file, read).items()
     }
+
+
+def printed(html: str) -> dict[int, str]:
+    """The pictures of the pages in a report `render` wrote, as `pictures` gave them."""
+    found = re.findall(r'aria-label="Page (\d+)">\n<image class="printed" href="([^"]*)"', html)
+    return {int(number): picture for number, picture in found}
 
 
 def review(design, extraction: Extraction) -> list[dict]:

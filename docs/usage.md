@@ -44,8 +44,10 @@ connection evidence and issues. A pin with an unread number keeps a placeholder
 such as `?1`; a known name can be retained separately. Confidence below 0.8 marks
 weak net evidence. Confidence at or above 0.8 does not certify the net's physical
 pin identities. The report lists guessed numbers, missing connections and other
-issues separately, with links to their positions on the drawing. Exported netlists
-give guessed pad numbers as real pads; the command line names them when it writes one.
+issues separately, with links to their positions on the drawing. It also counts what the reading
+lacks or is unsure of. No count covers what the sheet itself leaves out, such as connected
+pins that a symbol hides. Exported netlists give guessed pad numbers as real pads; the
+command line names them when it writes one.
 
 ## Exports
 
@@ -53,23 +55,27 @@ give guessed pad numbers as real pads; the command line names them when it write
 schem2net export board.ir.json -o board.net
 ```
 
-The KiCad netlist contains numbered terminals (with `pinfunction` when a pin name
-was recovered); placeholders do not become physical pads. Assign footprints in KiCad.
+The KiCad netlist contains numbered terminals (with `pinfunction` when a pin name was
+recovered); placeholders do not become physical pads. A pin on more than one net, as where
+a number is read twice in one part or one designator is on two parts, is left off and
+named. Assign footprints in KiCad.
 
-## Comparing with a board or netlist
+## Comparing with a board, netlist or revision
 
 ```sh
 schem2net compare board.pdf board.kicad_pcb
 ```
 
-This lists where the drawing as read and a KiCad board, a KiCad netlist, or JSON written by
-`extract` disagree: pins on another net, pins connected on one side only, pins with another
-number, components on one side only, and other values where both give one. Nets are told by
-the pins they share, whatever they are called, and components by their references; of two
-with one reference, only one is compared. Of a board, the nets its pads are assigned to are
-read, not its copper, and parts KiCad marks as not in the schematic are left out. The exit
-code is 0 where nothing differs and 4 where something does. A difference may be a mistake in
-the reading or a real one; the list does not say which.
+This lists where the drawing as read and a KiCad board, a KiCad netlist, JSON written by
+`extract`, or another PDF of the schematic disagree: pins on another net, pins connected on
+one side only, pins with another number, components on one side only, and other values where
+both give one. Nets are told by the pins they share, whatever they are called, and
+components by their references; of two with one reference, only one is compared. Of a board,
+the nets its pads are assigned to are read, not its copper, and parts KiCad marks as not in
+the schematic are left out. The exit code is 0 where nothing differs and 4 where something
+does. A difference may be a mistake in the reading or a real one; the list does not say
+which. Between two PDFs, either reading may be the mistaken one, and a net that was only
+renamed is no difference.
 
 ## Optional part libraries
 
@@ -142,7 +148,8 @@ From a checkout, `uv sync --extra gui` then `uv run schem2net-gui`.
   Keyboard** (F1) lists the controls.
 - **Find** (Ctrl+F) looks through all nets, components and pins by name or value: `VCC`,
   `U3`, `U3.5`. **Back** and **Forward** (Alt+Left, Alt+Right) return to what was selected
-  before. The box in the toolbar goes to a page by its name.
+  before. The box in the toolbar goes to a page by its name. **View › Hide What Was Read**
+  (Ctrl+U) shows the sheet alone, in the same place, to check it against what was read.
   Properties lists each pin's number source: printed, part library, inferred,
   guessed or not shown. With nothing selected, it describes the document and how
   it was read.
@@ -162,14 +169,18 @@ From a checkout, `uv sync --extra gui` then `uv run schem2net-gui`.
   that reads the file differently, starts without them.
 - In Properties, a double-click on a pin goes to its net, or from a net to the component;
   on a page of a net, to where the net is on it.
-- **File › Compare with a Board or Netlist** lists where the drawing and a KiCad board or
-  netlist disagree, as `schem2net compare` does. Selecting a difference shows the pin, and
-  the list follows the corrections made.
+- **Edit › Note** (Ctrl+Shift+N) keeps a note on the net, component or issue selected, shown in
+  Properties and saved and undone like a correction. A note goes when what it is on does.
+- **File › Compare with a Board, Netlist or PDF** lists where the drawing and a KiCad board,
+  a netlist or another revision's PDF disagree, as `schem2net compare` does. Your
+  corrections count on the open drawing only. Selecting a difference shows the pin, and the
+  list follows the corrections made.
 - **File › Part Library** chooses an index made by `index-library`, as `--library`
   does, and reads the open file again with it. The choice is kept;
   `SCHEM2NET_LIBRARY` is the default until one is made.
 - **File › Export** writes the KiCad netlist (Ctrl+S), JSON and the HTML report, as the CLI
-  does, and two CSV files: the parts by value with their quantities, and every pin with its
+  does, the report then also listing the issues ticked off, your notes and each correction,
+  and two CSV files: the parts by value with their quantities, and every pin with its
   net and where its number is from, guessed ones named as such. A PDF shows no footprints, so
   parts of one value may still differ. A text that a spreadsheet would run as a formula gets
   an apostrophe before it.
@@ -208,6 +219,10 @@ ranges and hierarchical sheet pins. This exits with code 1 and preserves existin
 output, including without `--strict`; no partial design is returned for that input.
 Native PDFium calls can delay
 signal handling. Threads and platforms without interval timers have no such
-budget; there is no hard in-process memory ceiling. Use an outer subprocess
-limit for untrusted or unusually large documents. Native Windows/macOS resource
-behaviour has not been validated by the recorded Linux release evaluation.
+budget. The command line and Python interface set no memory ceiling: use an
+outer subprocess limit for untrusted or unusually large documents. On Linux the
+desktop application holds each of its reading processes to a share of the
+machine's memory, at least 2 GiB above what it starts with; past that a page
+is reported unread or the file is refused. macOS and Windows have no such cap.
+Native Windows/macOS resource behaviour has not been validated by the recorded
+Linux release evaluation.

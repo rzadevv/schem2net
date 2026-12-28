@@ -21,6 +21,11 @@ css.textContent = `
   .guess { stroke-dasharray: 3px 2px; }
   .mark.on { stroke-width: 4px; }
   .s2n-part { fill: none; stroke: var(--fg); }
+  /* The sheet alone, as printed, on white in the dark too */
+  .s2n-plain .read { display: none; }
+  .s2n-plain .printed { opacity: 1; filter: none; }
+  .s2n-plain main svg { background: #fff; }
+  .s2n-plain .s2n-part { stroke: #1d2127; }
   /* The net selected is seen on a whole page too, where its wires may be short stubs */
   main line.on { vector-effect: non-scaling-stroke; stroke-width: 5px; }
   main circle[fill].on {
@@ -148,6 +153,7 @@ const s2n = {
   // What a correction changed: the entries beside the drawing, and by page what is drawn
   // over it. The view stays where it is.
   redraw(entries, pages) {
+    s2n.clear(); // a sheet not sent keeps its drawing, which must not stay marked
     document.body.classList.remove("focus");
     document.getElementById("entries").innerHTML = entries;
     for (const [page, marks] of Object.entries(pages)) {
@@ -222,6 +228,8 @@ const s2n = {
 // The application reads which page is in view from the title, "s2n 2 of 1,2,5", or
 // "s2n 0 of -" when no page is shown.
 const tell = () => {
+  // The empty page between reports must not be taken for one with no sheets
+  if (!document.getElementById("entries")) return;
   document.title = `s2n ${s2n.current()} of ${s2n.pages().join(",") || "-"}`;
 };
 

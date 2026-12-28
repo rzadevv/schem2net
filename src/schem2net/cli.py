@@ -49,6 +49,16 @@ def main() -> None:
         raise SystemExit(1) from None
 
 
+def _a_file(path: Path) -> Path:
+    if path.is_dir():  # "" too, which is the folder one is in
+        raise typer.BadParameter(f"{path} is a directory")
+    return path
+
+
+InputFile = Annotated[Path, typer.Argument(callback=_a_file)]
+DesignFile = Annotated[
+    Path, typer.Argument(callback=_a_file, help="A schematic PDF, or JSON written by extract.")
+]
 BenchDir = Annotated[Path, typer.Option(help="Directory holding the corpus manifests.")]
 RegionOption = Annotated[
     str | None,
@@ -77,7 +87,7 @@ OcrOption = Annotated[
 
 @app.command()
 def extract(
-    file: Path,
+    file: InputFile,
     output: Annotated[Path | None, typer.Option("-o", "--output")] = None,
     region: RegionOption = None,
     library_dir: LibraryOption = None,
@@ -98,7 +108,7 @@ def extract(
 
 @app.command()
 def export(
-    file: Annotated[Path, typer.Argument(help="A schematic PDF, or JSON written by extract.")],
+    file: DesignFile,
     output: Annotated[Path | None, typer.Option("-o", "--output")] = None,
     region: RegionOption = None,
     library_dir: LibraryOption = None,
@@ -113,19 +123,29 @@ def export(
     text = exporters.kicad_netlist(design)
     write_text(output, text)
     typer.echo(output)
+    if left := exporters.shared_note(design):
+        typer.echo(left, err=True)
     _say(design)
 
 
 @app.command("compare")
 def compare_(
-    file: Annotated[Path, typer.Argument(help="A schematic PDF, or JSON written by extract.")],
-    netlist: Annotated[Path, typer.Argument(help="A KiCad netlist or board, or JSON of extract.")],
+    file: DesignFile,
+    netlist: Annotated[
+        Path,
+        typer.Argument(callback=_a_file, help="KiCad netlist or board, JSON, or another PDF."),
+    ],
     library_dir: LibraryOption = None,
 ) -> None:
-    """List where a schematic and a netlist or board disagree; exits with code 4 where they do."""
-    other = compare.read(netlist)
+    """List where a schematic disagrees with a netlist, a board or another PDF of it; exits
+    with code 4 where they do."""
+    revision = netlist.suffix.lower() == ".pdf"  # read the same way, after the quick checks
+    other = None if revision else compare.read(netlist)
     design = _load(file, library_dir=library_dir)
     _refuse(design)
+    if revision:
+        other = _load(netlist, library_dir=library_dir)
+        _refuse(other)  # one of which nothing was read would miss every part
     found = compare.differences(design, other)
     for entry in found:
         typer.echo(f"{compare.DIFFERENCE_TEXT[entry['kind']]}: {entry['what']}")
@@ -232,7 +252,7 @@ def _region(text: str | None) -> pipeline.Region | None:
 
 @app.command("report")
 def report_(
-    file: Path,
+    file: InputFile,
     output: Annotated[Path | None, typer.Option("-o", "--output")] = None,
     region: RegionOption = None,
     pdf_under: Annotated[
@@ -256,7 +276,7 @@ def report_(
 
 @app.command()
 def draw(
-    file: Path,
+    file: InputFile,
     page: Annotated[int, typer.Option(help="Page number, starting at 1.")] = 1,
     output: Annotated[Path | None, typer.Option("-o", "--output")] = None,
 ) -> None:

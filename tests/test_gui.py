@@ -5,6 +5,7 @@ import signal
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 import pytest
 
@@ -105,6 +106,126 @@ def _pads(design, index, numbers, nets=None):
     on = [net_of.get((part.ref, pin.num)) for pin in part.pins]
     nets = nets or [net_label(net) if net else "" for net in on]
     return list(zip(range(len(numbers)), numbers, nets, strict=True))
+
+
+def test_what_a_reading_lacks_is_counted():
+    design = _led()
+    design.source.pages = 3
+    found = dict(report.coverage(design, [1]))
+    assert found["Pages not read"] == 2
+    assert found["Guessed pin numbers"] == 2
+    assert found["Pins joined to nothing"] == 2  # D1.1, alone on VCC, and R1.2
+    assert "Names without a part" not in found  # nothing of the kind, so not said
+    assert "Pages not read" not in dict(report.coverage(design, []))  # carried by the PDF
+    design.components, design.nets, design.issues = [], [], []
+    assert dict(report.coverage(design, [])) == {"Pages not read": 3}  # nothing was read
+
+
+def test_a_note_stays_with_what_it_is_on():
+    reading = _reading()
+    for key, text in (
+        ("net:n1", " supply "),
+        ("net:n2", "to R1"),
+        ("part:D1", "red"),
+        ("issue:m0", "ok"),
+    ):
+        reading = corrections.note(reading, key, text)
+    assert reading.notes["net:n1"] == "supply"
+    assert "issue:m0" not in corrections.note(reading, "issue:m0", "  ").notes
+
+    joined = corrections.join(reading, "n2", "n1")
+    assert joined.notes["net:n1"] == "supply\nto R1" and "net:n2" not in joined.notes
+    renamed = _part(reading, 0, "D9", "RED", ["1", "2"])
+    assert renamed.notes["part:D9"] == "red" and "part:D1" not in renamed.notes
+    removed = corrections.remove(reading, 0)
+    assert "part:D1" not in removed.notes and "net:n1" not in removed.notes  # both gone
+    assert (
+        corrections.Saved.model_validate_json(
+            corrections.Saved(reading=reading).model_dump_json(by_alias=True)
+        ).reading.notes
+        == reading.notes
+    )
+
+
+def test_every_correction_is_listed():
+    reading = _reading()
+    assert corrections.changes(reading, reading) == []
+    swapped = _part(reading, 0, "D9", "GREEN", ["2", "1"])
+    assert corrections.changes(reading, swapped) == [
+        "D1 renamed D9",
+        "D9.1 is now pin 2",
+        "D9.2 is now pin 1",
+        "D9: value RED is now GREEN",
+    ]
+    assert corrections.changes(reading, corrections.remove(reading, 0)) == ["D1 removed"]
+    assert corrections.changes(reading, corrections.join(reading, "n2", "n1")) == [
+        "D1.2 moved from D1.2, R1.1 to VCC",
+        "R1.1 moved from D1.2, R1.1 to VCC",
+    ]
+    renamed = corrections.net(reading, "n1", "3V3", [("D1", "1")])
+    assert corrections.changes(reading, renamed) == ["net VCC is now 3V3"]
+    added = _part(reading, 0, "D1", "RED", ["1", "2"])
+    added = corrections.part(
+        added, 0, "D1", "RED", [*_pads(added.design, 0, ["1", "2"]), (None, "3", "VCC")]
+    )
+    assert corrections.changes(reading, added) == ["D1.3 added, on VCC"]
+
+
+def _three_parts(*refs):
+    parts = [Component(ref=ref, value="1k", pins=[Pin(num="1")]) for ref in refs]
+    nets = [Net(id=f"n{k}", pins=[(ref, "1"), ("J1", str(k))]) for k, ref in enumerate(refs)]
+    plug = Component(ref="J1", pins=[Pin(num=str(k)) for k in range(len(refs))])
+    design = Design(source=Source(file="x"), components=[*parts, plug], nets=nets)
+    return corrections.Reading.first(design, [])
+
+
+def _renamed(reading, index, ref):
+    part = reading.design.components[index]
+    rows = _pads(reading.design, index, [p.num for p in part.pins])
+    return corrections.part(reading, index, ref, part.value or "", rows)
+
+
+def test_a_part_without_pins_is_still_the_same_part():
+    reading = _three_parts("R1")
+    reading = corrections.part(reading, None, "H1", "hole", [])
+    reading = corrections.Reading.first(reading.design, [])
+    renamed = corrections.part(reading, 2, "MH1", "M3", [])
+    assert corrections.changes(reading, renamed) == [
+        "H1 renamed MH1",
+        "MH1: value hole is now M3",
+    ]
+    older = renamed.model_copy(update={"origin": None})  # as saved before this was kept
+    assert corrections.changes(reading, older) == ["H1 removed", "MH1 added"]
+
+
+def test_designators_that_change_hands_are_listed():
+    reading = _three_parts("R1", "R2")
+    swapped = _renamed(_renamed(_renamed(reading, 0, "R9"), 1, "R1"), 0, "R2")
+    assert corrections.changes(reading, swapped) == ["R1 renamed R2", "R2 renamed R1"]
+    over = _renamed(corrections.remove(reading, 0), 0, "R1")
+    assert corrections.changes(reading, over) == ["R1 removed", "R2 renamed R1"]
+
+
+def test_two_parts_of_one_designator_are_not_told_apart_wrongly():
+    reading = _three_parts("R1", "R1")
+    reading.design.components[1].value = "22k"
+    for corrected in (corrections.remove(reading, 0), _renamed(reading, 0, "R2")):
+        lines = corrections.changes(reading, corrected)
+        assert "R1 is on two parts, and was corrected: see the drawing" in lines
+        assert not [line for line in lines if "value" in line]  # none was edited
+
+
+def test_joined_weak_nets_keep_both_notes_on_their_issues():
+    reading = _three_parts("R1", "R2")
+    review = [
+        {"kind": "low_confidence_net", "what": key, "pins": [[ref, "1"]], "net": key, "id": key}
+        for key, ref in (("n0", "R1"), ("n1", "R2"))
+    ]
+    reading = reading.model_copy(update={"review": review})
+    for key, text in (("issue:n0", "first"), ("issue:n1", "second")):
+        reading = corrections.note(reading, key, text)
+    joined = corrections.join(reading, "n1", "n0")
+    assert joined.notes == {"issue:n0": "first\nsecond"}
 
 
 def _part(reading, index, ref, value, numbers, nets=None):
@@ -477,6 +598,68 @@ def _extracted(app, window, file):
     _wait(app, lambda: window.process is None and window.report_pages)
 
 
+def test_a_correction_sends_the_page_only_the_sheets_it_changes(app, window, tmp_path):
+    _extracted(app, window, resistor_page(KICAD_INK).save(tmp_path / "r.pdf", creator=KICAD))
+    sent, run = [], window._run
+    window._run = lambda code: (sent.append(code), run(code))[1]
+    net = window.design.nets[0]
+    part = window.design.components[0]
+    numbers = [p.num for p in part.pins]
+    on_screen = "[...document.querySelectorAll('main svg .read')].map(e => e.innerHTML)"
+
+    def redrawn(reading):
+        sent.clear()
+        window._change(reading, "x")
+        return next(code for code in sent if code.startswith("s2n.redraw("))
+
+    def rename(name):
+        return corrections.net(window.reading, net.id, name, list(net.pins), "", None)
+
+    window.nets.setCurrentItem(window.nets.topLevelItem(0))  # its wires are highlighted
+    assert not redrawn(rename("ONE")).endswith(", {})")  # the first sends every sheet
+    value = _part(window.reading, 0, part.ref, "99k", numbers)
+    assert redrawn(value).endswith(", {})")  # a value is not drawn over the sheet
+    assert not redrawn(rename("TWO")).endswith(", {})")
+    drawn = corrections.drawn(window.extraction, window.reading)
+    full = report.overlay(drawn, window.review)
+    assert window.on_page == full
+    shown = _js(app, window, on_screen)
+    assert len(shown) == len(full) and "TWO" in shown[0] and "ONE" not in shown[0]
+
+    # A sheet not sent keeps its drawing, but nothing on it stays highlighted
+    window.nets.setCurrentItem(window.nets.topLevelItem(0))
+    lit = "document.querySelectorAll('main .on').length"
+    _wait(app, lambda: _js(app, window, lit))
+    window._run("s2n.redraw('<ul></ul>', {})")  # as where the net selected is gone
+    assert _js(app, window, lit) == 0
+
+    window.web.reload()
+    window.report_index = None  # as where the view has crashed: what it held is gone
+    _wait(app, lambda: window.report_index is not None and "TWO" in _js(app, window, on_screen)[0])
+
+
+def test_the_report_that_loads_shows_what_was_chosen_meanwhile(app, window, tmp_path):
+    _extracted(app, window, resistor_page(KICAD_INK).save(tmp_path / "r.pdf", creator=KICAD))
+    window.nets.setCurrentItem(window.nets.topLevelItem(0))
+    window.plain_action.setChecked(True)  # as pressed during a reload, too early for the page
+    lit = "document.querySelectorAll('main .on').length"
+    window._run("s2n.clear()")
+    _wait(app, lambda: _js(app, window, lit) == 0)
+    window.report_index = None  # the page's next word is taken as its first
+    window._run("tell()")
+    window.web.page().titleChanged.emit("s2n 0 of 1")
+    _wait(app, lambda: _js(app, window, lit))
+    assert _js(app, window, "document.body.classList.contains('s2n-plain')")
+
+
+def test_a_report_back_without_its_script_is_said_to_be(app, window, tmp_path):
+    _extracted(app, window, resistor_page(KICAD_INK).save(tmp_path / "r.pdf", creator=KICAD))
+    window._report_checked("object")
+    assert not window.errors
+    window._report_checked("undefined")
+    assert "extract the file again" in window.errors[0]
+
+
 def test_a_file_that_is_no_pdf_leaves_the_window_as_it_was(window, tmp_path):
     (tmp_path / "x.pdf").write_text("not a pdf")
     assert not window.open(tmp_path / "x.pdf")
@@ -522,6 +705,179 @@ def test_extraction_fills_the_lists_and_drives_the_report(app, window, tmp_path)
     assert window.properties.topLevelItem(0).text(1) == "pin on no net, without a no-connect flag"
     window.clear()
     _wait(app, lambda: _js(app, window, "document.querySelectorAll('.on').length") == 0)
+
+
+def test_the_sheet_alone_can_be_shown(app, window, tmp_path):
+    file = resistor_page(KICAD_INK).save(tmp_path / "r.pdf", creator=KICAD)
+    assert not window.plain_action.isEnabled()
+    _extracted(app, window, file)
+    rows = [window.properties.topLevelItem(k) for k in range(window.properties.topLevelItemCount())]
+    lacks = next(row for row in rows if row.text(0) == "Not read or unsure")
+    said = {lacks.child(k).text(0): lacks.child(k).text(1) for k in range(lacks.childCount())}
+    assert said["Pins joined to nothing"].isdigit()
+    assert said["Never read"] == "pins a symbol hides"
+    hidden = "getComputedStyle(document.querySelector('.read')).display == 'none'"
+    assert not _js(app, window, hidden)
+    window.plain_action.trigger()
+    _wait(app, lambda: _js(app, window, hidden))
+    assert _js(app, window, "getComputedStyle(document.querySelector('.printed')).opacity") == "1"
+    window.plain_action.trigger()
+    _wait(app, lambda: not _js(app, window, hidden))
+    window.plain_action.trigger()
+    window.extract()  # a new report starts with all shown
+    assert not window.plain_action.isChecked()
+
+
+def test_a_note_is_shown_saved_and_taken_back(app, window, monkeypatch, tmp_path):
+    from PySide6.QtWidgets import QInputDialog
+
+    file = resistor_page(KICAD_INK).save(tmp_path / "r.pdf", creator=KICAD)
+    _extracted(app, window, file)
+    assert not window.note_action.isEnabled()
+    window.parts.setCurrentItem(window.parts.topLevelItem(0))
+    ref = window.parts.topLevelItem(0).text(0)
+    said = "<b>check the value</b>"  # shown as written
+    monkeypatch.setattr(QInputDialog, "getMultiLineText", lambda *args: (said, True))
+    window.note_action.trigger()
+    top = window.properties.topLevelItem(0)
+    assert (top.text(0), top.text(1)) == ("Note", said)
+    assert window.reading.notes == {f"part:{ref}": said}
+    window.extract()  # read again, the note is back
+    _wait(app, lambda: window.process is None and window.report_pages)
+    assert window.reading.notes == {f"part:{ref}": said}
+    window.discard()
+    assert window.reading.notes == {}
+    window.undo()
+    assert window.reading.notes == {f"part:{ref}": said}
+
+
+def test_the_pictures_are_read_back_from_the_report(tmp_path):
+    file = resistor_page(KICAD_INK).save(tmp_path / "r.pdf", creator=KICAD)
+    extraction = pipeline.run(file)
+    pictures = report.pictures(file, extraction)
+    assert pictures and report.printed(report.render(extraction, pictures)) == pictures
+    assert report.printed(report.render(extraction)) == {}
+
+
+def test_the_exported_report_says_what_was_reviewed(app, window, monkeypatch, tmp_path):
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QInputDialog
+
+    file = resistor_page(KICAD_INK).save(tmp_path / "r.pdf", creator=KICAD)
+    _extracted(app, window, file)
+    assert "<h2>Review</h2>" not in window._report()
+    window.issues.setCurrentItem(window.issues.topLevelItem(0).child(0))
+    monkeypatch.setattr(QInputDialog, "getMultiLineText", lambda *args: ("<b>meant", True))
+    window.note_action.trigger()
+    page = window._report()
+    assert "0 of 1 entries ticked off; 1 not checked" in page
+    assert 'class="printed" href="data:image/png' in page  # still over the drawing
+    assert "&lt;b&gt;meant" in page and "<b>meant" not in page
+    window.issues.topLevelItem(0).child(0).setCheckState(0, Qt.CheckState.Checked)
+    assert "1 of 1 entries ticked off; 0 not checked" in window._report()
+
+
+def test_another_pdf_of_the_schematic_is_compared_with(app, window, tmp_path):
+    file = resistor_page(KICAD_INK).save(tmp_path / "r.pdf", creator=KICAD)
+    other = resistor_page(KICAD_INK, label="VOUT2").save(tmp_path / "s.pdf", creator=KICAD)
+    _extracted(app, window, file)
+    window.compare_with(Path(os.path.relpath(file)))  # the worker runs in another folder
+    _wait(app, lambda: window.comparison.reading is None)
+    assert window.comparison.other and not window.errors
+    window.compare_with(file)  # the same drawing differs in nothing
+    assert window.stop_action.isEnabled()
+    _wait(app, lambda: window.comparison.reading is None)
+    assert window.comparison.other.source.file == "r.pdf" and window.comparison.disagreed == []
+    window.compare_with(other)
+    _wait(app, lambda: window.comparison.reading is None)
+    assert window.comparison.other.source.file == "s.pdf"
+    (tmp_path / "old").mkdir()
+    (tmp_path / "old" / "r.pdf").write_bytes(other.read_bytes())
+    window.compare_with(tmp_path / "old" / "r.pdf")  # one name with the open file
+    _wait(app, lambda: window.comparison.reading is None)
+    assert window.comparison.other.source.file == "old/r.pdf"
+    window.compare_with(other)
+    _wait(app, lambda: window.comparison.reading is None)
+
+    (tmp_path / "x.pdf").write_text("not a pdf")
+    window.compare_with(tmp_path / "x.pdf")
+    _wait(app, lambda: window.comparison.reading is None)
+    assert "not a PDF that can be read" in window.errors[-1]
+    assert window.comparison.other.source.file == "s.pdf"  # the comparison made stays
+
+    window.compare_with(file)
+    window.stop()
+    assert (
+        window.comparison.reading is None
+        and window.design
+        and window.comparison.other.source.file == "s.pdf"
+    )
+    window.compare_with(file)
+    assert window.open(other)  # opening another file gives the reading up
+    assert window.comparison.reading is None
+
+
+def test_the_report_ticks_the_entry_ticked_after_one_before_it_is_settled(app, window, tmp_path):
+    from PySide6.QtCore import Qt
+
+    file = resistor_page(KICAD_INK).save(tmp_path / "r.pdf", creator=KICAD)
+    _extracted(app, window, file)
+    # as if the queue had an entry before R3.2's that a correction then settled
+    window.reading.review[0]["id"] = "m7"
+    window._refill()
+    window.issues.topLevelItem(0).child(0).setCheckState(0, Qt.CheckState.Checked)
+    ticked = window._report().split("Ticked off (1)")[1].split("</details>")[0]
+    assert "R3.2" in ticked and 'id="m7"' in window._report()
+
+
+def test_a_comparison_ended_while_a_pdf_is_read_stays_ended(app, window, tmp_path):
+    file = resistor_page(KICAD_INK).save(tmp_path / "r.pdf", creator=KICAD)
+    _extracted(app, window, file)
+    window.compare_with(file)
+    _wait(app, lambda: window.comparison.reading is None)
+    window.compare_with(file)
+    window.no_compare_action.trigger()
+    assert window.comparison.reading is None and window.comparison.other is None
+
+
+def test_the_worker_writes_the_design_alone_when_asked(tmp_path):
+    file = resistor_page(KICAD_INK).save(tmp_path / "r.pdf", creator=KICAD)
+    out = tmp_path / "out"
+    out.mkdir()
+    command = [sys.executable, "-P", "-m", "schem2net.gui.worker", "--design-only", file, out]
+    subprocess.run(command, check=True, timeout=120)
+    assert [f.name for f in out.iterdir()] == ["design.ir.json"]
+    assert Design.load(out / "design.ir.json") == pipeline.extract(file)
+
+
+def test_a_reader_that_fails_to_start_at_once_leaves_nothing_busy(
+    app, window, tmp_path, monkeypatch
+):
+    from PySide6.QtCore import QProcess
+
+    file = resistor_page(KICAD_INK).save(tmp_path / "r.pdf", creator=KICAD)
+    _extracted(app, window, file)
+    monkeypatch.setattr(  # as where no more files can be opened
+        QProcess, "start", lambda self: self.errorOccurred.emit(QProcess.ProcessError.FailedToStart)
+    )
+    window.compare_with(file)
+    assert "Cannot compare" not in window.statusBar().currentMessage()
+    assert len(window.errors) == 1 and window.comparison.reading is None
+    assert not window.busy.isVisible() and not window.stop_action.isEnabled()
+    window.extract()
+    assert len(window.errors) == 2 and window.process is None
+    assert not window.busy.isVisible() and not window.stop_action.isEnabled()
+
+
+def test_a_pdf_compared_with_is_given_up_with_another_library(app, window, tmp_path):
+    file = resistor_page(KICAD_INK).save(tmp_path / "r.pdf", creator=KICAD)
+    _extracted(app, window, file)
+    window.compare_with(file)
+    _wait(app, lambda: window.comparison.reading is None)
+    assert window.comparison.other
+    window._set_library(None)
+    assert window.comparison.other is None
+    _wait(app, lambda: window.process is None and window.report_pages)
 
 
 def test_a_net_name_is_text_wherever_it_shows(app, window, tmp_path):
@@ -611,6 +967,20 @@ def test_the_report_cannot_leave_or_read_other_files(app, window, tmp_path):
     )
     _wait(app, lambda: seen)
     assert seen == ["got nothing"]
+
+
+def test_a_netlist_export_says_which_pins_it_leaves_out(app, window, tmp_path, monkeypatch):
+    from PySide6.QtWidgets import QFileDialog
+
+    _extracted(app, window, resistor_page(KICAD_INK).save(tmp_path / "r.pdf", creator=KICAD))
+    nets = window.design.nets
+    nets[1].pins.append(nets[0].pins[0])  # one pin on two nets
+    for action, name in zip(window.exports, ("r.net", "r.ir.json"), strict=False):
+        monkeypatch.setattr(
+            QFileDialog, "getSaveFileName", lambda *a, name=name, **k: (str(tmp_path / name), "")
+        )
+        action.trigger()
+    assert len(window.errors) == 1 and ".".join(nets[0].pins[0]) in window.errors[0]
 
 
 def test_exports_write_what_the_exporters_give(app, window, tmp_path, monkeypatch):
@@ -1287,10 +1657,10 @@ def test_differences_from_a_netlist_go_as_they_are_corrected(app, window, tmp_pa
     (tmp_path / "board.net").write_text(export.kicad_netlist(board))
     assert not window.differences_dock.isVisible()
     window.compare_with(tmp_path / "board.net")
-    kinds = [d["kind"] for d in window.disagreed]
+    kinds = [d["kind"] for d in window.comparison.disagreed]
     assert "part_missing" in kinds and window.differences.topLevelItemCount() == len(set(kinds))
 
-    on_a_net = next(d for d in window.disagreed if d["pin"])
+    on_a_net = next(d for d in window.comparison.disagreed if d["pin"])
     window._found("differences", f"{on_a_net['kind']} {on_a_net['what']}")
     assert window.design.components[window._part_picked()].ref == on_a_net["part"]
     assert window.correct_action.isEnabled() and not window.remove_action.isEnabled()
@@ -1299,18 +1669,19 @@ def test_differences_from_a_netlist_go_as_they_are_corrected(app, window, tmp_pa
 
     added = [(None, "1", net_label(vin))]
     window._apply(lambda: corrections.part(window.reading, None, "X1", "", added))
-    assert "part_missing" not in [d["kind"] for d in window.disagreed]
-    window.compare_with(tmp_path / "r.pdf")
-    assert "no KiCad netlist" in window.errors[-1] and window.other
+    assert "part_missing" not in [d["kind"] for d in window.comparison.disagreed]
+    (tmp_path / "bad.net").write_text("(kicad_sch)")
+    window.compare_with(tmp_path / "bad.net")
+    assert "no KiCad netlist" in window.errors[-1] and window.comparison.other
     window.extract()
     window.stop()
     assert not window.no_compare_action.isEnabled()  # with nothing read to go back to
     window.extract()  # the comparison is made again with the new reading
     _wait(app, lambda: window.process is None and window.report_pages)
-    assert window.disagreed
+    assert window.comparison.disagreed
     assert app.overrideCursor() is None  # shown while a big board is read
     window.no_compare_action.trigger()
-    assert not window.differences_dock.isVisible() and window.disagreed == []
+    assert not window.differences_dock.isVisible() and window.comparison.disagreed == []
 
 
 def test_a_correction_taken_back_is_made_again(app, window, tmp_path):

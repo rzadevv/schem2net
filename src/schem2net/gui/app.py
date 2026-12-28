@@ -51,6 +51,7 @@ from PySide6.QtWidgets import (
     QFormLayout,
     QHBoxLayout,
     QHeaderView,
+    QInputDialog,
     QLabel,
     QLineEdit,
     QListWidget,
@@ -76,6 +77,7 @@ from PySide6.QtWidgets import (
 from schem2net import __version__, compare, export, library, report
 from schem2net.files import protect_source, stem, write_text
 from schem2net.gui import corrections
+from schem2net.gui.comparison import Comparison
 from schem2net.gui.finder import Finder
 from schem2net.gui.painter import Painter
 from schem2net.ir import LOW_CONFIDENCE, Component, Design, Net, natural_key, net_label
@@ -146,9 +148,11 @@ Alt+Left, Alt+Right: back to what was selected before, and forward
 F8, Shift+F8: next and previous issue
 Ctrl+Return: tick the issue off and go to the next
 F2: correct what is selected
+Ctrl+Shift+N: a note on what is selected
 Ctrl+Z, Ctrl+Shift+Z: take a correction back, and make it again
 Page Up, Page Down: previous and next page
 Ctrl+0: the whole page
+Ctrl+U: the sheet alone, without what was read over it
 Esc: select nothing"""
 
 
@@ -198,6 +202,7 @@ class Window(QMainWindow):
         self.fresh = None  # an item made current by the click being handled
         self.report_pages: list[int] = []  # numbers of the pages the report shows
         self.report_index: int | None = None  # which of them is in view
+        self.on_page: dict[int, str] = {}  # what was last drawn over each sheet of it
         self.sheets: dict[int, str] = {}  # what the drawing calls its pages, by number
         self.folder = Path.cwd()
         self.settings = QSettings("schem2net", "schem2net-gui")
@@ -205,8 +210,10 @@ class Window(QMainWindow):
         if default is None or (default and not Path(default).is_dir()):
             default = os.environ.get("SCHEM2NET_LIBRARY")  # the command line's default too
         self.library: Path | None = Path(default) if default else None
-        self.other: Design | None = None  # the netlist compared with, by its file's name
-        self.disagreed: list[dict] = []  # where the two disagree
+        self.comparison = Comparison(self._worker, self._why, self)
+        self.comparison.made.connect(self._compared)
+        self.comparison.failed.connect(self._comparison_failed)
+        self.comparison.ended.connect(lambda: self.busy.setVisible(self.process is not None))
         self.checked: set[str] = set()  # ids of the review entries ticked off
         self.undone: list[corrections.Reading] = []  # what each correction replaced
         self.redone: list[corrections.Reading] = []  # what each undo replaced
@@ -323,10 +330,17 @@ class Window(QMainWindow):
             tip="Choose a folder made by schem2net index-library, to read pin numbers from",
         )
         self.no_library_action = self._action("&No Part Library", lambda: self._set_library(None))
+        self.plain_action = self._action(
+            "&Hide What Was Read",
+            self.show_plain,
+            "Ctrl+U",
+            tip="Show the sheet alone, where it is, to check it against what was read",
+        )
+        self.plain_action.setCheckable(True)
         self.compare_action = self._action(
-            "&Compare with a Board or Netlist…",
+            "&Compare with a Board, Netlist or PDF…",
             self.choose_netlist,
-            tip="List where the drawing and a KiCad board or netlist disagree",
+            tip="List where the drawing disagrees with a KiCad board, a netlist or another PDF",
         )
         self.no_compare_action = self._action("End Co&mparison", self.end_comparison)
         self.find_action = self._action("&Find…", self.find, key.Find)
@@ -339,6 +353,9 @@ class Window(QMainWindow):
         )
         self.add_action = self._action(
             "&Add Component…", self.add, "Ins", tip="Add a component the extraction missed"
+        )
+        self.note_action = self._action(
+            "&Note…", self.write_note, "Ctrl+Shift+N", tip="Write a note on what is selected"
         )
         self.remove_action = self._action(
             "&Remove Component",
@@ -410,6 +427,7 @@ class Window(QMainWindow):
         page.scripts().insert(script)
         page.titleChanged.connect(self._report_title)
         page.renderProcessTerminated.connect(self._report_crashed)
+        page.loadFinished.connect(self._report_loaded)
         self.web.setPage(page)
         self.web.setContextMenuPolicy(Qt.ContextMenuPolicy.NoContextMenu)
         self.web.setAcceptDrops(False)
@@ -514,7 +532,7 @@ class Window(QMainWindow):
         self.properties = QTreeWidget()
         self.properties.setHeaderLabels(["Property", "Value"])
         self.properties.setAlternatingRowColors(True)
-        self.properties.setColumnWidth(0, 130)
+        self.properties.setColumnWidth(0, 170)
         self.properties.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
         self.properties.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.properties_dock = QDockWidget("Properties", self)
@@ -535,7 +553,7 @@ class Window(QMainWindow):
             tree.itemDoubleClicked.connect(lambda item: self._correct_item(item))
         for tree in self.lists:
             tree.setContextMenuPolicy(Qt.ContextMenuPolicy.ActionsContextMenu)
-            tree.addAction(self.correct_action)
+            tree.addActions([self.correct_action, self.note_action])
         self.parts.addActions([self.remove_action, self.add_action])
         self.properties.itemDoubleClicked.connect(self._go)
         self.issues.itemChanged.connect(self._ticked)
@@ -579,6 +597,7 @@ class Window(QMainWindow):
         edit.addActions([self.undo_action, self.redo_action, self.discard_action])
         edit.addSeparator()
         edit.addActions([self.correct_action, self.add_action, self.remove_action])
+        edit.addAction(self.note_action)
         edit.addSeparator()
         edit.addActions([self.check_action, self.next_issue_action, self.previous_issue_action])
         edit.addSeparator()
@@ -587,6 +606,7 @@ class Window(QMainWindow):
 
         view = bar.addMenu("&View")
         view.addActions([self.zoom_in_action, self.zoom_out_action, self.fit_action])
+        view.addAction(self.plain_action)
         view.addSeparator()
         view.addActions([self.previous_action, self.next_action])
         view.addSeparator()
@@ -687,7 +707,7 @@ class Window(QMainWindow):
         if self.file is None:
             self._show_panels(True)
         self.stop()
-        self.other = None
+        self.comparison.end()
         self._forget()
         self.document.deleteLater()
         self.document = document
@@ -751,27 +771,42 @@ class Window(QMainWindow):
             return
         self._forget()
         self.out = QTemporaryDir()
-        process = QProcess(self)
-        process.setProgram(sys.executable)
-        # -P: a folder named schem2net in the working directory is not imported
-        arguments = ["-P", "-m", "schem2net.gui.worker", str(self.file), self.out.path()]
-        process.setArguments(arguments + ([str(self.library)] if self.library else []))
-        process.setWorkingDirectory(self.out.path())
-        process.setStandardOutputFile(QProcess.nullDevice())
+        process = self._worker(self.file, self.out.path())
         process.finished.connect(self._extracted)
         process.errorOccurred.connect(self._failed_to_start)
         self.process = process
         self.painter.show(self.file)
         self.clock.start()
-        process.start()
         self.busy.show()
         self.state_label.setText("Extracting…")
         self.statusBar().showMessage(f"Extracting {self.file.name}…")
         self._update()
         self._summary()
+        process.start()  # last: one that cannot start may say so before this returns
+
+    def _worker(self, file: Path, folder: str, *options: str) -> QProcess:
+        """The extractor, ready to read a file into a folder."""
+        process = QProcess(self)
+        process.setProgram(sys.executable)
+        # -P: a folder named schem2net in the working directory is not imported
+        arguments = ["-P", "-m", "schem2net.gui.worker", *options, str(file), folder]
+        process.setArguments(arguments + ([str(self.library)] if self.library else []))
+        process.setWorkingDirectory(folder)
+        process.setStandardOutputFile(QProcess.nullDevice())
+        return process
+
+    def _why(self, process: QProcess, code: int) -> str:
+        if process.exitStatus() == QProcess.ExitStatus.CrashExit:  # its last line says nothing
+            return "The extractor crashed, possibly for lack of memory."
+        lines = bytes(process.readAllStandardError()).decode(errors="replace").split("\n")
+        why = next((line for line in reversed(lines) if line.strip()), "")
+        return why.strip() or f"the extractor stopped with code {code}"
 
     def stop(self):
-        """Stop an extraction under way; what it wrote so far is deleted with its folder."""
+        """Stop the reading under way; what it wrote so far is deleted with its folder."""
+        if self.comparison.drop():
+            self.statusBar().showMessage("Comparison stopped.", 5000)
+            self._update()
         process, self.process = self.process, None
         if process is None:
             return
@@ -797,9 +832,7 @@ class Window(QMainWindow):
         self.busy.hide()
         done = self.out and os.path.exists(self._output("design.ir.json"))
         if status != QProcess.ExitStatus.NormalExit or code != 0 or not done:
-            lines = bytes(process.readAllStandardError()).decode(errors="replace").split("\n")
-            why = next((line for line in reversed(lines) if line.strip()), "")
-            self._fail(why.strip() or f"the extractor stopped with code {code}")
+            self._fail(self._why(process, code))
             return
         design = Design.load(self._output("design.ir.json"))
         review = json.loads(self._output("review.json").read_text(encoding="utf-8"))
@@ -843,6 +876,7 @@ class Window(QMainWindow):
 
     def _forget(self):
         """Drop the results shown, with the folder they were read from."""
+        self.comparison.drop()
         self.reading, self.base, self.extraction, self.kept = None, None, None, None
         self.picked = None
         self.checked, self.unsaved = set(), False
@@ -850,9 +884,10 @@ class Window(QMainWindow):
         self.report_pages, self.report_index, self.sheets = [], None, {}
         self.finder.fill(None)
         self.finder.clear()
+        self.plain_action.setChecked(False)  # the next report starts with all shown
         self.report_page.allowed = QUrl()
         self.web.setHtml("")
-        self.disagreed = []
+        self.comparison.disagreed = []
         for tree in (*self.lists, self.properties):
             _empty(tree)
         self.counts_label.clear()
@@ -933,51 +968,50 @@ class Window(QMainWindow):
     def choose_netlist(self):
         file, _ = QFileDialog.getOpenFileName(
             self,
-            "Compare with a Board or Netlist",
+            "Compare with a Board, Netlist or PDF",
             str(self.folder),
-            "Boards and netlists (*.kicad_pcb *.net *.json);;All files (*)",
+            "Boards, netlists and PDFs (*.kicad_pcb *.net *.json *.pdf);;All files (*)",
         )
         if file:
             self.compare_with(Path(file))
 
     def compare_with(self, file: Path):
-        """List where the design and this board or netlist disagree, and keep the list up to
-        date with the corrections made."""
-        other = None
-        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)  # a big board takes seconds
-        try:
-            other = compare.read(file)
-        except OSError as e:
-            why = f"{file}: {e.strerror}"
-        except ValueError as e:
-            why = str(e)
-        finally:
-            QApplication.restoreOverrideCursor()
-        if other is None:
-            self._error("Cannot compare", why)
-            return
-        other.source.file = file.name
-        self.other = other
+        """List where the design and this board, netlist or other PDF disagree, and keep the
+        list up to date with the corrections made."""
+        if self.comparison.start(file, self.file):
+            self.busy.show()
+            self.statusBar().showMessage(f"Reading {file.name} to compare…")
+        self._update()
+
+    def _comparison_failed(self, why):
+        self._update()
+        self.statusBar().clearMessage()  # which says it is being read
+        self._error("Cannot compare", why)
+
+    def _compared(self, file: Path):
         self._refill()
         self.differences_dock.raise_()
         width = max(self.differences_dock.width(), 460)  # which its tab and the others need
         self.resizeDocks([self.differences_dock], [width], Qt.Orientation.Horizontal)
-        self.statusBar().showMessage(
-            f"Differences from {file.name}: {len(self.disagreed) or 'none'}."
-        )
+        other = self.comparison.other
+        said = f"Differences from {other.source.file}: {len(self.comparison.disagreed) or 'none'}."
+        if file.suffix.lower() == ".pdf":
+            said += " Some may be mistakes of either reading: check them on the drawing."
+        self.statusBar().showMessage(said)
 
     def end_comparison(self):
-        self.other = None
+        self.comparison.end()
+        self.statusBar().clearMessage()
         self._refill()
 
     def _compare(self):
-        self.disagreed = []
-        self.differences_dock.setVisible(self.other is not None)
-        if self.other is None:
+        other = self.comparison.other
+        disagreed = self.comparison.against(self.design)
+        self.differences_dock.setVisible(other is not None)
+        if other is None:
             return
-        self.disagreed = compare.differences(self.design, self.other)
         for kind, text in compare.DIFFERENCE_TEXT.items():
-            entries = [entry for entry in self.disagreed if entry["kind"] == kind]
+            entries = [entry for entry in disagreed if entry["kind"] == kind]
             if not entries:
                 continue
             group = QTreeWidgetItem([f"{text} ({len(entries)})"])
@@ -988,11 +1022,11 @@ class Window(QMainWindow):
                 group.addChild(child)
             self.differences.addTopLevelItem(group)
             group.setExpanded(True)
-        self.differences_dock.setWindowTitle(f"Differences ({len(self.disagreed)})")
-        self.differences_dock.setToolTip(f"Compared with {self.other.source.file}")
+        self.differences_dock.setWindowTitle(f"Differences ({len(disagreed)})")
+        self.differences_dock.setToolTip(f"Compared with {other.source.file}")
 
     def _difference(self, key) -> dict:
-        return next(d for d in self.disagreed if _difference_key(d) == key)
+        return next(d for d in self.comparison.disagreed if _difference_key(d) == key)
 
     def _count_checked(self):
         ticked = len(self.checked & self._entries())
@@ -1064,7 +1098,7 @@ class Window(QMainWindow):
             there = {
                 "nets": {n.id for n in self.design.nets},
                 "issues": self._entries(),
-                "differences": {_difference_key(d) for d in self.disagreed},
+                "differences": {_difference_key(d) for d in self.comparison.disagreed},
             }
             if key is not None and (kind == "components" or key in there[kind]):
                 self.step = at
@@ -1112,6 +1146,26 @@ class Window(QMainWindow):
             if len(about) == 1:
                 return about[0]
         return None
+
+    def _note_key(self) -> str | None:
+        """What a note on the selection is kept under: a part by its designator, as its place
+        in the list changes."""
+        kind, key = self.picked or (None, None)
+        if not self.reading or kind not in ("nets", "components", "issues"):
+            return None
+        if kind == "components":
+            key = self.design.components[int(key)].ref
+        return f"{dict(nets='net', components='part', issues='issue')[kind]}:{key}"
+
+    def write_note(self):
+        key = self._note_key()
+        if not key:
+            return
+        text, done = QInputDialog.getMultiLineText(
+            self, "Note", "Note on what is selected:", self.reading.notes.get(key, "")
+        )
+        if done:
+            self._apply(lambda: corrections.note(self.reading, key, text), "Note kept.")
 
     def _correct_item(self, item):
         self._pick(item.treeWidget(), item.data(0, KEY))
@@ -1199,7 +1253,7 @@ class Window(QMainWindow):
     def discard(self):
         self.undone.append(self.reading)
         self.redone.clear()
-        self._change(self.base, "Corrections taken back. Ctrl+Z brings them back.")
+        self._change(self.base, "Corrections and notes taken back. Ctrl+Z brings them back.")
 
     def _change(self, reading, said):
         """Show another state of the results, keep it, and say what was done."""
@@ -1223,18 +1277,24 @@ class Window(QMainWindow):
         if not self.report_pages:
             return
         if self.extraction is None:
-            self.extraction, _ = pickle.loads(self._output("extraction.pickle").read_bytes())
+            self.extraction = pickle.loads(self._output("extraction.pickle").read_bytes())
         drawn = corrections.drawn(self.extraction, self.reading)
-        entries = report.entries(self.design, self.review)
+        entries = report.entries(self.design, self.review, self.report_pages)
         marks = report.overlay(drawn, self.review)
-        self._run(f"s2n.redraw({json.dumps(entries)}, {json.dumps(marks)})")
+        # Only the sheets that changed: all of a big board's takes the page a third of a second
+        changed = {page: what for page, what in marks.items() if what != self.on_page.get(page)}
+        self.on_page = marks
+        self._run(f"s2n.redraw({json.dumps(entries)}, {json.dumps(changed)})")
 
     def _report(self) -> str:
         """The report to export."""
-        if self.reading is self.base:
-            return self._output("report.html").read_text(encoding="utf-8")
-        extraction, pictures = pickle.loads(self._output("extraction.pickle").read_bytes())
-        return report.render(corrections.drawn(extraction, self.reading), pictures)
+        written = self._output("report.html").read_text(encoding="utf-8")
+        if self.reading is self.base and not self.checked:
+            return written
+        extraction = pickle.loads(self._output("extraction.pickle").read_bytes())
+        made = (self.checked, self.reading.notes, corrections.changes(self.base, self.reading))
+        drawn = corrections.drawn(extraction, self.reading)
+        return report.render(drawn, report.printed(written), made, self.review)
 
     def _restore(self) -> str:
         """Bring back the corrections and ticks last made to this reading of this file, and
@@ -1362,7 +1422,7 @@ class Window(QMainWindow):
             rows = [
                 ("Difference", compare.DIFFERENCE_TEXT[entry["kind"]]),
                 ("About", entry["what"]),
-                ("Compared with", self.other.source.file),
+                ("Compared with", self.comparison.other.source.file),
             ]
             if index is None:
                 self._run("s2n.clear()")
@@ -1408,11 +1468,15 @@ class Window(QMainWindow):
     def _properties(self, rows):
         """Rows of (property, value) or (property, value, [(child, value)])."""
         self.properties.clear()
+        key = self._note_key()
+        if key and key in self.reading.notes:
+            rows = [("Note", self.reading.notes[key]), *rows]
         for row in rows:
             item = QTreeWidgetItem([row[0], row[1]])
             item.setToolTip(1, row[1])
             for name, value, *to in row[2] if len(row) > 2 else []:
                 sub = QTreeWidgetItem([name, value])
+                sub.setToolTip(0, name)  # the column may cut it short
                 sub.setToolTip(1, value)
                 if to:
                     sub.setData(0, KEY, to[0])
@@ -1528,6 +1592,10 @@ class Window(QMainWindow):
             ("Nets", f"{len(design.nets)}, {low} of low confidence"),
             ("To check", str(len(self.review))),
         ]
+        lacks = report.coverage(design, self.report_pages)
+        lacks = [(text, str(count)) for text, count in lacks]
+        lacks.append(("Never read", "pins a symbol hides"))
+        rows.append(("Not read or unsure", "", lacks))
         self._properties(rows)
 
     def _issue_properties(self, entry):
@@ -1570,8 +1638,14 @@ class Window(QMainWindow):
         loaded = self.report_index is None
         self.report_index = int(words[1])
         self.report_pages = [int(n) for n in words[3].split(",") if n.isdigit()]
+        if loaded:
+            self.on_page = {}  # the page holds what was extracted again
         if loaded and self.reading is not self.base:
             self._redraw()
+        if loaded:  # what was chosen while it loaded is not yet on it
+            self.show_plain(self.plain_action.isChecked())
+            if self.picked:
+                self._refill()
         if loaded and not self.picked:
             self._summary()
         if loaded and self.report_pages:
@@ -1635,8 +1709,22 @@ class Window(QMainWindow):
             return
         self.statusBar().showMessage(f"The report view stopped (code {code}); reloading it.")
         self.picked, self.report_index = None, None
+        self.plain_action.setChecked(False)  # the report comes back with all shown
         self._clear_trees()
-        self.web.reload()
+        # Reloaded from within this signal, the view often comes back without view.js
+        QTimer.singleShot(200, self.web.reload)
+
+    def _report_loaded(self, ok):
+        self.web.page().runJavaScript("typeof s2n", WORLD, self._report_checked)
+
+    def _report_checked(self, kind):
+        """Without view.js the sheets would show the reading uncorrected, saying nothing."""
+        if kind == "undefined" and self.design:
+            self._error(
+                "Report view",
+                "The report view did not come back whole, so it may not show your "
+                "corrections. They are kept: extract the file again.",
+            )
 
     def _page_shown(self, index):
         if self.tabs.currentWidget() is self.drawing:
@@ -1721,6 +1809,9 @@ class Window(QMainWindow):
         else:
             self.drawing.setZoomMode(QPdfView.ZoomMode.FitInView)
 
+    def show_plain(self, plain):
+        self._run(f"document.body.classList.toggle('s2n-plain', {json.dumps(bool(plain))})")
+
     def turn(self, step):
         if self.tabs.currentWidget() is self.web:
             self._run(f"s2n.page(s2n.current() + {step})")
@@ -1772,6 +1863,8 @@ class Window(QMainWindow):
         if not suffix.endswith(".csv"):  # a list holds only some of what was corrected
             self.unsaved = False
         self.statusBar().showMessage(f"Wrote {path}", 10000)
+        if suffix == ".net" and (left := export.shared_note(self.design)):
+            self._error("Netlist written, with pins left out", left)
 
     def choose_library(self):
         folder = QFileDialog.getExistingDirectory(
@@ -1793,6 +1886,9 @@ class Window(QMainWindow):
         if not self._may_drop_corrections():
             return
         self.library = folder
+        other = self.comparison.other
+        if other and other.source.file.lower().endswith(".pdf"):  # read with the old one
+            self.comparison.end()
         self.settings.setValue("library", str(folder) if folder else "")
         self.stop()
         self.extract()
@@ -1829,13 +1925,16 @@ class Window(QMainWindow):
         self.previous_action.setEnabled(opened and pages > 1)
         self.next_action.setEnabled(opened and pages > 1)
         self.extract_action.setEnabled(opened and not running)
-        self.stop_action.setEnabled(running)
+        self.stop_action.setEnabled(running or self.comparison.reading is not None)
         exportable = self._exportable()
         for action in self.exports:
             action.setEnabled(exportable)
         self.export_button.setEnabled(exportable)
         self.tabs.setTabEnabled(1, bool(self.report_pages) or self.tabs.currentWidget() is self.web)
         self.find_action.setEnabled(self.design is not None)
+        self.plain_action.setEnabled(
+            bool(self.report_pages) and self.tabs.currentWidget() is self.web
+        )
         left = any(e["id"] not in self.checked for e in self.review)
         self.next_issue_action.setEnabled(left)
         self.previous_issue_action.setEnabled(left)
@@ -1844,8 +1943,11 @@ class Window(QMainWindow):
         # Of an issue, Del would read as taking the issue away
         self.remove_action.setEnabled(bool(self.picked) and self.picked[0] == "components")
         self.add_action.setEnabled(exportable)
+        self.note_action.setEnabled(self._note_key() is not None)
         self.compare_action.setEnabled(exportable)
-        self.no_compare_action.setEnabled(self.other is not None and self.design is not None)
+        self.no_compare_action.setEnabled(
+            self.comparison.other is not None and self.design is not None
+        )
         self.discard_action.setEnabled(self.reading is not self.base)
         self.undo_action.setEnabled(bool(self.undone))
         self.redo_action.setEnabled(bool(self.redone))

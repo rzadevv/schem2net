@@ -59,7 +59,7 @@ select = ["E", "F", "I", "B", "UP", "SIM"]
 
 [tool.coverage.report]
 # These need Qt; the gui job in CI tests them.
-omit = ["*/gui/app.py", "*/gui/finder.py", "*/gui/painter.py"]
+omit = ["*/gui/app.py", "*/gui/comparison.py", "*/gui/finder.py", "*/gui/painter.py"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
