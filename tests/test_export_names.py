@@ -111,7 +111,8 @@ def test_a_pin_on_two_nets_is_left_off_the_netlist_and_said_to_be():
 @pytest.mark.parametrize("empty", [False, True])
 def test_a_folder_given_as_the_file_is_refused_in_words(tmp_path, words, empty):
     done = CliRunner().invoke(cli.app, [*words, "" if empty else str(tmp_path)])
-    said = " ".join(re.sub(r"[│╭╮╰╯─]", " ", done.output).split())  # the box wraps the path
+    plain = re.sub(r"\x1b\[[\d;]*m|[│╭╮╰╯─]", " ", done.output)  # CI colours the box
+    said = " ".join(plain.split())  # which wraps the path
     assert done.exit_code == 2 and "is a directory" in said
     assert isinstance(done.exception, SystemExit)
 
