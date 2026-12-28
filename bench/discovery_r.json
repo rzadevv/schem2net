@@ -1,0 +1,54 @@
+{
+ "corpora": "R (development: designs may be opened and studied) and S (sealed: never opened, listed or scored until a candidate is frozen, then read once)",
+ "protocol": "docs/evaluation-protocol.md",
+ "registered": "2026-12-28, committed before the first search below was run",
+ "why": "Eagle is read worst on designs nobody looked at (2,580 of 5,802 pins on corpus K's test half), and no sealed designs are left.",
+ "searches": {
+  "api": "GitHub REST code search, GET /search/code?q=QUERY&per_page=100&page=1..10, default sort; raw responses kept locally",
+  "queries": {
+   "eagle": "\"eagle.dtd\" extension:sch size:RANGE"
+  },
+  "ranges": {
+   "eagle": [
+    "<20000",
+    "20000..30000",
+    "30000..40000",
+    "40000..48000",
+    "48000..56000",
+    "56000..64000",
+    "64000..70000",
+    "70000..76000",
+    "76000..82000",
+    "82000..88000",
+    "88000..94000",
+    "94000..100000",
+    "100000..108000",
+    "108000..116000",
+    "116000..125000",
+    "125000..135000",
+    "135000..145000",
+    "145000..157000",
+    "157000..170000",
+    "170000..185000",
+    "185000..200000",
+    "200000..220000",
+    "220000..245000",
+    "245000..275000",
+    "275000..310000",
+    "310000..350000",
+    ">350000"
+   ]
+  },
+  "order": "repositories in order of their first result, the ranges taken in turn, one from each",
+  "looked_at_most": {
+   "eagle": 4000
+  }
+ },
+ "rules": [
+  "Exclusions, circuits, commits and licences as in bench/discovery_h.json, against every other corpus manifest; forks are left out, and so is every repository looked at for an earlier corpus.",
+  "Pairing by the rule used for corpora J and K, with no look at any PDF. At most two circuits of one owner. An owner is a group.",
+  "A pair goes to R if the first hex digit of sha256(owner name in lower case) is 0 to 7, else to S. Decided by the name alone.",
+  "verify-corpus decides which pairs are kept, before any reading. Prints of a board in place of the schematic are kept.",
+  "S is not topped up, pruned by hand or changed once verified. A claim of better reading on S needs: more pins right than the frozen baseline, and no more wrong without a warning."
+ ]
+}
