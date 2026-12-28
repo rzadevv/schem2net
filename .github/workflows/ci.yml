@@ -7,6 +7,9 @@ on:
   schedule:
     - cron: "0 3 * * *"  # nightly: property tests at many examples
 
+permissions:
+  contents: read
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -16,8 +19,8 @@ jobs:
     env:
       HYPOTHESIS_PROFILE: ${{ github.event_name == 'schedule' && 'nightly' || 'quick' }}
     steps:
-      - uses: actions/checkout@v5
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
       - run: uv sync --locked --python ${{ matrix.python }}
       - run: make lint
       - run: make package-check
@@ -30,8 +33,8 @@ jobs:
     env:
       SCHEM2NET_GUI_TESTS: "1"  # fail, rather than skip, when Qt cannot load
     steps:
-      - uses: actions/checkout@v5
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
       # What Qt and its web view load that a bare Ubuntu 24.04 lacks
       - run: >-
           sudo apt-get update && sudo apt-get install -y --no-install-recommends
@@ -49,11 +52,11 @@ jobs:
       matrix:
         corpus: [a, e]  # E needs no Docker: its PDFs and sources are on GitHub
     steps:
-      - uses: actions/checkout@v5
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
       - run: uv sync --locked
       - id: cache
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: bench/build
           key: corpus-${{ matrix.corpus }}-${{ hashFiles(format('bench/corpus_{0}.toml', matrix.corpus), 'docker/Dockerfile.kicad') }}
@@ -61,7 +64,7 @@ jobs:
         run: make ${{ matrix.corpus == 'a' && 'corpus' || 'corpus-e' }}
       - run: uv run schem2net bench ${{ matrix.corpus }} --split dev --json bench-dev.json
       - run: uv run schem2net bench-compare bench/baseline_${{ matrix.corpus }}_dev.json bench-dev.json
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: bench-dev-${{ matrix.corpus }}
           path: bench-dev.json
