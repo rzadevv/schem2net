@@ -113,7 +113,7 @@ MEET = 0.15  # mm between lines that meet in a symbol's drawing
 RATING = re.compile(r"^\d+([./]\d+)?\s*(%|[mkuμµ]?[VW])$|^\d+[./]\d+\s*[muμµ]?A$")
 SIGN_REACH = 0.3  # mm from a supply sign to the wire or pin it is on
 SUPPLY_NAME_GAP = 1.2  # mm between a supply sign and its name, whichever side it is on
-SUPPLY = re.compile(r"^[+-]\d+([.,]\d+)?V\d*$|^V(CC|DD|EE|SS)\w*$")  # a supply's usual names
+SUPPLY = re.compile(r"^[+-]\d+([.,]\d+)?V\d*$|^V[+-]$|^V(CC|DD|EE|SS)\w*$")  # usual supply names
 BARE_VOLTAGE = re.compile(r"^[+-]\d+([.,]\d+)?$")  # +5, -12
 BALL_NUMBER = re.compile(r"^[A-Z]{1,2}\d{1,2}$")  # of a pin in a grid array, as D2 or AB14
 PAD_COUNT = re.compile(r"\*\d+$")  # Eagle writes a pin on several pads as "A6*2"
@@ -265,9 +265,14 @@ def _name_power_symbols(
     if profile.names_by_layer:
         _name_contacts(symbols, texts)
         drawn = [s for s in drawn if not s.ref]
-    _name_by_texts(drawn, texts, profile, runs, lambda text: _is_power_name(text, profile))
     if profile.ground_stems and not runs:
+        # A section heading can sit beyond an arrow whose supply runs along the stem.
+        # Try single names in line and then stem labels before multiword captions.
+        _name_by_texts(
+            drawn, texts, profile, runs, lambda t: " " not in t.text and _is_power_name(t, profile)
+        )
         _name_arrows_beside(symbols, texts, scene, profile)
+    _name_by_texts(drawn, texts, profile, runs, lambda text: _is_power_name(text, profile))
 
 
 def name_test_points(pages: list[tuple[Scene, list[Symbol]]]) -> None:

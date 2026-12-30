@@ -1599,6 +1599,19 @@ def _join_drawn_together(symbols: list[Symbol], scene: Scene, profile: Profile) 
 
     piece_ids = {id(p) for p in pieces}
     refs = [t for t in scene.fields if is_common_ref(t.text)]
+    # Enclosed contacts belong to their connector. Its last pin can be drawn right
+    # before the next connector's box, close enough to join the two by accident.
+    contacts = set()
+    for box in boxes:
+        held = [p for p in around(box, 0, piece_ids) if contains(box.bbox, p.bbox)]
+        # Parts of one pin with names of their own, as mounting holes in a frame, stay apart.
+        if _contacts_alike(held) and (
+            sum(_inside(geometry.center(t.bbox), box.bbox) for t in refs) < 2
+        ):
+            for piece in held:
+                joined.union(id(box), id(piece))
+                contacts.add(id(piece))
+    piece_ids -= contacts
     for box in boxes:
         lo, hi = spans[id(box)]
         # A piece that enters the box overlaps it, so it is near too.
@@ -1610,13 +1623,6 @@ def _join_drawn_together(symbols: list[Symbol], scene: Scene, profile: Profile) 
             near = geometry.bbox_gap(box.bbox, piece.bbox) <= DRAWN_TOGETHER_GAP
             near = near and not all(_inside(p.at, box.bbox) for p in piece.pins)
             if (drawn_with and near) or _enters(piece, box):
-                joined.union(id(box), id(piece))
-        held = [p for p in around(box, 0, piece_ids) if contains(box.bbox, p.bbox)]
-        # Parts of one pin with names of their own, as mounting holes in a frame, stay apart.
-        if _contacts_alike(held) and (
-            sum(_inside(geometry.center(t.bbox), box.bbox) for t in refs) < 2
-        ):
-            for piece in held:
                 joined.union(id(box), id(piece))
     # Where parts are drawn one at a time, close pieces drawn interleaved are one part
     # drawn in pieces: a MOSFET's gate stands apart from its channel. Eagle draws by

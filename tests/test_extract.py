@@ -4691,6 +4691,20 @@ def test_a_second_name_past_the_end_of_a_named_wire_is_no_label():
     assert [t.text for t in scene.fields] == ["SCL"]
 
 
+def test_narrow_one_inside_a_designator_keeps_the_next_digit():
+    def joined(next_text, gap):
+        letters = [
+            Text(0, "R", (0, 5, 1.2, 7), 2.5, 0.0, None, seq=0),
+            Text(1, "1", (1.6, 5, 2.2, 7), 2.5, 0.0, None, seq=1),
+            Text(2, next_text, (2.2 + gap, 5, 4.1 + gap, 7), 2.5, 0.0, None, seq=2),
+        ]
+        return [t.text for t in _join_runs(letters)]
+
+    assert joined("6", 0.64) == ["R16"]
+    assert joined("6", 1.0) == ["R1", "6"]
+    assert joined("47", 0.64) == ["R1", "47"]
+
+
 def test_a_word_drawn_letter_by_letter_has_no_space_after_a_narrow_one():
     def joined(gap):
         letters = [Text(0, "1", (10.0, 5, 10.6, 7), 2.5, 0.0, None, seq=0)]

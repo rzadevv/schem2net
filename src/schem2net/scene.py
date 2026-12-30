@@ -401,6 +401,7 @@ def build(page: Page, profile: Profile) -> Scene:
             drawn, meets = _met(scene)
             of_signs = _sign_names(scene.fields, paths) if "label_anchor" in profile.colors else ()
 
+            eligible = []
             found = []
             for text in scene.fields:
                 if id(text) in taken or PART_VALUE.match(text.text):
@@ -409,12 +410,12 @@ def build(page: Page, profile: Profile) -> Scene:
                     continue  # a colour kept for designators and values names no net
                 if id(text) in values or id(text) in of_signs:
                     continue
+                eligible.append(text)
                 angle = text.angle
                 wire = _on_wire(text, scene.wires, wire_index, meets)
                 if not wire:
                     # Eagle turns an upright name that would read downwards half a turn,
                     # so it hangs from its wire by its letter tops: read it as stored.
-                    # Not a level one: values of the parts below a rail hang under it too.
                     turned = (angle + 180) % 360
                     if (
                         profile.labels_hang
@@ -449,10 +450,23 @@ def build(page: Page, profile: Profile) -> Scene:
                 texts = {id(t): t for t in scene.fields + scene.pin_numbers}  # many are in both
                 on_wires = {id(t) for t, *_ in found}
                 sure_ones |= _drawn_among(list(texts.values()), on_wires, sure_ones, repeated)
-            known = {t.text for t, *_ in found if id(t) in sure_ones}
-            sure_ones |= {id(t) for t, *_ in found if id(t) in repeated and t.text in known}
-            for text, angle, wire, *_ in found:
-                if id(text) in sure_ones:
+            known = defaultdict(set)
+            for t, _, wire, *_ in found:
+                if id(t) in sure_ones:
+                    known[t.text].add(wire)
+            placed = {id(t): (angle, wire) for t, angle, wire, *_ in found if t.text in known}
+            for text in eligible:
+                angle, wire = placed.get(id(text), (text.angle, None))
+                # Values hang under rails too. Require the same name on another wire.
+                if (
+                    profile.labels_hang
+                    and round(angle) % 360 == 0
+                    and known.get(text.text)
+                    and known[text.text] != {wire}
+                    and (above := _hanging_end(text, wire, scene.wires, wire_index, meets))
+                ):
+                    angle, wire = 180.0, above
+                if wire:
                     scene.labels.append(
                         Label(text.text, "local", text.bbox, angle, seq=text.seq, wire=wire)
                     )
@@ -1260,6 +1274,30 @@ def _met(scene: Scene) -> tuple[GridIndex, Callable[[Point], bool]]:
     return drawn, meets
 
 
+def _hanging_end(
+    text: Text, below: Segment | None, wires: list[Segment], index: GridIndex, meets: Callable
+) -> Segment | None:
+    """Eagle turns a leftward label upright. Its letter tops touch an open wire end,
+    even where the baseline is near the next wire down."""
+    left, top, right, base = text.bbox
+    slack = LABEL_TRUE * text.size
+    if below and (not geometry.is_horizontal(below) or abs(below[0][1] - base) <= slack):
+        return None
+    found = []
+    for k in index.within(geometry.grown(text.bbox, slack)):
+        wire = wires[k]
+        if not geometry.is_horizontal(wire) or abs(wire[0][1] - top) > slack:
+            continue
+        if any(
+            left - slack <= end[0] <= right + slack
+            and not meets(end)
+            and not _joined(end, k, wires, index)
+            for end in wire
+        ):
+            found.append(wire)
+    return found[0] if len(found) == 1 else None
+
+
 def _set_low(text: Text, wire: Segment) -> bool:
     """Whether the wire ends beside the text above its baseline, not under it."""
     across = geometry.reading_frame(text.angle)[1]
@@ -1373,6 +1411,11 @@ def _outlined(texts: list[Text], outlines: list[list[Point]]):
                 break
 
 
+def _space_before(text: Text) -> float:
+    """Minimum word gap in text heights. Single glyphs can leave more space after a 1."""
+    return 0.32 if len(text.text) == 1 else 0.25
+
+
 def _join_runs(texts: list[Text]) -> list[Text]:
     """Rejoin text that the PDF splits into pieces at spaces and at subscripts or overbars."""
     out: list[Text] = []
@@ -1380,9 +1423,7 @@ def _join_runs(texts: list[Text]) -> list[Text]:
         prev = out[-1] if out else None
         if prev and continues(prev, text):
             gap = _along(text.bbox, text.angle)[0] - _along(prev.bbox, prev.angle)[1]
-            # Drawn letter by letter, a word has as wide a gap after its narrow 1s.
-            space = 0.32 if len(text.text) == 1 else 0.25
-            joiner = " " if gap > space * prev.size else ""
+            joiner = " " if gap > _space_before(text) * prev.size else ""
             size = max(prev.size, text.size)
             out[-1] = Text(
                 id=prev.id,
@@ -1418,7 +1459,9 @@ def continues(prev: Text, text: Text) -> bool:
     # A designator is a field of its own, even when the value is drawn next to it.
     # Text written a letter or two at a time still joins up.
     if is_common_ref(prev.text) and prev.text[-1].isdigit():
-        spaced = start - end > 0.25 * prev.size
+        # A narrow 1 can leave the same wide letter gap inside a designator as in a word.
+        space = _space_before(text) if prev.text.endswith("1") and text.text.isdigit() else 0.25
+        spaced = start - end > space * prev.size
         glued = (
             len(text.text) >= 3
             and any(c.isalpha() for c in text.text)

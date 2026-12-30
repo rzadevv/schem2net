@@ -443,6 +443,33 @@ def test_a_line_twice_as_thick_is_a_bus_in_easyeda():
     assert len(built.wires) == 6
 
 
+@pytest.mark.parametrize("end", [20, 17])
+def test_eagle_label_hanging_from_an_open_end_above_another_wire(end):
+    """Eagle turns the text upright. Its top stays on the wire, even in a tight row."""
+    wires = [((10, 10), (end, 10)), ((10, 12.54), (end, 12.54)), ((10, 30), (30, 30))]
+    paths = [_line(a, b, k) for k, (a, b) in enumerate(wires)]
+    texts = [_text("CLOCK", 12, 11.9, 3, size=2), _text("CLOCK", 12, 29.8, 4)]
+    built = scenes.build(Page(1, 100, 100, paths=paths, texts=texts), EAGLE)
+    assert [label.wire for label in built.labels] == [wires[0], wires[2]]
+
+
+def test_eagle_keeps_a_label_on_its_baseline_between_two_wires():
+    paths = [_line((10, y), (20, y), k) for k, y in enumerate((10, 12, 30))]
+    texts = [_text("CLOCK", 12, 11.9, 3, size=2), _text("CLOCK", 12, 29.8, 4)]
+    built = scenes.build(Page(1, 100, 100, paths=paths, texts=texts), EAGLE)
+    assert [label.wire for label in built.labels] == built.wires[1:]
+
+
+def test_eagle_hanging_label_needs_one_open_end_and_a_known_name():
+    paths = [_line((10, 30), (30, 30), 0)]
+    texts = [_text("CLOCK", 12, 11.9, 3, size=2), _text("CLOCK", 12, 29.8, 4)]
+    left, right = _line((10, 10), (14, 10), 1), _line((18, 10), (25, 10), 2)
+    assert _labels(EAGLE, [((10, 10), (14, 10))], texts[:1]) == []
+    for extra in (right, _line((14, 10), (14, 5), 2, RED)):
+        page = Page(1, 100, 100, paths=[*paths, left, extra], texts=texts)
+        assert [label.seq for label in scenes.build(page, EAGLE).labels] == [4]
+
+
 def test_a_label_found_on_a_wire_names_it_unless_it_floats_too_far_above():
     b = SceneBuilder()
     b.resistor(10, 10, "R1", "10k")
@@ -591,6 +618,19 @@ def test_a_supply_arrow_takes_the_voltage_written_along_its_stem():
     assert [s.power for s in symbols.find(b.scene, EAGLE)] == ["+3V3"]
 
 
+@pytest.mark.parametrize("rail", ["V+", "V-", "+5V"])
+def test_a_supply_along_the_stem_takes_precedence_over_a_caption(rail):
+    b = SceneBuilder()
+    b.shape((20, 20), (21, 21.5), width=0.19, color=RED)
+    b.shape((19, 21.5), (20, 20), width=0.19, color=RED)
+    b.shape((19, 21.5), (21, 21.5), width=0.19, color=RED)
+    b.shape((20, 20), (20, 22.5), width=0.13, color=RED)
+    b.scene.wires.append(((20, 22.5), (20, 40)))
+    b.scene.fields.append(_text("Input Stage", 12, 18, b.seq + 1))
+    b.scene.fields.append(_text(rail, 17.5, 22.5, b.seq + 2, angle=90.0))
+    assert [s.power for s in symbols.find(b.scene, EAGLE)] == [rail]
+
+
 def test_a_supply_sign_takes_the_name_beside_it_that_a_sign_drawn_the_same_has():
     b = SceneBuilder()
     for x, word, box in ((20, "3.3V", (17, 15, 23, 16.8)), (60, "3.3V", (62.2, 17, 64, 23))):
@@ -725,6 +765,26 @@ def test_designators_set_far_off_do_not_shift_a_page_by_one():
         parts.append(symbols.Symbol([shape.id], shape.bbox, [symbols.Pin(0, ((20, y), (20, 0)))]))
     named = fields._designators_by_order(parts, b.scene, EASYEDA)
     assert [named[id(s)].text for s in parts] == [f"R{k}" for k in range(1, 7)]
+
+
+def test_contacts_inside_one_connector_do_not_join_the_next_box():
+    """The last contact is drawn just before the neighbouring connector's outline."""
+    b = SceneBuilder()
+    pieces = []
+    for x in (0, 9):
+        b.shape((x, 0), (x + 7, 0), (x + 7, 8), (x, 8), (x, 0))
+        box = b.scene.shapes[-1]
+        pieces.append(symbols.Symbol([box.id], box.bbox))
+        for y in (2, 6):
+            b.shape((x + 4, y), (x + 5, y - 1), (x + 6, y), (x + 5, y + 1), (x + 4, y))
+            line = ((x + 4, y), (x + 3, y))
+            b.shape(*line)
+            i = b.scene.shapes[-1].id
+            bounds = geometry.union_bbox(b.scene.shapes[i - 1].bbox, b.scene.shapes[i].bbox)
+            pieces.append(symbols.Symbol([i - 1, i], bounds, [symbols.Pin(i, line)]))
+
+    found = symbols._join_drawn_together(pieces, b.scene, EAGLE)
+    assert [[p.at for p in s.pins] for s in found] == [[(3, 2), (3, 6)], [(12, 2), (12, 6)]]
 
 
 def test_the_hook_on_a_diodes_bar_belongs_to_it():
